@@ -46,6 +46,9 @@ public final class SettingsActivity extends Activity {
     private Switch adFilter;
     private Switch hideUpsells;
     private Switch hideGrokPrompts;
+    private Switch largeScreenSidebars;
+    private Switch largeScreenDmSplit;
+    private Switch glassBottomNav;
     private Switch cleanShareLinks;
     private Button shareDomainButton;
     private Switch expandTco;
@@ -68,7 +71,7 @@ public final class SettingsActivity extends Activity {
         scroll.addView(root);
 
         TextView title = new TextView(this);
-        title.setText("XHook 0.4.2");
+        title.setText("XHook 0.4.3");
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f);
         title.setTextColor(Color.BLACK);
         root.addView(title);
@@ -95,8 +98,19 @@ public final class SettingsActivity extends Activity {
                 "关闭顶栏升级胶囊、启动付费墙、侧边栏认证卡片与发帖 Boost 提示。",
                 Config.KEY_HIDE_UPSELLS, true);
         hideGrokPrompts = addSwitch(root, "隐藏帖子内 Grok 按钮与提示",
-                "隐藏帖子下方的 Ask Grok / 分析按钮与 Imagine CTA（保留底栏 Grok Tab 以兼容 LiquidTab）。",
+                "隐藏帖子下方的 Ask Grok / 分析按钮与 Imagine CTA（保留底栏 Grok Tab）。",
                 Config.KEY_HIDE_GROK_PROMPTS, false);
+
+        addSection(root, "大屏布局与原厂液态玻璃（重启 X 生效）");
+        largeScreenSidebars = addSwitch(root, "内屏新版 72dp 窄侧边栏（更多按钮）",
+                "强制开启 android_large_screens_sidebars_enabled，锁定 72dp 紧凑左栏、个人主页/书签/更多弹窗与独立发帖键。",
+                Config.KEY_LARGE_SCREEN_SIDEBARS, true);
+        largeScreenDmSplit = addSwitch(root, "内屏私信左右双栏（DM Split）",
+                "强制开启 android_large_screens_dm_split_enabled，折叠屏内屏私信会话列表与聊天页左右并排显示。",
+                Config.KEY_LARGE_SCREEN_DM_SPLIT, true);
+        glassBottomNav = addSwitch(root, "外屏原厂液态玻璃底栏（X Native Glass）",
+                "强制开启 android_x_lite_glass_bottom_nav_enabled（<600dp 小屏生效，与 LiquidTab 底栏互斥，开启时建议关掉 LiquidTab 的 X 作用域）。",
+                Config.KEY_GLASS_BOTTOM_NAV, true);
 
         addSection(root, "视频下载与媒体");
         videoButton = addSwitch(root, "视频悬浮下载按钮（精准跟踪 + 可拖拽）",
@@ -284,6 +298,9 @@ public final class SettingsActivity extends Activity {
         editor.putBoolean(Config.KEY_AD_FILTER, local.getBoolean(Config.KEY_AD_FILTER, true));
         editor.putBoolean(Config.KEY_HIDE_UPSELLS, local.getBoolean(Config.KEY_HIDE_UPSELLS, true));
         editor.putBoolean(Config.KEY_HIDE_GROK_PROMPTS, local.getBoolean(Config.KEY_HIDE_GROK_PROMPTS, false));
+        editor.putBoolean(Config.KEY_LARGE_SCREEN_SIDEBARS, local.getBoolean(Config.KEY_LARGE_SCREEN_SIDEBARS, true));
+        editor.putBoolean(Config.KEY_LARGE_SCREEN_DM_SPLIT, local.getBoolean(Config.KEY_LARGE_SCREEN_DM_SPLIT, true));
+        editor.putBoolean(Config.KEY_GLASS_BOTTOM_NAV, local.getBoolean(Config.KEY_GLASS_BOTTOM_NAV, true));
         editor.putBoolean(Config.KEY_CLEAN_SHARE_LINKS, local.getBoolean(Config.KEY_CLEAN_SHARE_LINKS, true));
         editor.putString(Config.KEY_SHARE_DOMAIN, local.getString(Config.KEY_SHARE_DOMAIN, ""));
         editor.putBoolean(Config.KEY_EXPAND_TCO, local.getBoolean(Config.KEY_EXPAND_TCO, true));
@@ -302,6 +319,9 @@ public final class SettingsActivity extends Activity {
             adFilter.setChecked(preferences.getBoolean(Config.KEY_AD_FILTER, true));
             hideUpsells.setChecked(preferences.getBoolean(Config.KEY_HIDE_UPSELLS, true));
             hideGrokPrompts.setChecked(preferences.getBoolean(Config.KEY_HIDE_GROK_PROMPTS, false));
+            largeScreenSidebars.setChecked(preferences.getBoolean(Config.KEY_LARGE_SCREEN_SIDEBARS, true));
+            largeScreenDmSplit.setChecked(preferences.getBoolean(Config.KEY_LARGE_SCREEN_DM_SPLIT, true));
+            glassBottomNav.setChecked(preferences.getBoolean(Config.KEY_GLASS_BOTTOM_NAV, true));
             cleanShareLinks.setChecked(preferences.getBoolean(Config.KEY_CLEAN_SHARE_LINKS, true));
             updateDomainButtonText(preferences.getString(Config.KEY_SHARE_DOMAIN, ""));
             expandTco.setChecked(preferences.getBoolean(Config.KEY_EXPAND_TCO, true));

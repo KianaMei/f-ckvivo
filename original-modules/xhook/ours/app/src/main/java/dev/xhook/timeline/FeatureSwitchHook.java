@@ -15,16 +15,22 @@ import dev.xhook.Runtime;
  *
  * <p>Hook {@code com.x.featureswitches.FeatureSwitchesRepositoryImpl} 的
  * {@code getBoolean} / {@code peekBoolean} 与 {@code getInt} / {@code peekInt} /
- * {@code getLong} / {@code peekLong}，按模块设置动态控制五类开关：</p>
+ * {@code getLong} / {@code peekLong}，按模块设置动态控制八类开关：</p>
  * <ul>
  *   <li>Google SSP 程序化广告开关（随 {@link Config#KEY_AD_FILTER}）；</li>
  *   <li>Premium 升级/付费墙/认证推销开关（随 {@link Config#KEY_HIDE_UPSELLS}）；</li>
  *   <li>帖子内 Grok 提示/分析/Imagine 开关（随 {@link Config#KEY_HIDE_GROK_PROMPTS}）
  *       —— <b>刻意不触碰 {@code android_webview_grok_tab_enabled}</b>，
- *       避免破坏 LiquidTab 对 X 底部 5 槽导航栏的槽位契约；</li>
+ *       避免破坏底栏 5 槽导航栏槽位契约；</li>
  *   <li>12.45+ 首页顶栏双击刷新开关（随 {@link Config#KEY_BLOCK_HOME_RESELECT}）；</li>
  *   <li>回前台自动刷新超时阈值 {@code timeline_auto_refresh_on_foreground_timeout_millis}
- *       （随 {@link Config#KEY_BLOCK_REFRESH}，源头拉长至约 12.4 天，与 {@link RefreshGuard} 协同）。</li>
+ *       （随 {@link Config#KEY_BLOCK_REFRESH}，源头拉长至约 12.4 天，与 {@link RefreshGuard} 协同）；</li>
+ *   <li>折叠屏内屏大屏新版紧凑侧边栏 {@code android_large_screens_sidebars_enabled}
+ *       （随 {@link Config#KEY_LARGE_SCREEN_SIDEBARS}，默认开启，锁定 72dp 窄栏与全量快捷入口）；</li>
+ *   <li>折叠屏内屏私信左右双栏 {@code android_large_screens_dm_split_enabled}
+ *       （随 {@link Config#KEY_LARGE_SCREEN_DM_SPLIT}，默认开启）；</li>
+ *   <li>外屏/小屏原厂液态玻璃底栏 {@code android_x_lite_glass_bottom_nav_enabled}
+ *       （随 {@link Config#KEY_GLASS_BOTTOM_NAV}，默认开启；与 LiquidTab 底栏互斥）。</li>
  * </ul>
  */
 public final class FeatureSwitchHook {
@@ -36,6 +42,18 @@ public final class FeatureSwitchHook {
 
     public static final String FOREGROUND_REFRESH_TIMEOUT_SWITCH =
             "timeline_auto_refresh_on_foreground_timeout_millis";
+
+    public static final String LARGE_SCREEN_SIDEBARS_SWITCH =
+            "android_large_screens_sidebars_enabled";
+
+    public static final String LARGE_SCREEN_DM_SPLIT_SWITCH =
+            "android_large_screens_dm_split_enabled";
+
+    public static final String LARGE_SCREEN_HORIZONTAL_INSET_SWITCH =
+            "android_large_screens_horizontal_inset_enabled";
+
+    public static final String GLASS_BOTTOM_NAV_SWITCH =
+            "android_x_lite_glass_bottom_nav_enabled";
 
     /** 约 12.4 天（Integer.MAX_VALUE / 2），避免在毫秒时间戳加法中触发 int 溢出。 */
     public static final int FOREGROUND_REFRESH_TIMEOUT_MS = Integer.MAX_VALUE / 2;
@@ -129,10 +147,16 @@ public final class FeatureSwitchHook {
                             if (arg0 instanceof String) {
                                 String key = (String) arg0;
                                 if (shouldForceFalse(key)) {
-                                    if (LOGGED.add(key)) {
+                                    if (LOGGED.add(key + "#false")) {
                                         Runtime.log("FeatureSwitch forced false: " + key);
                                     }
                                     return Boolean.FALSE;
+                                }
+                                if (shouldForceTrue(key)) {
+                                    if (LOGGED.add(key + "#true")) {
+                                        Runtime.log("FeatureSwitch forced true: " + key);
+                                    }
+                                    return Boolean.TRUE;
                                 }
                             }
                         } catch (Throwable ignored) {
@@ -208,6 +232,26 @@ public final class FeatureSwitchHook {
         }
         if (TITLE_TAP_REFRESH_SWITCH.equals(key)) {
             return Runtime.bool(Config.KEY_BLOCK_HOME_RESELECT, true);
+        }
+        return false;
+    }
+
+    public static boolean shouldForceTrue(String key) {
+        if (key == null || key.isEmpty()) {
+            return false;
+        }
+        if (LARGE_SCREEN_SIDEBARS_SWITCH.equals(key)) {
+            return Runtime.bool(Config.KEY_LARGE_SCREEN_SIDEBARS, true);
+        }
+        if (LARGE_SCREEN_DM_SPLIT_SWITCH.equals(key)) {
+            return Runtime.bool(Config.KEY_LARGE_SCREEN_DM_SPLIT, true);
+        }
+        if (LARGE_SCREEN_HORIZONTAL_INSET_SWITCH.equals(key)) {
+            return Runtime.bool(Config.KEY_LARGE_SCREEN_SIDEBARS, true)
+                    || Runtime.bool(Config.KEY_LARGE_SCREEN_DM_SPLIT, true);
+        }
+        if (GLASS_BOTTOM_NAV_SWITCH.equals(key)) {
+            return Runtime.bool(Config.KEY_GLASS_BOTTOM_NAV, true);
         }
         return false;
     }

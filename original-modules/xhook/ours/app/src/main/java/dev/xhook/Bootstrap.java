@@ -74,6 +74,9 @@ public final class Bootstrap {
                 + " adFilter=" + Runtime.bool(Config.KEY_AD_FILTER, true)
                 + " hideUpsells=" + Runtime.bool(Config.KEY_HIDE_UPSELLS, true)
                 + " hideGrok=" + Runtime.bool(Config.KEY_HIDE_GROK_PROMPTS, false)
+                + " largeSidebars=" + Runtime.bool(Config.KEY_LARGE_SCREEN_SIDEBARS, true)
+                + " dmSplit=" + Runtime.bool(Config.KEY_LARGE_SCREEN_DM_SPLIT, true)
+                + " glassNav=" + Runtime.bool(Config.KEY_GLASS_BOTTOM_NAV, true)
                 + " spamFilter=" + Runtime.bool(Config.KEY_SPAM_FILTER, false)
                 + " cleanShare=" + Runtime.bool(Config.KEY_CLEAN_SHARE_LINKS, true)
                 + " expandTco=" + Runtime.bool(Config.KEY_EXPAND_TCO, true));

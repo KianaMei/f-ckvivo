@@ -6,6 +6,9 @@ public final class Config {
     public static final String KEY_AD_FILTER = "ad_filter";
     public static final String KEY_HIDE_UPSELLS = "hide_upsells";
     public static final String KEY_HIDE_GROK_PROMPTS = "hide_grok_prompts";
+    public static final String KEY_LARGE_SCREEN_SIDEBARS = "large_screen_sidebars";
+    public static final String KEY_LARGE_SCREEN_DM_SPLIT = "large_screen_dm_split";
+    public static final String KEY_GLASS_BOTTOM_NAV = "glass_bottom_nav";
     public static final String KEY_SPAM_FILTER = "spam_filter";
     public static final String KEY_SPAM_HOME = "spam_home";
     public static final String KEY_BLOCK_HOME_RESELECT = "block_home_reselect";

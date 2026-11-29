@@ -2,7 +2,15 @@
 
 > 仓库规则与设备红线见 [AGENTS.md](../../AGENTS.md)。
 
-> **最新进度（2026-11-29，XHook `0.4.2` / `versionCode 16`，已编译验签待授权装机）**：
+> **最新进度（2026-11-29，XHook `0.4.3` / `versionCode 17`，已编译验签待授权装机）**：
+> - **`0.4.3` 大屏布局与原厂液态玻璃三开关永久解锁（零混淆依赖）**：
+>   1. 根因实证：X `12.46.1` 服务端 `x_feature_switches` 回收 `android_large_screens_sidebars_enabled` 灰度后，折叠屏内屏（`801dp × 867dp`）从 `com.x.main.largescreen.d0`（`72dp` 窄侧栏 + 个人主页/书签/更多弹窗/独立发帖键）退回旧版 Material3 `NavigationRail`（`k0#s`），且 `android_large_screens_dm_split_enabled` 与 `android_x_lite_glass_bottom_nav_enabled` 本地默认均为 `false`；
+>   2. `FeatureSwitchHook` 新增 `shouldForceTrue()` 强制放行通道（复用 `FeatureSwitchesRepositoryImpl#getBoolean/peekBoolean` 零混淆 Hook），接入三组独立开关（默认全部开启，重启 X 生效）：
+>      - `large_screen_sidebars` → `android_large_screens_sidebars_enabled = true`（永久锁定 `72dp` 窄侧栏与全量快捷按钮，联动守护 `android_large_screens_horizontal_inset_enabled = true`）；
+>      - `large_screen_dm_split` → `android_large_screens_dm_split_enabled = true`（内屏私信左右双栏）；
+>      - `glass_bottom_nav` → `android_x_lite_glass_bottom_nav_enabled = true`（`<600dp` 外屏启用 X 原厂液态玻璃底栏 `com.x.ui.common.glass.c`，与 LiquidTab 底栏互斥，用户可自行关闭 LiquidTab 的 X 作用域）；
+>   3. `SettingsActivity` 新增「大屏布局与原厂液态玻璃」分区与三项独立开关并同步至 `Bootstrap` 启动日志；产物 `cache/scratch/XHook-0.4.3-debug.apk`（5,108,641 B，SHA-256 `E62D9FAB15BB8F321D92BCF55E772B78633075BC4225CC81CA7BE58DC92E703E`，`zipalign -c -p 4` + `apksigner verify` 同签 `1990df77…7212fb` 通过，13 项 FeatureSwitch 单元测试全部 PASS）。
+> - **历史进展（2026-11-29，XHook `0.4.2` / `versionCode 16`）**：
 > - **`0.4.2` 上游融合更新（零自有功能丢失）**：
 >   1. **X 12.46.1 Media3 `ExoPlayer` 兼容**（融合 `x-video-save@3f3759c2` 思路）：`PlayerTracker.findExoPlayerImpl()` 优先探测 `j0`/`i0`，以「非抽象 `ExoPlayer` 子类 + `isPlaying()` + 唯一 `MediaItem/LocalConfiguration` getter」为主判据（`TextureView` 降为旧版加分项与可选兜底，搭配 `Looper` 唯一字段精准消歧），彻底修复 X `12.46.1` 移除 `ExoPlayerImpl` 独立 `TextureView` 字段并迁至 `i0` 后失效的问题；
 >   2. **回前台自动刷新源头超时拉长**（融合 `piko@2ea758ba` 思路）：`FeatureSwitchHook` 新增 Hook `getInt`/`peekInt`/`getLong`/`peekLong`，在开启 `block_refresh`（阻止回前台自动刷新）时将 `timeline_auto_refresh_on_foreground_timeout_millis` 从源头拉长至 `Integer.MAX_VALUE / 2`（约 12.4 天，防毫秒加法溢出），与 `RefreshGuard` 协同阻断；继续刻意不触碰 `android_webview_grok_tab_enabled` 以完整兼容 LiquidTab 5 槽底栏；
