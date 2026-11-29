@@ -1,4 +1,4 @@
-# Vivo Power Insight（耗电洞察）
+# 设备洞察（原耗电洞察 / Vivo Power Insight）
 
 > 原创 Android Root 应用（Jetpack Compose + Material You Dynamic Color），**双机型自适应架构**，支持 **OriginOS 7 / vivo**（直连底层 PIE 功耗数据库与内核 `fuelsummary`）及 **HyperOS / MIUI / 小米**（流式直读 `dumpsys batterystats`、`dumpsys netstats` 与内核 `xm_power` / `qcom-battery` 节点），同时兼容通用 Root Android 机型，全程只读零设备临时文件。
 
@@ -6,9 +6,10 @@
 
 | 项目 | 值 |
 |---|---|
-| 应用名称 | 耗电洞察（Vivo Power Insight） |
+| 应用名称 | 设备洞察（原耗电洞察，包名不变以无缝保留历史数据） |
 | 包名 | `dev.ganvivo.powerinsight` |
 | 签名 Keystore | `shared/signing/vivopowerinsight.keystore`（alias `vivopowerinsight`，SHA-256 `3F:88:13:…:70:F4`） |
+| 图标 | 「惊鸿一瞥」自适应图标（`drawable-nodpi/ic_launcher_foreground.png` `432×432` + `#FBFBFB` 底色 + `mipmap-xxhdpi` `192×192` 回退） |
 | 权限需求 | Root（KernelSU / Magisk，执行只读 `su` 查询，以及 vivo 亮屏控温悬浮守护按需写入 3 个可逆内核节点）+ `QUERY_ALL_PACKAGES`（解析应用中文名）+ `SYSTEM_ALERT_WINDOW` / `FOREGROUND_SERVICE_SPECIAL_USE` / `POST_NOTIFICATIONS`（可选，仅启用亮屏控温悬浮按钮时使用）；**无需联网权限、无需外部存储权限、零系统 Hook** |
 | 适配形态 | Material You（Android 12+ 壁纸动态取色、图标中心羽化晕染日夜间切换动效），全屏统一 **5 Tab 悬浮真液态玻璃底栏**（`总览 · 耗电 · 充电 · 流量 · 温度`，参照 LiquidTab 光学管线独立实现：28dp 实景出血 + Vibrancy 1.45× + 4dp 清透模糊 + 24dp/-24dp 球面折射 + 按压/拖拽 0dp 零模糊 7 波段彩虹棱镜色散水滴放大破框 + 五路弹簧物理），耗电/充电/流量/温度四大板块各自独立支持「日 / 周 / 月 / 年」统计，历史快照存档与双快照 Δ 对比收进顶栏入口 |
 
@@ -21,10 +22,12 @@
 | **① 应用耗电明细（全量不截断）** | `/data/system/pie/YYYYMMDD-PIE-*.db` (`raw_battery_gas_gauge` + `raw_foreground` + `raw_screen_brightness`) | 通过 `/system/bin/sqlite3 -readonly -json` 只读查询，按分钟桶对齐前台时长、掉电量、掉电速率、库仑计平均电流（mA）、加权平均亮度（nit） |
 | **② 今日按小时时间分布** | `raw_battery_gas_gauge` + `raw_battery_state` | 不排除充电时段，逐小时统计充入%、放出%、亮屏时长、灭屏时长与状态，配交互式柱状图 |
 | **③ 近 7 天 / 近 30 天耗电趋势** | `/data/user/0/com.vivo.pie/cache_databases/YYYY-MM-DD/overviewBatteryLife.bin` + 本应用持久化 `daily_archive` 表 | 开箱自动内存解码系统最近 8~9 天 `.bin` 缓存，同时每日沉淀进本应用私有数据库，突破系统仅保留 9 天的限制 |
-| **④ 网络流量消耗** | `dumpsys netstats detail`（优先，双机型通用）+ `detailed_applications_wifi_data` / `detailed_applications_modem`（vivo 兜底） | 自动识别 VPN/代理应用（`VpnService` 声明 + 活跃 `ownerUid` + 代理关键字），穿透系统 `tun0` 隧道把未迁移流量还原回真实应用并从代理等额扣除，默认剥离 FlClash/Clash/Bettbox 等代理转发项并在真实应用旁标注「经代理 XX MB」 |
+| **④ 网络流量消耗（v2.5.1 双向代理穿透 + 系统拆包 + 7890 诊断）** | `dumpsys netstats detail full`（单遍 POSIX `awk` 同时解析 `UID stats` 与 OriginOS `Pack stats`，保留 RX/TX 分向字节与最高 366 天历史，失败自动回退 `detail`）+ `detailed_applications_wifi_data` / `detailed_applications_modem`（vivo 兜底） | 支持 **全部流量 / WiFi 流量 / 移动数据** 三通道切换与 **日 / 周 / 月 / 年** 全周期视图；自动识别 VPN/代理应用并**按日独立 + RX/TX 分向**补齐未迁移 `tun0` 字节还给真实应用；利用 `Pack stats` 自动把 `uid=1000`（Android 系统）实名拆分为 `com.vivo.vdfs`（跨端互联）、`system_server`、蓝心小V、联发科定位、智能引擎等子组件（总量严格守恒）；同步检测 VPN 是否挂载了本地系统 HTTP 代理（如 `127.0.0.1:7890`）并点明回环 `lo` 吞流量黑洞原因 |
 | **⑤ 电池健康度 & 循环次数** | `/sys/class/fuelsummary/{soh,soh_from_battery_health,cycle,capacity_mah_from_battery_health}` + `daily_battery_info` | 实时内核节点与 PIE 每日健康表双保险 |
 | **⑥ 详细充电数据 & 协议电压** | `/sys/class/power_supply/battery/*` + `/sys/class/fuelsummary/{item,data,item_ex,data_ex}` + `/sys/class/cms_class/{chg_voltage,ibus,usable_soh}` + `raw_battery_state` + `thermal_charge_info` | 完整解析具体充电协议名（vivo FlashCharge VFCP / UFCS 融合快充 / USB PD 3.0 PPS / PD 9V / QC / USB BC1.2 SDP·CDP·DCP·Float / Qi·vivo 无线闪充）、VBUS/IBUS 总线功率、支持协议上限、电池保护限流 voter 提示与今日逐段充电明细 |
 | **⑦ 全天 30 秒级温度采样** | `thermal_temperature_info` + `raw_battery_state` + `raw_foreground` | 直接输出电池温度 / 机身壳温 / 主板温度具体数值（℃），自动区分充电阶段与放电阶段温度区间，精确关联每一时刻的前台应用 |
+| **⑧ 硬件黑匣子：双电芯均衡、防清零折叠接力与指纹生涯计数（v2.4.0）** | `/sys/class/power_supply/{fg_sh366101_main,fg_sh366101_sub,bq_bms}` + `/sys/class/power_supply/{bat_encryptor,bat_encryptor_sub}/battery_info` + `/sys/class/power_supply/fg_common/qmax` + `/sys/class/cms_class/{mbat_*,sbat_*,cell1_voltage,cell2_voltage,battery0_r_25,battery1_r_25,bat_btb_r,si_battery_info,magnetic_hall_mode}` + `/sys/class/vfcs_class/{cable_mohm,cable_matched}` + `/sys/class/fuelsummary/{ID_BIT__BALANCE_CHG,ID_INT__FG_BALANCE_CNT,ID_INT__CHG_TERM_VCELL1_MV,ID_INT__CHG_TERM_VCELL2_MV}` + `/data/system/vivo_sensor_sdc.db`（`sdc_fold_info`）+ `/data/vendor/fingerprint/fp_count.txt` + `/sys/module/hall_sensor/parameters/hall_status` + `Sensor.TYPE_HINGE_ANGLE` | 双电芯均衡留在「充电」页，**折叠屏铰链与指纹生涯黑匣子迁回「总览」页**；`v2.4.0` 全面精简五大页面信息密度：24 小时逐条明细、30 秒逐时刻温度采样、电芯出厂档案、次要充电协议参数、双电芯底层参数及 Top10 之外的应用列表统一改为默认折叠按需展开 |
+| **⑨ 充电协议三轴曲线录制仪（v2.2.0）** | 单条纯只读 `su` 流式管道（1s / 2s / 5s 采样）+ PIE `thermal_charge_info` 开箱回放 | 同步绘制「功率 (W) · 电压 (V) · 温度 (℃)」三轴交互式曲线（支持电芯功率/输入功率、VBUS/VBAT 切换与滑动十字准星），支持按充电头命名永久存档、任意双曲线叠加横评对比与 CSV 导出 |
 | **附加：待机与网络唤醒** | `raw_screen_off_section` + `raw_wake_up_source` + `raw_net_wakeup` | 长/短待机统计、总唤醒次数、Top 网络唤醒应用 |
 
 ## 3. 常驻本地数据登记
@@ -33,8 +36,10 @@
 
 - `/data/user/0/dev.ganvivo.powerinsight/databases/power_insight.db`：
   - `snapshots` 表：用户每次手动点击「存为历史快照」保存的完整静态历史存档（与主界面「● 实时模式」严格分离；回看历史时顶部全局横幅提醒并可一键切回实时，支持同天多次存档、备注、回看、双快照 Δ 对比、删除）
-  - `daily_archive` 表（DB v2 非破坏性升级）：每日四维全量趋势归档（耗电/放电、充电次数与时长、真实剥离代理流量、充放电温度区间与高温次数），支撑耗电/充电/流量/温度四大板块独立「日 / 周 / 月 / 年」统计与近 12 个月按月聚合
+  - `daily_archive` 表（DB v4 非破坏性升级）：每日四维全量趋势归档（耗电/放电、充电次数与时长、真实剥离代理流量及 WiFi/移动各自前后台与 `tun0` 归因字节、充放电温度区间与高温次数），支撑耗电/充电/流量/温度四大板块独立「日 / 周 / 月 / 年」统计与近 12 个月按月聚合
+  - `charge_curve_sessions` 表（DB v3 非破坏性升级，v2.2.0+）：用户录制的各充电头「功率 / 电压 / 温度 + 双电芯」三轴曲线存档，支持历史回放、双曲线叠加对比与 CSV 导出
 - `/data/user/0/dev.ganvivo.powerinsight/shared_prefs/charge_boost_prefs.xml`（v2.1.0+）：仅持久化用户的亮屏控温安全阈值（电池/主板/IC/USB 停提温度、SOC 上限、闪充/9V 限流目标、单次超时）与悬浮按钮贴边位置；**绝不持久化激进提速开关**，冷启动一律默认 `STOCK` 原厂模式。
+- `/data/user/0/dev.ganvivo.powerinsight/shared_prefs/fold_relay_v1.xml`（v2.3.0+）：本地防清零折叠接力台账，持久留存本机起算日期、累计合盖/展开/悬停次数与内外屏时长、拦截系统清零次数、近 365 天按日折叠备份记录与出厂累计指纹解锁缓存（配合 `FoldRelayJobService` 每 3 小时极简只读 `su` 备份，零设备临时文件）。
 - 导出 HTML / JSON 报告通过 Android Storage Access Framework（`CreateDocument`）由用户主动选择保存位置。
 
 ## 3.1 零 Hook 亮屏充电控温（Material You 应用内悬浮菜单 + 可选桌面悬浮球，v2.1.0+，仅 vivo VFCS 机型）
@@ -66,7 +71,7 @@ cd original-modules\vivo-power-insight
 .\gradlew.bat :app:exportReleaseApk --no-daemon
 ```
 
-产物输出至 `original-modules/vivo-power-insight/dist/vivo-power-insight-2.1.2.apk`（`.gitignore` 屏蔽，不入库）。
+产物输出至 `original-modules/vivo-power-insight/dist/vivo-power-insight-2.5.1.apk`（`.gitignore` 屏蔽，不入库）。
 
 ## 6. 跨机型支持（v1.2.0+）
 

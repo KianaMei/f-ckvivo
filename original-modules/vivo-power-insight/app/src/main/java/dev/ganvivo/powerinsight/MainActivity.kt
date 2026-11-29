@@ -102,7 +102,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ganvivo.powerinsight.data.AdaptivePowerCollector
+import dev.ganvivo.powerinsight.data.ChargeCurveMeta
+import dev.ganvivo.powerinsight.data.ChargeCurveRecord
+import dev.ganvivo.powerinsight.data.ChargeCurveRecorder
 import dev.ganvivo.powerinsight.data.DailyTrendRecord
+import dev.ganvivo.powerinsight.data.FoldRelayJobService
 import dev.ganvivo.powerinsight.data.PowerHistoryStore
 import dev.ganvivo.powerinsight.data.PowerSnapshot
 import dev.ganvivo.powerinsight.data.SnapshotMeta
@@ -145,8 +149,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onDestroy() {
+        if (isFinishing && ChargeCurveRecorder.state.value.isRecording) {
+            ChargeCurveRecorder.stopRecording()
+        }
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        FoldRelayJobService.scheduleIfNeeded(this)
         val initTab = intent?.getIntExtra(EXTRA_OPEN_TAB, -1) ?: -1
         if (initTab in MainTab.entries.indices) {
             requestedTabState.intValue = initTab
@@ -346,6 +358,9 @@ private fun PowerInsightApp(
 
     var trends by remember { mutableStateOf<List<DailyTrendRecord>>(emptyList()) }
     var historyMetas by remember { mutableStateOf<List<SnapshotMeta>>(emptyList()) }
+    var savedCurveMetas by remember { mutableStateOf<List<ChargeCurveMeta>>(emptyList()) }
+    var selectedSavedCurve by remember { mutableStateOf<ChargeCurveRecord?>(null) }
+    var compareCurve by remember { mutableStateOf<ChargeCurveRecord?>(null) }
     var isRefreshingLive by remember { mutableStateOf(false) }
     var isSavingSnapshot by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -384,9 +399,17 @@ private fun PowerInsightApp(
         withContext(Dispatchers.IO) {
             val metas = store.listSnapshotMetas()
             val daily = store.listDailyTrends()
+            val curves = store.listChargeCurveMetas()
+            val autoSelect = if (selectedSavedCurve == null && curves.isNotEmpty()) {
+                store.loadChargeCurve(curves.first().id)
+            } else null
             withContext(Dispatchers.Main) {
                 historyMetas = metas
                 trends = daily
+                savedCurveMetas = curves
+                if (autoSelect != null && selectedSavedCurve == null) {
+                    selectedSavedCurve = autoSelect
+                }
             }
         }
     }
@@ -466,7 +489,7 @@ private fun PowerInsightApp(
                         title = {
                             Column {
                                 Text(
-                                    text = "耗电洞察",
+                                    text = "设备洞察",
                                     fontWeight = FontWeight.Bold
                                 )
                                 displayedSnapshot?.let { snap ->
@@ -560,7 +583,7 @@ private fun PowerInsightApp(
                                             showExportMenu = false
                                             val snap = displayedSnapshot ?: return@DropdownMenuItem
                                             pendingExportContent = ReportExporter.toHtmlReport(snap, trends)
-                                            saveDocLauncher.launch("耗电洞察_${snap.dateStr}_${snap.capturedTimeLabel.takeLast(8).replace(":", "")}.html")
+                                            saveDocLauncher.launch("设备洞察_${snap.dateStr}_${snap.capturedTimeLabel.takeLast(8).replace(":", "")}.html")
                                         }
                                     )
                                     DropdownMenuItem(
@@ -709,6 +732,64 @@ private fun PowerInsightApp(
                                     snapshot = snap,
                                     trends = trends,
                                     isLiveMode = isLiveMode,
+                                    savedCurveMetas = savedCurveMetas,
+                                    selectedSavedCurve = selectedSavedCurve,
+                                    compareCurve = compareCurve,
+                                    onStartCurveRecord = { lbl, sec ->
+                                        val ok = ChargeCurveRecorder.startRecording(lbl, sec)
+                                        if (!ok) {
+                                            scope.launch { snackbarHostState.showSnackbar("启动 Root 曲线录制失败") }
+                                        }
+                                    },
+                                    onStopAndSaveCurve = {
+                                        scope.launch {
+                                            val rec = withContext(Dispatchers.IO) { ChargeCurveRecorder.stopRecording() }
+                                            if (rec != null) {
+                                                val newId = withContext(Dispatchers.IO) { store.saveChargeCurve(rec) }
+                                                val saved = rec.copy(id = newId)
+                                                selectedSavedCurve = saved
+                                                reloadHistoryLists()
+                                                snackbarHostState.showSnackbar("已保存充电头曲线「${saved.label}」（${saved.points.size} 个采样点）")
+                                            } else {
+                                                snackbarHostState.showSnackbar("已停止录制（采样点不足 2 个，未存档）")
+                                            }
+                                        }
+                                    },
+                                    onClearLiveCurve = { ChargeCurveRecorder.clearLivePoints() },
+                                    onUpdateCurveLabel = { ChargeCurveRecorder.updateLabel(it) },
+                                    onUpdateCurveInterval = { ChargeCurveRecorder.updateIntervalSec(it) },
+                                    onSelectSavedCurve = { id ->
+                                        scope.launch {
+                                            val loaded = withContext(Dispatchers.IO) { store.loadChargeCurve(id) }
+                                            if (loaded != null) {
+                                                selectedSavedCurve = loaded
+                                                if (compareCurve?.id == id) compareCurve = null
+                                            }
+                                        }
+                                    },
+                                    onSetCompareCurve = { id ->
+                                        if (id == null) {
+                                            compareCurve = null
+                                        } else {
+                                            scope.launch {
+                                                compareCurve = withContext(Dispatchers.IO) { store.loadChargeCurve(id) }
+                                            }
+                                        }
+                                    },
+                                    onDeleteSavedCurve = { id ->
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) { store.deleteChargeCurve(id) }
+                                            if (selectedSavedCurve?.id == id) selectedSavedCurve = null
+                                            if (compareCurve?.id == id) compareCurve = null
+                                            reloadHistoryLists()
+                                            snackbarHostState.showSnackbar("已删除充电曲线存档")
+                                        }
+                                    },
+                                    onExportCurveCsv = { rec ->
+                                        pendingExportContent = ChargeCurveRecorder.toCsv(rec)
+                                        val safeName = rec.label.replace(Regex("""[\\/:*?"<>|\s]+"""), "_").take(24)
+                                        saveDocLauncher.launch("charge_curve_${safeName}_${rec.points.size}pts.csv")
+                                    },
                                     contentPadding = innerPadding
                                 )
                                 3 -> NetworkTrafficScreen(
@@ -866,7 +947,7 @@ private fun EmptyOnboardingView(
                     )
                 }
                 Text(
-                    text = "耗电洞察（Root 完整版）",
+                    text = "设备洞察（Root 完整版）",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )

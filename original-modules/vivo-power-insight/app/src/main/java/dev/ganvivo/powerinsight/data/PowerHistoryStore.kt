@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -60,6 +61,13 @@ class PowerHistoryStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, n
                 traffic_mobile_bytes INTEGER NOT NULL DEFAULT 0,
                 traffic_fg_bytes INTEGER NOT NULL DEFAULT 0,
                 traffic_bg_bytes INTEGER NOT NULL DEFAULT 0,
+                traffic_wifi_fg_bytes INTEGER NOT NULL DEFAULT 0,
+                traffic_wifi_bg_bytes INTEGER NOT NULL DEFAULT 0,
+                traffic_mobile_fg_bytes INTEGER NOT NULL DEFAULT 0,
+                traffic_mobile_bg_bytes INTEGER NOT NULL DEFAULT 0,
+                traffic_vpn_wifi_bytes INTEGER NOT NULL DEFAULT 0,
+                traffic_vpn_mobile_bytes INTEGER NOT NULL DEFAULT 0,
+                traffic_proxy_recovered_bytes INTEGER NOT NULL DEFAULT 0,
                 charge_temp_min REAL,
                 charge_temp_max REAL,
                 charge_temp_avg REAL,
@@ -71,6 +79,30 @@ class PowerHistoryStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, n
             )
             """.trimIndent()
         )
+        createChargeCurveTable(db)
+    }
+
+    private fun createChargeCurveTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS charge_curve_sessions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                label TEXT NOT NULL,
+                started_at_ms INTEGER NOT NULL,
+                ended_at_ms INTEGER NOT NULL,
+                protocol_summary TEXT NOT NULL DEFAULT '',
+                start_soc INTEGER,
+                end_soc INTEGER,
+                peak_bat_power_w REAL,
+                peak_input_power_w REAL,
+                avg_bat_power_w REAL,
+                max_temp_c REAL,
+                point_count INTEGER NOT NULL DEFAULT 0,
+                points_json TEXT NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_charge_curve_time ON charge_curve_sessions(started_at_ms DESC)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -93,6 +125,23 @@ class PowerHistoryStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, n
                 "ALTER TABLE daily_archive ADD COLUMN hot_sample_count INTEGER NOT NULL DEFAULT 0"
             )
             for (sql in alters) {
+                runCatching { db.execSQL(sql) }
+            }
+        }
+        if (oldVersion < 3) {
+            createChargeCurveTable(db)
+        }
+        if (oldVersion < 4) {
+            val altersV4 = listOf(
+                "ALTER TABLE daily_archive ADD COLUMN traffic_wifi_fg_bytes INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE daily_archive ADD COLUMN traffic_wifi_bg_bytes INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE daily_archive ADD COLUMN traffic_mobile_fg_bytes INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE daily_archive ADD COLUMN traffic_mobile_bg_bytes INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE daily_archive ADD COLUMN traffic_vpn_wifi_bytes INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE daily_archive ADD COLUMN traffic_vpn_mobile_bytes INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE daily_archive ADD COLUMN traffic_proxy_recovered_bytes INTEGER NOT NULL DEFAULT 0"
+            )
+            for (sql in altersV4) {
                 runCatching { db.execSQL(sql) }
             }
         }
@@ -158,6 +207,10 @@ class PowerHistoryStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, n
             val useNewPower = r.drainDurationMs > 0L || r.totalDrainPct > 0 || r.totalChargePct > 0
             val useNewChargeMeta = r.chargeSessionCount > 0 || r.chargeDurationMs > 0L
             val useNewTraffic = r.trafficTotalBytes > 0L
+            val useNewTrafficGranular = useNewTraffic && (
+                r.trafficWifiFgBytes + r.trafficWifiBgBytes + r.trafficMobileFgBytes + r.trafficMobileBgBytes > 0L ||
+                    r.trafficVpnWifiBytes + r.trafficVpnMobileBytes + r.trafficProxyRecoveredBytes > 0L
+                )
             val useNewTemp = r.tempSampleCount > 0 || r.chargeTempMaxC != null || r.dischargeTempMaxC != null
             DailyTrendRecord(
                 dateStr = r.dateStr,
@@ -177,6 +230,13 @@ class PowerHistoryStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, n
                 trafficMobileBytes = if (useNewTraffic) r.trafficMobileBytes else old.trafficMobileBytes,
                 trafficFgBytes = if (useNewTraffic) r.trafficFgBytes else old.trafficFgBytes,
                 trafficBgBytes = if (useNewTraffic) r.trafficBgBytes else old.trafficBgBytes,
+                trafficWifiFgBytes = if (useNewTrafficGranular) r.trafficWifiFgBytes else old.trafficWifiFgBytes,
+                trafficWifiBgBytes = if (useNewTrafficGranular) r.trafficWifiBgBytes else old.trafficWifiBgBytes,
+                trafficMobileFgBytes = if (useNewTrafficGranular) r.trafficMobileFgBytes else old.trafficMobileFgBytes,
+                trafficMobileBgBytes = if (useNewTrafficGranular) r.trafficMobileBgBytes else old.trafficMobileBgBytes,
+                trafficVpnWifiBytes = if (useNewTrafficGranular) r.trafficVpnWifiBytes else old.trafficVpnWifiBytes,
+                trafficVpnMobileBytes = if (useNewTrafficGranular) r.trafficVpnMobileBytes else old.trafficVpnMobileBytes,
+                trafficProxyRecoveredBytes = if (useNewTrafficGranular) r.trafficProxyRecoveredBytes else old.trafficProxyRecoveredBytes,
                 chargeTempMinC = if (useNewTemp && r.chargeTempMinC != null) r.chargeTempMinC else old.chargeTempMinC,
                 chargeTempMaxC = if (useNewTemp && r.chargeTempMaxC != null) r.chargeTempMaxC else old.chargeTempMaxC,
                 chargeTempAvgC = if (useNewTemp && r.chargeTempAvgC != null) r.chargeTempAvgC else old.chargeTempAvgC,
@@ -207,6 +267,13 @@ class PowerHistoryStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, n
             put("traffic_mobile_bytes", merged.trafficMobileBytes)
             put("traffic_fg_bytes", merged.trafficFgBytes)
             put("traffic_bg_bytes", merged.trafficBgBytes)
+            put("traffic_wifi_fg_bytes", merged.trafficWifiFgBytes)
+            put("traffic_wifi_bg_bytes", merged.trafficWifiBgBytes)
+            put("traffic_mobile_fg_bytes", merged.trafficMobileFgBytes)
+            put("traffic_mobile_bg_bytes", merged.trafficMobileBgBytes)
+            put("traffic_vpn_wifi_bytes", merged.trafficVpnWifiBytes)
+            put("traffic_vpn_mobile_bytes", merged.trafficVpnMobileBytes)
+            put("traffic_proxy_recovered_bytes", merged.trafficProxyRecoveredBytes)
             merged.chargeTempMinC?.let { put("charge_temp_min", it) } ?: putNull("charge_temp_min")
             merged.chargeTempMaxC?.let { put("charge_temp_max", it) } ?: putNull("charge_temp_max")
             merged.chargeTempAvgC?.let { put("charge_temp_avg", it) } ?: putNull("charge_temp_avg")
@@ -326,12 +393,119 @@ class PowerHistoryStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, n
         dischargeTempMaxC = if (c.isNull(21)) null else c.getDouble(21),
         dischargeTempAvgC = if (c.isNull(22)) null else c.getDouble(22),
         tempSampleCount = c.getInt(23),
-        hotSampleCount = c.getInt(24)
+        hotSampleCount = c.getInt(24),
+        trafficWifiFgBytes = c.getLong(25),
+        trafficWifiBgBytes = c.getLong(26),
+        trafficMobileFgBytes = c.getLong(27),
+        trafficMobileBgBytes = c.getLong(28),
+        trafficVpnWifiBytes = c.getLong(29),
+        trafficVpnMobileBytes = c.getLong(30),
+        trafficProxyRecoveredBytes = c.getLong(31)
     )
+
+    fun saveChargeCurve(record: ChargeCurveRecord): Long {
+        val arr = JSONArray()
+        record.points.forEach { arr.put(it.toJson()) }
+        val cv = ContentValues().apply {
+            put("label", record.label)
+            put("started_at_ms", record.startedAtMs)
+            put("ended_at_ms", record.endedAtMs)
+            put("protocol_summary", record.protocolSummary)
+            record.startSoc?.let { put("start_soc", it) } ?: putNull("start_soc")
+            record.endSoc?.let { put("end_soc", it) } ?: putNull("end_soc")
+            record.peakBatteryPowerW?.let { put("peak_bat_power_w", it) } ?: putNull("peak_bat_power_w")
+            record.peakInputPowerW?.let { put("peak_input_power_w", it) } ?: putNull("peak_input_power_w")
+            record.avgBatteryPowerW?.let { put("avg_bat_power_w", it) } ?: putNull("avg_bat_power_w")
+            record.maxTempC?.let { put("max_temp_c", it) } ?: putNull("max_temp_c")
+            put("point_count", record.points.size)
+            put("points_json", arr.toString())
+        }
+        return writableDatabase.insert("charge_curve_sessions", null, cv)
+    }
+
+    fun listChargeCurveMetas(limit: Int = 60): List<ChargeCurveMeta> {
+        val out = mutableListOf<ChargeCurveMeta>()
+        readableDatabase.rawQuery(
+            """
+            SELECT id, label, started_at_ms, ended_at_ms, protocol_summary,
+                   start_soc, end_soc, peak_bat_power_w, peak_input_power_w,
+                   avg_bat_power_w, max_temp_c, point_count
+            FROM charge_curve_sessions
+            ORDER BY started_at_ms DESC
+            LIMIT ?
+            """.trimIndent(),
+            arrayOf(limit.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                out.add(
+                    ChargeCurveMeta(
+                        id = c.getLong(0),
+                        label = c.getString(1) ?: "",
+                        startedAtMs = c.getLong(2),
+                        endedAtMs = c.getLong(3),
+                        protocolSummary = c.getString(4) ?: "",
+                        startSoc = if (c.isNull(5)) null else c.getInt(5),
+                        endSoc = if (c.isNull(6)) null else c.getInt(6),
+                        peakBatteryPowerW = if (c.isNull(7)) null else c.getDouble(7),
+                        peakInputPowerW = if (c.isNull(8)) null else c.getDouble(8),
+                        avgBatteryPowerW = if (c.isNull(9)) null else c.getDouble(9),
+                        maxTempC = if (c.isNull(10)) null else c.getDouble(10),
+                        pointCount = c.getInt(11)
+                    )
+                )
+            }
+        }
+        return out
+    }
+
+    fun loadChargeCurve(id: Long): ChargeCurveRecord? {
+        readableDatabase.rawQuery(
+            """
+            SELECT id, label, started_at_ms, ended_at_ms, protocol_summary,
+                   start_soc, end_soc, peak_bat_power_w, peak_input_power_w,
+                   avg_bat_power_w, max_temp_c, points_json
+            FROM charge_curve_sessions
+            WHERE id = ?
+            """.trimIndent(),
+            arrayOf(id.toString())
+        ).use { c ->
+            if (!c.moveToFirst()) return null
+            val arr = runCatching { JSONArray(c.getString(11)) }.getOrNull()
+            val pts = ArrayList<ChargeCurvePoint>(arr?.length() ?: 0)
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    arr.optJSONObject(i)?.let { pts.add(ChargeCurvePoint.fromJson(it)) }
+                }
+            }
+            return ChargeCurveRecord(
+                id = c.getLong(0),
+                label = c.getString(1) ?: "",
+                startedAtMs = c.getLong(2),
+                endedAtMs = c.getLong(3),
+                protocolSummary = c.getString(4) ?: "",
+                startSoc = if (c.isNull(5)) null else c.getInt(5),
+                endSoc = if (c.isNull(6)) null else c.getInt(6),
+                peakBatteryPowerW = if (c.isNull(7)) null else c.getDouble(7),
+                peakInputPowerW = if (c.isNull(8)) null else c.getDouble(8),
+                avgBatteryPowerW = if (c.isNull(9)) null else c.getDouble(9),
+                maxTempC = if (c.isNull(10)) null else c.getDouble(10),
+                points = pts
+            )
+        }
+    }
+
+    fun renameChargeCurve(id: Long, newLabel: String) {
+        val cv = ContentValues().apply { put("label", newLabel) }
+        writableDatabase.update("charge_curve_sessions", cv, "id = ?", arrayOf(id.toString()))
+    }
+
+    fun deleteChargeCurve(id: Long) {
+        writableDatabase.delete("charge_curve_sessions", "id = ?", arrayOf(id.toString()))
+    }
 
     companion object {
         private const val DB_NAME = "power_insight.db"
-        private const val DB_VERSION = 2
+        private const val DB_VERSION = 4
 
         private const val SELECT_DAILY_COLS = """
             SELECT date_str, total_drain_pct, total_charge_pct, drain_duration_ms,
@@ -342,7 +516,11 @@ class PowerHistoryStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, n
                    traffic_fg_bytes, traffic_bg_bytes,
                    charge_temp_min, charge_temp_max, charge_temp_avg,
                    discharge_temp_min, discharge_temp_max, discharge_temp_avg,
-                   temp_sample_count, hot_sample_count
+                   temp_sample_count, hot_sample_count,
+                   traffic_wifi_fg_bytes, traffic_wifi_bg_bytes,
+                   traffic_mobile_fg_bytes, traffic_mobile_bg_bytes,
+                   traffic_vpn_wifi_bytes, traffic_vpn_mobile_bytes,
+                   traffic_proxy_recovered_bytes
         """
     }
 }

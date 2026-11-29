@@ -51,8 +51,11 @@ class PiePowerCollector(private val context: Context) : PowerCollector {
         val todayYmd = nowDt.format(DateTimeFormatter.ofPattern("yyyyMMdd"))
         val todayIso = nowDt.format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))
         val capturedLabel = nowDt.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
+        val zone = ZoneId.systemDefault()
+        val todayStartEpochSec = nowDt.toLocalDate().atStartOfDay(zone).toEpochSecond()
+        val todayEndEpochSec = todayStartEpochSec + 86_400L
 
-        val script = buildReadOnlyBatchScript(todayYmd)
+        val script = buildReadOnlyBatchScript(todayYmd, todayStartEpochSec)
         val exec = RootShell.runScript(script, timeoutSec = 30L)
         if (!exec.isSuccess && exec.stdout.isBlank()) {
             val detail = exec.stderr.ifBlank { "未获得 Root 权限或 su 调用失败（exit=${exec.exitCode}）" }
@@ -335,10 +338,7 @@ class PiePowerCollector(private val context: Context) : PowerCollector {
             totalGasGaugeMah = totalGasGaugeMah
         )
 
-        // 4. 解析 ④ 网络流量消耗（优先走 netstats tun0 隧道穿透还原真实应用，剔除 FlClash 等代理转发占榜；兜底回退 PIE 流量表）
-        val zone = ZoneId.systemDefault()
-        val todayStartEpochSec = nowDt.toLocalDate().atStartOfDay(zone).toEpochSecond()
-        val todayEndEpochSec = todayStartEpochSec + 86_400L
+        // 4. 解析 ④ 网络流量消耗（优先走 netstats detail full tun0 隧道穿透还原真实应用，剔除 FlClash 等代理转发占榜；兜底回退 PIE 流量表）
         val netstatsParser = NetstatsTrafficParser(context, todayStartEpochSec, todayEndEpochSec)
         sections["VPN_OWNER"].orEmpty().lineSequence().forEach { netstatsParser.feedVpnOwnerLine(it) }
         sections["NETSTATS"].orEmpty().lineSequence().forEach { netstatsParser.feedNetstatsLine(it) }
@@ -425,20 +425,40 @@ class PiePowerCollector(private val context: Context) : PowerCollector {
         val pieFullMah = pieHealthObj?.optInt("battery_full_capacity", -1)?.takeIf { it > 0 }
         val pieHealthTime = pieHealthObj?.optString("formatted_start_time")?.takeIf { it.isNotBlank() }
 
+        val encInfo = sysfs["bat_encryptor_info"]?.takeIf { it.isNotBlank() && it != "0" }
+        val encMap = parseEncryptorKv(encInfo)
+        val mfgDate = sysfs["bat_mfg_date"]?.takeIf { it.isNotBlank() && it != "0" && it != "-1" && it != "unknown" }
+            ?: formatYyyymmdd(encMap["BMD"])
+        val firstUseDate = sysfs["bat_first_use"]?.takeIf { it.isNotBlank() && it != "0" && it != "-1" && it != "unknown" }
+            ?: formatYyyymmdd(encMap["BFUD"])
+        val qmaxMah = sysfs["fg_common_qmax"]?.toIntOrNull()?.takeIf { it in 1000..20000 }
+        val bqDesignMah = sysfs["bq_design_mah"]?.toIntOrNull()?.let { if (it > 100_000) it / 1000 else it }?.takeIf { it in 1000..20000 }
+        val bqFullMah = sysfs["bq_full_uah"]?.toIntOrNull()?.let { if (it > 100_000) it / 1000 else it }?.takeIf { it in 1000..20000 }
+        val socDecimalPct = sysfs["bat_soc_decimal"]?.toDoubleOrNull()?.let { raw ->
+            when {
+                raw in 0.1..100.0 -> raw
+                raw in 100.0..10000.0 -> raw / 100.0
+                else -> null
+            }
+        }
+
         val batteryHealth = BatteryHealthInfo(
             healthPct = sysSoh ?: pieSoh ?: sysSohHealth,
             usableHealthPct = fuelUsableSoh ?: pieUsableSoh ?: sysSohHealth,
             trueHealthPct = fuelTrueSoh ?: pieTrueSoh ?: sysSoh,
-            cycleCount = sysCycle ?: pieCycle,
-            fullCapacityMah = sysFullMah ?: pieFullMah,
-            designCapacityMah = pieCapMah,
+            cycleCount = sysCycle ?: pieCycle ?: encMap["BC"]?.toIntOrNull(),
+            fullCapacityMah = sysFullMah ?: bqFullMah ?: pieFullMah,
+            designCapacityMah = pieCapMah ?: bqDesignMah,
             recordTime = pieHealthTime ?: capturedLabel,
             sourceLabel = when {
                 sysSoh != null && pieHealthObj != null -> "内核 fuelsummary + PIE 每日健康表"
                 sysSoh != null -> "内核 /sys/class/fuelsummary 实时节点"
                 pieHealthObj != null -> "PIE daily_battery_info"
                 else -> "未读取到"
-            }
+            },
+            qmaxMah = qmaxMah,
+            manufactureDate = mfgDate,
+            firstUsageDate = firstUseDate
         )
 
         // 6. 解析 ⑥ 详细充电数据（含充电时段 + 具体协议名 + VBUS/IBUS + 快充 + 实时电压/电流）
@@ -540,6 +560,7 @@ class PiePowerCollector(private val context: Context) : PowerCollector {
             inputPowerW = inputPowerW,
             supportedProtocolsSummary = supportedProtocolsSummary,
             chargeVoterNote = voterNote,
+            socDecimalPct = socDecimalPct,
             sessions = sessions
         )
 
@@ -549,9 +570,22 @@ class PiePowerCollector(private val context: Context) : PowerCollector {
         // 8. 解析待机与唤醒摘要
         val standbySummary = buildStandbySummary(standbyRows, netWakeupRows, wakeupTotalRows)
 
-        // 9. 解析历史 overviewBatteryLife.bin + netstats 历史日流量（提供近 7~30 天开箱即用趋势）
+        // 9. 解析 ⑧ X Fold6 硬件黑匣子（双电芯主/副均衡 + 折叠屏铰链计数 + 硅碳电芯与线缆阻抗）
+        val cmsTable = parseCsvKvPairs(sections["CMS_TABLE_TITLE"].orEmpty(), sections["CMS_TABLE_ITEM"].orEmpty())
+        val hardwareBlackbox = buildHardwareBlackbox(
+            sysfs = sysfs,
+            fuelItems = fuelItems,
+            cmsTable = cmsTable,
+            foldProbeRaw = sections["FOLD_PROBE"].orEmpty()
+        )
+
+        // 10. 构建今日 PIE 系统充电三轴曲线（供曲线录制仪开箱直接回放今日充电）
+        val pieChargeCurve = buildPieChargeCurve(thermalChargeRows, states, temperatureSummary.samples)
+
+        // 11. 解析历史 overviewBatteryLife.bin + netstats 历史日流量与周/月/年周期逐应用代理穿透汇总
         val binTrends = parseHistoricalBins(sections["PIE_HIST_BINS"].orEmpty()) +
             netstatsParser.buildHistoricalDailyTraffic()
+        val periodTrafficSummaries = netstatsParser.buildPeriodSummaries("Android netstats (tun0 穿透)")
 
         val snapshot = PowerSnapshot(
             capturedAtMs = nowMs,
@@ -569,7 +603,10 @@ class PiePowerCollector(private val context: Context) : PowerCollector {
             batteryHealth = batteryHealth,
             chargingDetail = chargingDetail,
             temperatureSummary = temperatureSummary,
-            standbySummary = standbySummary
+            standbySummary = standbySummary,
+            hardwareBlackbox = hardwareBlackbox,
+            pieChargeCurve = pieChargeCurve,
+            periodTrafficSummaries = periodTrafficSummaries
         )
 
         return Result.success(
@@ -581,7 +618,7 @@ class PiePowerCollector(private val context: Context) : PowerCollector {
         )
     }
 
-    private fun buildReadOnlyBatchScript(todayYmd: String): String = """
+    private fun buildReadOnlyBatchScript(todayYmd: String, todayStartEpochSec: Long): String = """
         echo "<<<SECTION:META>>>"
         echo "marketname=${'$'}(getprop ro.product.marketname)"
         echo "hostname=${'$'}(getprop net.hostname)"
@@ -621,6 +658,113 @@ class PiePowerCollector(private val context: Context) : PowerCollector {
         read_node fuel_cap_mah /sys/class/fuelsummary/capacity_mah_from_battery_health
         read_node fuel_board_temp /sys/class/fuelsummary/board_temp
         read_node fuel_chg_type /sys/class/fuelsummary/charge_type
+        read_node fuel_fg_reset_cnt /sys/class/fuelsummary/fg_reset_count
+        read_node bat_mfg_date /sys/class/power_supply/battery/manufacturing_date
+        read_node bat_first_use /sys/class/power_supply/battery/first_usage_date
+        read_node bat_fcc /sys/class/power_supply/battery/bat_fcc
+        read_node bat_rm /sys/class/power_supply/battery/bat_rm
+        read_node bat_soc_decimal /sys/class/power_supply/battery/soc_decimal
+        read_node bat_low_cnt /sys/class/power_supply/battery/battery_low_count
+        read_node bat_bottom_cnt /sys/class/power_supply/battery/battery_bottom_count
+        read_node bat_encryptor_info /sys/class/power_supply/bat_encryptor/battery_info
+        read_node bat_encryptor_sub_info /sys/class/power_supply/bat_encryptor_sub/battery_info
+        read_node fg_common_qmax /sys/class/power_supply/fg_common/qmax
+        read_node bq_full_uah /sys/class/power_supply/bq_bms/charge_full
+        read_node bq_design_mah /sys/class/power_supply/bq_bms/charge_full_design
+        # 双电芯独立电量计自动探测（X Fold6 SH366101 main/sub 或通用 *_main/*_sub）
+        FG_MAIN=""
+        FG_SUB=""
+        for d in /sys/class/power_supply/fg_sh366101_main /sys/class/power_supply/*_main /sys/class/power_supply/bms_main /sys/class/power_supply/battery_main; do
+          if [ -d "${'$'}d" ] && [ -r "${'$'}d/voltage_now" ]; then FG_MAIN="${'$'}d"; break; fi
+        done
+        for d in /sys/class/power_supply/fg_sh366101_sub /sys/class/power_supply/*_sub /sys/class/power_supply/bms_sub /sys/class/power_supply/battery_sub; do
+          if [ -d "${'$'}d" ] && [ -r "${'$'}d/voltage_now" ]; then FG_SUB="${'$'}d"; break; fi
+        done
+        if [ -n "${'$'}FG_MAIN" ]; then
+          read_node fgm_volt "${'$'}FG_MAIN/voltage_now"
+          read_node fgm_curr "${'$'}FG_MAIN/current_now"
+          read_node fgm_cap "${'$'}FG_MAIN/capacity"
+          read_node fgm_temp "${'$'}FG_MAIN/temp"
+          read_node fgm_cycle "${'$'}FG_MAIN/cycle_count"
+          read_node fgm_full "${'$'}FG_MAIN/charge_full"
+          read_node fgm_design "${'$'}FG_MAIN/charge_full_design"
+          read_node fgm_now "${'$'}FG_MAIN/charge_now"
+          read_node fgm_model "${'$'}FG_MAIN/model_name"
+          read_node fgm_present "${'$'}FG_MAIN/present"
+        fi
+        if [ -n "${'$'}FG_SUB" ]; then
+          read_node fgs_volt "${'$'}FG_SUB/voltage_now"
+          read_node fgs_curr "${'$'}FG_SUB/current_now"
+          read_node fgs_cap "${'$'}FG_SUB/capacity"
+          read_node fgs_temp "${'$'}FG_SUB/temp"
+          read_node fgs_cycle "${'$'}FG_SUB/cycle_count"
+          read_node fgs_full "${'$'}FG_SUB/charge_full"
+          read_node fgs_design "${'$'}FG_SUB/charge_full_design"
+          read_node fgs_now "${'$'}FG_SUB/charge_now"
+          read_node fgs_model "${'$'}FG_SUB/model_name"
+          read_node fgs_present "${'$'}FG_SUB/present"
+        fi
+        read_node cms_mbat_volt /sys/class/cms_class/mbat_volt
+        read_node cms_sbat_volt /sys/class/cms_class/sbat_volt
+        read_node cms_mbat_curr /sys/class/cms_class/mbat_curr
+        read_node cms_sbat_curr /sys/class/cms_class/sbat_curr
+        read_node cms_cell1_volt /sys/class/cms_class/cell1_voltage
+        read_node cms_cell2_volt /sys/class/cms_class/cell2_voltage
+        read_node cms_vbat_diff /sys/class/cms_class/chg_est_vbat_diff
+        read_node cms_master_raw_soc /sys/class/cms_class/master_batt_raw_soc
+        read_node cms_slave_raw_soc /sys/class/cms_class/slave_batt_raw_soc
+        read_node cms_slave_conn /sys/class/cms_class/slave_battery_connect
+        read_node cms_main_temp /sys/class/cms_class/main_batt_temp
+        read_node cms_sub_temp /sys/class/cms_class/sub_batt_temp
+        read_node cms_par_board_temp /sys/class/cms_class/parallel_board_temp
+        read_node cms_bat0_r25 /sys/class/cms_class/battery0_r_25
+        read_node cms_bat1_r25 /sys/class/cms_class/battery1_r_25
+        read_node cms_btb_r /sys/class/cms_class/bat_btb_r
+        read_node cms_si_support /sys/class/cms_class/si_battery_support
+        read_node cms_si_info /sys/class/cms_class/si_battery_info
+        read_node cms_soh_life_loss /sys/class/cms_class/soh_life_loss
+        read_node cms_hall_mode /sys/class/cms_class/magnetic_hall_mode
+        read_node cms_holster /sys/class/cms_class/phone_holster_state
+        read_node vfcs_cable_mohm /sys/class/vfcs_class/cable_mohm
+        read_node vfcs_cable_matched /sys/class/vfcs_class/cable_matched
+
+        echo "<<<SECTION:CMS_TABLE_TITLE>>>"
+        cat /sys/class/cms_class/table_title 2>/dev/null
+        echo ""
+        echo "<<<SECTION:CMS_TABLE_ITEM>>>"
+        cat /sys/class/cms_class/table_item 2>/dev/null
+        echo ""
+
+        echo "<<<SECTION:FOLD_PROBE>>>"
+        SDC_FOLD=${'$'}(sqlite3 -readonly /data/system/vivo_sensor_sdc.db "SELECT value FROM sdc_fold_info WHERE key='0';" 2>/dev/null | head -n 1 | tr -d '\r\n')
+        [ -n "${'$'}SDC_FOLD" ] && echo "SDC_FOLD=${'$'}SDC_FOLD"
+        FP_CNT=${'$'}(od -An -tu4 /data/vendor/fingerprint/fp_count.txt 2>/dev/null | tr -d ' \r\n')
+        if [ -z "${'$'}FP_CNT" ]; then
+          FP_CNT=${'$'}(hexdump -e '1/4 "%u\n"' /data/vendor/fingerprint/fp_count.txt 2>/dev/null | head -n 1 | tr -d ' \r\n')
+        fi
+        [ -n "${'$'}FP_CNT" ] && echo "FP_COUNT=${'$'}FP_CNT"
+        HALL_ST=${'$'}(cat /sys/module/hall_sensor/parameters/hall_status 2>/dev/null | head -n 1 | tr -d ' \r\n')
+        [ -n "${'$'}HALL_ST" ] && echo "HALL_STATUS=${'$'}HALL_ST"
+        dumpsys android.hardware.health.IHealth/default 2>/dev/null | grep -iE "hinge|fold|numTimesFolded|lifespan" | head -n 20
+        dumpsys devicestate 2>/dev/null | grep -iE "Committed state|Base state|DeviceState|FOLD|OPEN|HALF" | head -n 12
+        for p in /sys/class/*hall*/* /sys/devices/platform/*hall*/* /sys/devices/platform/*hinge*/* /sys/devices/platform/*fold*/* /sys/class/sensors/*hall*/* /mnt/vendor/persist/*fold* /mnt/vendor/persist/vivo/*fold* /mnt/vendor/persist/*hall* /persist/*fold* /data/vendor/*fold* /data/system/*fold*; do
+          if [ -f "${'$'}p" ] && [ -r "${'$'}p" ]; then
+            bn=${'$'}(basename "${'$'}p")
+            case "${'$'}bn" in
+              *count*|*times*|*num*|*fold*|*hinge*|*hall*|*angle*|*state*)
+                v=${'$'}(head -n 1 "${'$'}p" 2>/dev/null | tr -d '\r\n' | cut -c1-120)
+                [ -n "${'$'}v" ] && echo "NODE:${'$'}p=${'$'}v"
+                ;;
+            esac
+          fi
+        done
+        getprop 2>/dev/null | grep -iE "fold.*(count|num|times)|hinge.*(count|num|times|life)|hall.*count" | head -n 12
+        if [ -n "${'$'}DB" ] && [ -r "${'$'}DB" ]; then
+          FTBL=${'$'}(sqlite3 -readonly "${'$'}DB" "SELECT name FROM sqlite_master WHERE type='table' AND (name LIKE '%fold%' OR name LIKE '%hinge%' OR name LIKE '%hall%');" 2>/dev/null | head -n 4)
+          for t in ${'$'}FTBL; do
+            echo "PIE_TBL:${'$'}t=${'$'}(sqlite3 -readonly "${'$'}DB" "SELECT * FROM \"${'$'}t\" ORDER BY rowid DESC LIMIT 1;" 2>/dev/null | cut -c1-160)"
+          done
+        fi
 
         echo "<<<SECTION:FUEL_ITEM>>>"
         cat /sys/class/fuelsummary/item 2>/dev/null
@@ -694,10 +838,10 @@ class PiePowerCollector(private val context: Context) : PowerCollector {
         done
 
         echo "<<<SECTION:VPN_OWNER>>>"
-        dumpsys connectivity 2>/dev/null | grep -E "VpnInfo|ownerUid=|VPN" | head -n 25
+        ${NetstatsTrafficParser.buildShellVpnOwnerSnippet()}
 
         echo "<<<SECTION:NETSTATS>>>"
-        dumpsys netstats detail 2>/dev/null
+        ${NetstatsTrafficParser.buildShellNetstatsSnippet(todayStartEpochSec)}
     """.trimIndent()
 
     private fun parseSections(raw: String): Map<String, String> {
@@ -1295,5 +1439,441 @@ class PiePowerCollector(private val context: Context) : PowerCollector {
             dischargeBoardRange = calcStats(disSamples.mapNotNull { it.boardTempC }),
             samples = samples
         )
+    }
+
+    private fun parseCsvKvPairs(titleRaw: String, itemRaw: String): Map<String, String> {
+        val t = titleRaw.replace("\r", "").replace("\n", "").trim()
+        val v = itemRaw.replace("\r", "").replace("\n", "").trim()
+        if (t.isBlank() || v.isBlank()) return emptyMap()
+        val keys = t.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val vals = v.split(",").map { it.trim() }
+        val n = min(keys.size, vals.size)
+        val out = LinkedHashMap<String, String>(n)
+        for (i in 0 until n) {
+            if (vals[i].isNotEmpty()) out[keys[i]] = vals[i]
+        }
+        return out
+    }
+
+    private fun buildHardwareBlackbox(
+        sysfs: Map<String, String>,
+        fuelItems: Map<String, String>,
+        cmsTable: Map<String, String>,
+        foldProbeRaw: String
+    ): HardwareBlackboxInfo {
+        fun parseVoltV(vararg rawValues: String?): Double? {
+            for (raw in rawValues) {
+                val n = raw?.trim()?.toDoubleOrNull() ?: continue
+                if (n <= 0.0) continue
+                return when {
+                    n > 100_000.0 -> n / 1_000_000.0
+                    n > 1_000.0 -> n / 1_000.0
+                    n in 2.0..12.0 -> n
+                    else -> continue
+                }
+            }
+            return null
+        }
+
+        fun parseCurrMa(vararg rawValues: String?): Double? {
+            for (raw in rawValues) {
+                val n = raw?.trim()?.toDoubleOrNull() ?: continue
+                return if (abs(n) > 50_000.0) n / 1_000.0 else n
+            }
+            return null
+        }
+
+        fun parseTempC(vararg rawValues: String?): Double? {
+            for (raw in rawValues) {
+                val n = raw?.trim()?.toDoubleOrNull() ?: continue
+                if (n == 0.0) continue
+                val c = when {
+                    abs(n) >= 10_000.0 -> n / 1000.0
+                    abs(n) >= 120.0 -> n / 10.0
+                    else -> n
+                }
+                if (c in -35.0..105.0) return c
+            }
+            return null
+        }
+
+        fun parseSocPct(vararg rawValues: String?): Double? {
+            for (raw in rawValues) {
+                val n = raw?.trim()?.toDoubleOrNull() ?: continue
+                if (n < 0.0) continue
+                return when {
+                    n <= 100.0 -> n
+                    n <= 1000.0 -> n / 10.0
+                    n <= 10_000.0 -> n / 100.0
+                    else -> continue
+                }
+            }
+            return null
+        }
+
+        fun parseResistanceMohm(vararg rawValues: String?): Double? {
+            for (raw in rawValues) {
+                val n = raw?.trim()?.toDoubleOrNull() ?: continue
+                if (n <= 0.0) continue
+                return when {
+                    n > 50_000.0 -> n / 1000.0
+                    n > 5_000.0 -> n / 10.0
+                    else -> n
+                }
+            }
+            return null
+        }
+
+        fun parseMah(raw: String?): Int? {
+            val n = raw?.trim()?.toLongOrNull() ?: return null
+            if (n <= 0L) return null
+            val mah = if (n > 100_000L) (n / 1000L).toInt() else n.toInt()
+            return mah.takeIf { it in 100..25000 }
+        }
+
+        val hasMainSubFg = sysfs["fgm_volt"]?.toLongOrNull()?.let { it > 1000L } == true &&
+            sysfs["fgs_volt"]?.toLongOrNull()?.let { it > 1000L } == true
+
+        val masterV = parseVoltV(
+            sysfs["fgm_volt"],
+            sysfs["cms_mbat_volt"],
+            sysfs["cms_cell1_volt"],
+            cmsTable["vcell1_voltage"],
+            fuelItems["ID_INT__FG_VCELL1"]
+        )
+        val slaveV = parseVoltV(
+            sysfs["fgs_volt"],
+            sysfs["cms_sbat_volt"],
+            sysfs["cms_cell2_volt"],
+            cmsTable["vcell2_voltage"],
+            fuelItems["ID_INT__FG_VCELL2"]
+        )
+        val diffMv = if (masterV != null && slaveV != null) {
+            kotlin.math.round(abs(masterV - slaveV) * 1000.0).toInt()
+        } else {
+            sysfs["cms_vbat_diff"]?.toIntOrNull()?.let { abs(it) }
+        }
+
+        val masterCurr = parseCurrMa(sysfs["fgm_curr"])?.let { -it }
+            ?: parseCurrMa(sysfs["cms_mbat_curr"])?.takeIf { it != 0.0 || !hasMainSubFg }
+        val slaveCurr = parseCurrMa(sysfs["fgs_curr"])?.let { -it }
+            ?: parseCurrMa(sysfs["cms_sbat_curr"])?.takeIf { it != 0.0 || !hasMainSubFg }
+        val masterRawSoc = parseSocPct(sysfs["fgm_cap"])
+            ?: parseSocPct(sysfs["cms_master_raw_soc"])?.takeIf { it > 0.0 }
+        val slaveRawSoc = parseSocPct(sysfs["fgs_cap"])
+            ?: parseSocPct(sysfs["cms_slave_raw_soc"])?.takeIf { it > 0.0 }
+        val masterTemp = parseTempC(sysfs["fgm_temp"], sysfs["cms_main_temp"])
+        val slaveTemp = parseTempC(sysfs["fgs_temp"], sysfs["cms_sub_temp"])
+        val masterCycle = sysfs["fgm_cycle"]?.toIntOrNull()?.takeIf { it >= 0 }
+        val slaveCycle = sysfs["fgs_cycle"]?.toIntOrNull()?.takeIf { it >= 0 }
+        val masterFullMah = parseMah(sysfs["fgm_full"])
+        val slaveFullMah = parseMah(sysfs["fgs_full"])
+        val masterDesignMah = parseMah(sysfs["fgm_design"])
+        val slaveDesignMah = parseMah(sysfs["fgs_design"])
+        val masterRemainMah = parseMah(sysfs["fgm_now"])
+        val slaveRemainMah = parseMah(sysfs["fgs_now"])
+        val masterModelName = sysfs["fgm_model"]?.takeIf { it.isNotBlank() }
+        val slaveModelName = sysfs["fgs_model"]?.takeIf { it.isNotBlank() }
+        val parBoardTemp = parseTempC(sysfs["cms_par_board_temp"])
+        val r0 = parseResistanceMohm(sysfs["cms_bat0_r25"])
+        val r1 = parseResistanceMohm(sysfs["cms_bat1_r25"])
+        val btbR = parseResistanceMohm(sysfs["cms_btb_r"], fuelItems["ID_INT__BAT_BTB_R"])
+        val slaveConn = hasMainSubFg || (sysfs["fgs_present"]?.trim() == "1") ||
+            (sysfs["cms_slave_conn"]?.trim()?.let { it == "1" || it.equals("true", true) } == true)
+        val balActive = fuelItems["ID_BIT__BALANCE_CHG"]?.trim()?.let { it == "1" }
+        val fcImb = fuelItems["ID_BYTE__FC_IMBALANCE"]?.toIntOrNull()
+        val fgBalCnt = fuelItems["ID_INT__FG_BALANCE_CNT"]?.toIntOrNull()?.takeIf { it >= 0 }
+        val termV1 = fuelItems["ID_INT__CHG_TERM_VCELL1_MV"]?.toIntOrNull()?.takeIf { it > 1000 }
+        val termV2 = fuelItems["ID_INT__CHG_TERM_VCELL2_MV"]?.toIntOrNull()?.takeIf { it > 1000 }
+
+        val dualDetected = hasMainSubFg || slaveConn ||
+            (masterV != null && slaveV != null) ||
+            (masterCurr != null && slaveCurr != null) ||
+            (masterRawSoc != null && slaveRawSoc != null) ||
+            (r0 != null && r1 != null) ||
+            (termV1 != null && termV2 != null)
+
+        val dualCell = DualCellInfo(
+            detected = dualDetected,
+            slaveConnected = slaveConn,
+            masterVoltageV = masterV,
+            slaveVoltageV = slaveV,
+            voltageDiffMv = diffMv,
+            masterCurrentMa = masterCurr,
+            slaveCurrentMa = slaveCurr,
+            masterRawSocPct = masterRawSoc,
+            slaveRawSocPct = slaveRawSoc,
+            masterTempC = masterTemp,
+            slaveTempC = slaveTemp,
+            masterCycleCount = masterCycle,
+            slaveCycleCount = slaveCycle,
+            masterFullMah = masterFullMah,
+            slaveFullMah = slaveFullMah,
+            masterDesignMah = masterDesignMah,
+            slaveDesignMah = slaveDesignMah,
+            masterRemainMah = masterRemainMah,
+            slaveRemainMah = slaveRemainMah,
+            masterModelName = masterModelName,
+            slaveModelName = slaveModelName,
+            parallelBoardTempC = parBoardTemp,
+            cell0ResistanceMohm = r0,
+            cell1ResistanceMohm = r1,
+            btbResistanceMohm = btbR,
+            balanceChargingActive = balActive,
+            fcImbalanceFlag = fcImb,
+            fgBalanceCount = fgBalCnt,
+            termVcell1Mv = termV1,
+            termVcell2Mv = termV2
+        )
+
+        // 折叠屏铰链、系统周期开合（vivo_sensor_sdc.db）、出厂指纹累计与本机防清零接力台账
+        val probeLines = foldProbeRaw.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+        var foldCount: Int? = null
+        var hingeLifespan: Int? = null
+        var foldSource: String? = null
+        var currentDevState: String? = null
+        var sdcFoldRaw: String? = null
+        var fpCountRaw: Long? = null
+        var hallClosed: Boolean? = null
+
+        val numFoldRe = Regex("""numTimesFolded\s*[:=]\s*(\d+)""", RegexOption.IGNORE_CASE)
+        val lifespanRe = Regex("""expectedHingeLifespan\s*[:=]\s*(\d+)""", RegexOption.IGNORE_CASE)
+        val genericCountRe = Regex("""(?:fold|hinge|flip)[_-]?(?:count|times|num)\s*[:=]\s*(\d+)""", RegexOption.IGNORE_CASE)
+
+        for (line in probeLines) {
+            if (line.startsWith("SDC_FOLD=")) {
+                sdcFoldRaw = line.substringAfter("SDC_FOLD=").trim().takeIf { it.isNotEmpty() }
+                continue
+            }
+            if (line.startsWith("FP_COUNT=")) {
+                fpCountRaw = line.substringAfter("FP_COUNT=").trim().toLongOrNull()
+                continue
+            }
+            if (line.startsWith("HALL_STATUS=")) {
+                val hv = line.substringAfter("HALL_STATUS=").trim()
+                hallClosed = when (hv) {
+                    "1" -> true
+                    "0" -> false
+                    else -> null
+                }
+                continue
+            }
+            if (foldCount == null) {
+                numFoldRe.find(line)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { v ->
+                    foldCount = v
+                    foldSource = "Android Health HAL (HingeInfo)"
+                }
+            }
+            if (hingeLifespan == null) {
+                lifespanRe.find(line)?.groupValues?.getOrNull(1)?.toIntOrNull()?.takeIf { it > 0 }?.let { v ->
+                    hingeLifespan = v
+                }
+            }
+            if (currentDevState == null && (line.contains("Committed state", true) || line.contains("Base state", true))) {
+                currentDevState = when {
+                    line.contains("CLOSED", true) || line.contains("FOLDED", true) -> "折叠态（外屏）"
+                    line.contains("HALF", true) -> "悬停半折态"
+                    line.contains("OPEN", true) || line.contains("UNFOLD", true) -> "展开态（内屏）"
+                    else -> line.take(48)
+                }
+            }
+            if (foldCount == null && line.startsWith("NODE:")) {
+                val eq = line.indexOf('=')
+                if (eq > 5) {
+                    val path = line.substring(5, eq)
+                    val value = line.substring(eq + 1).trim()
+                    val bn = path.substringAfterLast('/').lowercase()
+                    if ((bn.contains("fold") || bn.contains("hinge") || bn.contains("flip")) &&
+                        (bn.contains("count") || bn.contains("times") || bn.contains("num"))
+                    ) {
+                        value.toIntOrNull()?.takeIf { it >= 0 }?.let { v ->
+                            foldCount = v
+                            foldSource = "节点 $path"
+                        }
+                    }
+                    if (foldCount == null) {
+                        genericCountRe.find(value)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { v ->
+                            foldCount = v
+                            foldSource = "节点 $path"
+                        }
+                    }
+                }
+            }
+            if (foldCount == null) {
+                genericCountRe.find(line)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { v ->
+                    foldCount = v
+                    foldSource = if (line.startsWith("[")) "系统属性 getprop" else "系统诊断探针"
+                }
+            }
+        }
+
+        val sdcCycle = FoldRelayStore.parseSdcValue(sdcFoldRaw)
+        val relaySnap = FoldRelayStore.ingest(context, sdcCycle, fpCountRaw)
+        val effectiveFpCount = fpCountRaw ?: relaySnap?.cachedFingerprintCount
+        if (foldSource == null && relaySnap != null) {
+            foldSource = "系统周期库 (vivo_sensor_sdc.db) + 本机防清零接力"
+        }
+
+        val foldInfo = FoldHardwareInfo(
+            foldCount = foldCount,
+            expectedHingeLifespan = hingeLifespan,
+            foldCountSource = foldSource,
+            currentDeviceState = currentDevState,
+            magneticHallMode = sysfs["cms_hall_mode"],
+            holsterState = sysfs["cms_holster"],
+            rawProbeLines = probeLines.take(28),
+            cycleFoldedCount = sdcCycle?.folded,
+            cycleUnfoldCount = sdcCycle?.unfold,
+            cycleHoverCount = sdcCycle?.hover,
+            cycleFoldedSec = sdcCycle?.foldedSec,
+            cycleUnfoldSec = sdcCycle?.unfoldSec,
+            cycleHoverSec = sdcCycle?.hoverSec,
+            cycleMainExc = sdcCycle?.mainExc,
+            cycleSubExc = sdcCycle?.subExc,
+            relayTotalFolded = relaySnap?.totalFolded,
+            relayTotalUnfold = relaySnap?.totalUnfold,
+            relayTotalHover = relaySnap?.totalHover,
+            relayTotalFoldedSec = relaySnap?.totalFoldedSec,
+            relayTotalUnfoldSec = relaySnap?.totalUnfoldSec,
+            relayStartedDate = relaySnap?.startedDate?.takeIf { it.isNotBlank() },
+            relayResetCatchCount = relaySnap?.resetCatchCount ?: 0,
+            relayLastSyncLabel = relaySnap?.lastSyncLabel?.takeIf { it.isNotBlank() },
+            relayDailyRecords = relaySnap?.dailyRecords ?: emptyList(),
+            fingerprintUnlockCount = effectiveFpCount,
+            hallSwitchClosed = hallClosed
+        )
+
+        val cableMohm = sysfs["vfcs_cable_mohm"]?.toIntOrNull()?.takeIf { it in 1..5000 }
+        val cableMatched = sysfs["vfcs_cable_matched"]?.trim()?.let { it == "1" || it.equals("true", true) }
+        val siSupport = sysfs["cms_si_support"]?.trim()?.let { it == "1" || it.equals("true", true) }
+        val siInfo = sysfs["cms_si_info"]?.takeIf { it.isNotBlank() && it != "0" }
+        val encInfo = sysfs["bat_encryptor_info"]?.takeIf { it.isNotBlank() && it != "0" }
+        val lifeLossSoh = (fuelItems["ID_INT__LIFE_LOSS_SOH"] ?: sysfs["cms_soh_life_loss"])
+            ?.toDoubleOrNull()?.let { raw ->
+                when {
+                    raw in 1.0..100.0 -> raw
+                    raw in 100.0..1000.0 -> raw / 10.0
+                    else -> null
+                }
+            }
+        val fgReset = sysfs["fuel_fg_reset_cnt"]?.toIntOrNull()?.takeIf { it >= 0 }
+        val lowCnt = sysfs["bat_low_cnt"]?.toIntOrNull()?.takeIf { it >= 0 }
+        val bottomCnt = sysfs["bat_bottom_cnt"]?.toIntOrNull()?.takeIf { it >= 0 }
+        val batRm = sysfs["bat_rm"]?.toIntOrNull()?.takeIf { it > 0 }
+        val batFcc = sysfs["bat_fcc"]?.toIntOrNull()?.takeIf { it > 0 }
+
+        return HardwareBlackboxInfo(
+            dualCell = dualCell,
+            foldInfo = foldInfo,
+            cableResistanceMohm = cableMohm,
+            cableMatched = cableMatched,
+            siliconBatterySupported = siSupport,
+            siliconBatteryInfo = siInfo,
+            batteryEncryptorInfo = encInfo,
+            lifeLossSohPct = lifeLossSoh,
+            fgResetCount = fgReset,
+            lowBatteryCount = lowCnt,
+            bottomBatteryCount = bottomCnt,
+            remainingCapacityMah = batRm,
+            fullChargeCapacityMah = batFcc
+        )
+    }
+
+    private fun buildPieChargeCurve(
+        thermalChargeRows: JSONArray,
+        states: List<StateRow>,
+        tempSamples: List<TemperatureSample>
+    ): List<ChargeCurvePoint> {
+        if (thermalChargeRows.length() == 0) return emptyList()
+        fun findNearestTemp(ts: Long): TemperatureSample? {
+            if (tempSamples.isEmpty()) return null
+            var lo = 0
+            var hi = tempSamples.lastIndex
+            while (lo < hi) {
+                val mid = (lo + hi) ushr 1
+                if (tempSamples[mid].timestampMs < ts) lo = mid + 1 else hi = mid
+            }
+            val c1 = tempSamples[lo]
+            val c0 = if (lo > 0) tempSamples[lo - 1] else c1
+            val best = if (abs(c0.timestampMs - ts) <= abs(c1.timestampMs - ts)) c0 else c1
+            return if (abs(best.timestampMs - ts) <= 180_000L) best else null
+        }
+
+        fun findNearestState(ts: Long): StateRow? {
+            if (states.isEmpty()) return null
+            var lo = 0
+            var hi = states.lastIndex
+            while (lo < hi) {
+                val mid = (lo + hi) ushr 1
+                if (states[mid].timeMs < ts) lo = mid + 1 else hi = mid
+            }
+            val c1 = states[lo]
+            val c0 = if (lo > 0) states[lo - 1] else c1
+            val best = if (abs(c0.timeMs - ts) <= abs(c1.timeMs - ts)) c0 else c1
+            return if (abs(best.timeMs - ts) <= 180_000L) best else null
+        }
+
+        val timeFmt = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault())
+        val rawPts = ArrayList<ChargeCurvePoint>(thermalChargeRows.length())
+        var firstTs = 0L
+        for (i in 0 until thermalChargeRows.length()) {
+            val r = thermalChargeRows.optJSONObject(i) ?: continue
+            val ts = r.optLong("end_time", r.optLong("start_time", 0L))
+            if (ts <= 0L) continue
+            if (firstTs == 0L) firstTs = ts
+            val vbusMv = r.optInt("vbus", 0)
+            val ibusMa = r.optInt("ibus", 0)
+            val vbatMv = r.optInt("vbat", 0)
+            val ibatMa = r.optInt("ibat", 0)
+            val vbusV = vbusMv.takeIf { it > 500 }?.let { it / 1000.0 }
+            val vbatV = vbatMv.takeIf { it > 1000 }?.let { it / 1000.0 }
+            val inputW = if (vbusV != null && ibusMa > 0) (vbusV * ibusMa) / 1000.0 else null
+            val batW = if (vbatV != null && ibatMa != 0) (vbatV * abs(ibatMa)) / 1000.0 else null
+            val tmp = findNearestTemp(ts)
+            val st = findNearestState(ts)
+            val batT = tmp?.batteryTempC ?: st?.tempC?.takeIf { it in -30..100 }?.toDouble()
+            val boardT = tmp?.boardTempC
+            val protoLbl = mapAdapterType(r.optInt("adapter_type", 0))
+            rawPts.add(
+                ChargeCurvePoint(
+                    timestampMs = ts,
+                    elapsedSec = ((ts - firstTs) / 1000L).toInt().coerceAtLeast(0),
+                    timeLabel = timeFmt.format(java.time.Instant.ofEpochMilli(ts)),
+                    batteryPowerW = batW,
+                    inputPowerW = inputW,
+                    vbusV = vbusV,
+                    ibusMa = ibusMa.takeIf { it >= 0 }?.toDouble(),
+                    vbatV = vbatV,
+                    ibatMa = abs(ibatMa).takeIf { it > 0 }?.toDouble(),
+                    batteryTempC = batT,
+                    boardTempC = boardT,
+                    socPct = st?.levelUi ?: tmp?.soc,
+                    protocolTag = protoLbl
+                )
+            )
+        }
+        return rawPts
+    }
+
+    private fun parseEncryptorKv(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        for (part in raw.split(",")) {
+            val idx = part.indexOf(':')
+            if (idx > 0) {
+                val k = part.substring(0, idx).trim()
+                val v = part.substring(idx + 1).trim()
+                if (k.isNotEmpty() && v.isNotEmpty()) out[k] = v
+            }
+        }
+        return out
+    }
+
+    private fun formatYyyymmdd(raw: String?): String? {
+        val s = raw?.trim() ?: return null
+        if (s.length == 8 && s.all { it.isDigit() }) {
+            return "${s.substring(0, 4)}-${s.substring(4, 6)}-${s.substring(6, 8)}"
+        }
+        return s.takeIf { it.isNotBlank() && it != "0" && it != "-1" }
     }
 }

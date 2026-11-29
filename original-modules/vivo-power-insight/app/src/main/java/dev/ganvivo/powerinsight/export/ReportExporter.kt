@@ -29,7 +29,7 @@ object ReportExporter {
             <head>
             <meta charset="UTF-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <title>耗电洞察报告 · ${esc(snapshot.dateStr)}</title>
+            <title>设备洞察报告 · ${esc(snapshot.dateStr)}</title>
             <style>
               :root{
                 --bg:#0f1413;--sf:#171e1d;--sf2:#1f2826;--bd:rgba(255,255,255,.09);
@@ -60,7 +60,7 @@ object ReportExporter {
             </style>
             </head>
             <body><div class="wrap">
-            <h1>耗电洞察详细报告</h1>
+            <h1>设备洞察详细报告</h1>
             <div class="sub">${esc(snapshot.deviceModel)} · ${esc(snapshot.romVersion)} · 采集时间 ${esc(snapshot.capturedTimeLabel)} · 数据区间 ${esc(snapshot.dataRangeStart ?: UnitFormatter.NO_RECORD)} ~ ${esc(snapshot.dataRangeEnd ?: UnitFormatter.NO_RECORD)}</div>
             """.trimIndent()
         )

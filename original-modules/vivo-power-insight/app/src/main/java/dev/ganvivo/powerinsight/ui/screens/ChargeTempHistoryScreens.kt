@@ -1,5 +1,6 @@
 package dev.ganvivo.powerinsight.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,6 +22,8 @@ import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -55,10 +58,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ganvivo.powerinsight.boost.ChargeBoostController
+import dev.ganvivo.powerinsight.data.ChargeCurveMeta
+import dev.ganvivo.powerinsight.data.ChargeCurveRecord
+import dev.ganvivo.powerinsight.data.ChargeCurveRecorder
 import dev.ganvivo.powerinsight.data.DailyTrendRecord
+import dev.ganvivo.powerinsight.data.FoldHardwareInfo
+import dev.ganvivo.powerinsight.data.HardwareBlackboxInfo
 import dev.ganvivo.powerinsight.data.PowerSnapshot
 import dev.ganvivo.powerinsight.data.SnapshotMeta
+import dev.ganvivo.powerinsight.ui.components.ChargeCurveRecorderCard
+import dev.ganvivo.powerinsight.ui.components.DualCellBalanceCard
 import dev.ganvivo.powerinsight.ui.components.EmptyNoticeCard
+import dev.ganvivo.powerinsight.ui.components.FoldHardwareBlackboxCard
 import dev.ganvivo.powerinsight.ui.components.KeyValueLine
 import dev.ganvivo.powerinsight.ui.components.MetricCard
 import dev.ganvivo.powerinsight.ui.components.PeriodAggregator
@@ -78,13 +89,29 @@ fun ChargeAndHealthScreen(
     snapshot: PowerSnapshot,
     trends: List<DailyTrendRecord>,
     isLiveMode: Boolean = true,
+    savedCurveMetas: List<ChargeCurveMeta> = emptyList(),
+    selectedSavedCurve: ChargeCurveRecord? = null,
+    compareCurve: ChargeCurveRecord? = null,
+    onStartCurveRecord: (String, Int) -> Unit = { _, _ -> },
+    onStopAndSaveCurve: () -> Unit = {},
+    onClearLiveCurve: () -> Unit = {},
+    onUpdateCurveLabel: (String) -> Unit = {},
+    onUpdateCurveInterval: (Int) -> Unit = {},
+    onSelectSavedCurve: (Long) -> Unit = {},
+    onSetCompareCurve: (Long?) -> Unit = {},
+    onDeleteSavedCurve: (Long) -> Unit = {},
+    onExportCurveCsv: (ChargeCurveRecord) -> Unit = {},
     contentPadding: PaddingValues
 ) {
     var period by remember { mutableStateOf(StatsPeriod.DAY) }
     var selectedPeriodKey by remember(period) { mutableStateOf<String?>(null) }
+    var expandHealthArchive by remember { mutableStateOf(false) }
+    var expandProtocolMore by remember { mutableStateOf(false) }
+    var showAllSessions by remember { mutableStateOf(false) }
     val bh = snapshot.batteryHealth
     val chg = snapshot.chargingDetail
     val boostState by ChargeBoostController.state.collectAsState()
+    val recorderState by ChargeCurveRecorder.state.collectAsState()
     val useLiveBoost = isLiveMode && boostState.serviceRunning && boostState.lastUpdatedMs > 0L
 
     val liveVoltageV = if (useLiveBoost) {
@@ -195,38 +222,83 @@ fun ChargeAndHealthScreen(
             }
             item {
                 Card(
+                    onClick = { expandHealthArchive = !expandHealthArchive },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        KeyValueLine("真实 / 化学健康度", bh.trueHealthPct?.let { String.format(Locale.US, "%.1f%%", it) } ?: UnitFormatter.NO_RECORD)
-                        KeyValueLine("满充估算容量", bh.fullCapacityMah?.let { "$it mAh" } ?: UnitFormatter.NO_RECORD)
-                        bh.qmaxMah?.let { KeyValueLine("Qmax 化学容量", "$it mAh") }
-                        KeyValueLine("标称/设计容量", bh.designCapacityMah?.let { "$it mAh" } ?: UnitFormatter.NO_RECORD)
-                        bh.cellVendor?.let { KeyValueLine("电芯厂商", it) }
-                        if (bh.manufactureDate != null || bh.firstUsageDate != null) {
-                            KeyValueLine(
-                                "出厂 / 首次启用",
-                                "${bh.manufactureDate ?: "--"} / ${bh.firstUsageDate ?: "--"}"
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "电芯出厂与健康档案",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = listOfNotNull(
+                                        bh.designCapacityMah?.let { "设计 $it mAh" },
+                                        bh.firstUsageDate?.let { "首用 $it" },
+                                        bh.cellVendor
+                                    ).joinToString(" · ").ifBlank { "点击展开完整电芯参数" },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                imageVector = if (expandHealthArchive) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        if (bh.lifeMinTempC != null && bh.lifeMaxTempC != null) {
-                            KeyValueLine(
-                                "生涯温度极值",
-                                String.format(Locale.US, "%.0f ℃ ~ %.0f ℃", bh.lifeMinTempC, bh.lifeMaxTempC)
-                            )
+                        AnimatedVisibility(visible = expandHealthArchive) {
+                            Column(modifier = Modifier.padding(top = 8.dp)) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                                Spacer(Modifier.height(4.dp))
+                                KeyValueLine("真实 / 化学健康度", bh.trueHealthPct?.let { String.format(Locale.US, "%.1f%%", it) } ?: UnitFormatter.NO_RECORD)
+                                KeyValueLine("满充估算容量", bh.fullCapacityMah?.let { "$it mAh" } ?: UnitFormatter.NO_RECORD)
+                                bh.qmaxMah?.let { KeyValueLine("Qmax 化学容量", "$it mAh") }
+                                KeyValueLine("标称/设计容量", bh.designCapacityMah?.let { "$it mAh" } ?: UnitFormatter.NO_RECORD)
+                                bh.cellVendor?.let { KeyValueLine("电芯厂商", it) }
+                                if (bh.manufactureDate != null || bh.firstUsageDate != null) {
+                                    KeyValueLine(
+                                        "出厂 / 首次启用",
+                                        "${bh.manufactureDate ?: "--"} / ${bh.firstUsageDate ?: "--"}"
+                                    )
+                                }
+                                if (bh.lifeMinTempC != null && bh.lifeMaxTempC != null) {
+                                    KeyValueLine(
+                                        "生涯温度极值",
+                                        String.format(Locale.US, "%.0f ℃ ~ %.0f ℃", bh.lifeMinTempC, bh.lifeMaxTempC)
+                                    )
+                                }
+                                KeyValueLine("记录时间", bh.recordTime ?: UnitFormatter.NO_RECORD)
+                            }
                         }
-                        KeyValueLine("记录时间", bh.recordTime ?: UnitFormatter.NO_RECORD)
                     }
+                }
+            }
+
+            // 双电芯主/副均衡监控（纯电池与充电相关，折叠屏卡片已迁至「总览」页）
+            val blackbox = snapshot.hardwareBlackbox
+            if (blackbox != null && blackbox.dualCell.detected) {
+                item {
+                    DualCellBalanceCard(
+                        blackbox = blackbox,
+                        livePoint = if (isLiveMode && recorderState.isRecording) recorderState.latestPoint else null
+                    )
                 }
             }
 
             // 详细充电数据
             item {
                 SectionTitle(
-                    title = "详细充电数据与实时协议",
-                    subtitle = "读取内核电源 / 充电协议节点与系统充电时段记录"
+                    title = "实时充电协议与总线功率",
+                    subtitle = "内核电源 / 协议节点实时读数与今日充电时段"
                 )
             }
             item {
@@ -285,60 +357,114 @@ fun ChargeAndHealthScreen(
                         Spacer(Modifier.height(10.dp))
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                         Spacer(Modifier.height(6.dp))
-                        KeyValueLine(
-                            "快充状态",
-                            chg.fastChargeActive?.let { if (it) "已握手快充" else "未处于快充" } ?: UnitFormatter.NO_RECORD
-                        )
-                        KeyValueLine("USB / 接口识别类型", chg.usbType ?: UnitFormatter.NO_RECORD)
                         val batteryPowerText = when {
                             liveBatteryPowerW == null || liveBatteryPowerW.isNaN() -> UnitFormatter.NO_RECORD
                             liveBatteryPowerW >= 0.05 -> String.format(Locale.US, "%.1f W%s", liveBatteryPowerW, liveSuffix)
                             liveBatteryPowerW <= -0.05 -> String.format(Locale.US, "净放电 %.1f W%s", -liveBatteryPowerW, liveSuffix)
                             else -> "0.0 W$liveSuffix"
                         }
-                        KeyValueLine("电芯实充功率（与 Scene 同口径）", batteryPowerText)
+                        KeyValueLine("电芯实充功率", batteryPowerText)
                         KeyValueLine(
-                            "总线输入 VBUS / IBUS",
+                            "总线 VBUS / IBUS",
                             if (liveVbusV != null || liveIbusMa != null) {
                                 "${UnitFormatter.formatVoltageV(liveVbusV)} · ${UnitFormatter.formatCurrentMa(liveIbusMa)}" +
-                                    (liveInputPowerW?.let { String.format(Locale.US, " (输入约 %.1f W)", it) } ?: "") +
+                                    (liveInputPowerW?.let { String.format(Locale.US, " (%.1f W)", it) } ?: "") +
                                     liveSuffix
                             } else UnitFormatter.NO_RECORD
                         )
                         KeyValueLine(
-                            "电芯实时电流",
-                            liveCurrentMa?.let { "${UnitFormatter.formatCurrentMa(it)}$liveSuffix" } ?: UnitFormatter.NO_RECORD
-                        )
-                        KeyValueLine("适配器握手功率 / 额定上限", formatPowerPair(chg.adapterPowerW, chg.adapterPowerMaxW))
-                        KeyValueLine(
-                            "本机支持协议上限",
-                            chg.supportedProtocolsSummary ?: UnitFormatter.formatPowerW(chg.deviceMaxPowerW)
-                        )
-                        KeyValueLine(
-                            "CV 恒压涓流阶段",
-                            chg.cvTrickleActive?.let { if (it) "已进入涓流 (CV)" else "未进入" } ?: UnitFormatter.NO_RECORD
-                        )
-                        KeyValueLine(
-                            "实时电池温度 / 主板温度",
+                            "电池 / 主板温度",
                             "${UnitFormatter.formatTemp(liveBatTempC)} / ${UnitFormatter.formatTemp(liveBoardTempC)}$liveSuffix"
                         )
+                        TextButton(
+                            onClick = { expandProtocolMore = !expandProtocolMore },
+                            modifier = Modifier.align(Alignment.End)
+                        ) {
+                            Text(if (expandProtocolMore) "收起完整协议参数" else "展开更多协议参数")
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                imageVector = if (expandProtocolMore) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        AnimatedVisibility(visible = expandProtocolMore) {
+                            Column {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                                Spacer(Modifier.height(4.dp))
+                                KeyValueLine(
+                                    "快充状态",
+                                    chg.fastChargeActive?.let { if (it) "已握手快充" else "未处于快充" } ?: UnitFormatter.NO_RECORD
+                                )
+                                KeyValueLine("USB / 接口识别类型", chg.usbType ?: UnitFormatter.NO_RECORD)
+                                KeyValueLine(
+                                    "电芯实时电流",
+                                    liveCurrentMa?.let { "${UnitFormatter.formatCurrentMa(it)}$liveSuffix" } ?: UnitFormatter.NO_RECORD
+                                )
+                                KeyValueLine("适配器握手功率 / 额定上限", formatPowerPair(chg.adapterPowerW, chg.adapterPowerMaxW))
+                                KeyValueLine(
+                                    "本机支持协议上限",
+                                    chg.supportedProtocolsSummary ?: UnitFormatter.formatPowerW(chg.deviceMaxPowerW)
+                                )
+                                KeyValueLine(
+                                    "CV 恒压涓流阶段",
+                                    chg.cvTrickleActive?.let { if (it) "已进入涓流 (CV)" else "未进入" } ?: UnitFormatter.NO_RECORD
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            // 充电时段分布
+            // 充电协议三轴曲线录制仪（功率 / 电压 / 温度）
             item {
-                Text(
-                    text = "今日充电时段分布（${chg.sessions.size} 段）",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
+                ChargeCurveRecorderCard(
+                    recorderState = recorderState,
+                    pieTodayPoints = snapshot.pieChargeCurve,
+                    savedMetas = savedCurveMetas,
+                    selectedSavedRecord = selectedSavedCurve,
+                    compareRecord = compareCurve,
+                    onStartRecord = onStartCurveRecord,
+                    onStopAndSave = onStopAndSaveCurve,
+                    onClearLive = onClearLiveCurve,
+                    onUpdateLabel = onUpdateCurveLabel,
+                    onUpdateInterval = onUpdateCurveInterval,
+                    onSelectSaved = onSelectSavedCurve,
+                    onSetCompare = onSetCompareCurve,
+                    onDeleteSaved = onDeleteSavedCurve,
+                    onExportCsv = onExportCurveCsv
                 )
+            }
+
+            // 充电时段分布（超过 3 段默认折叠）
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "今日充电时段分布（${chg.sessions.size} 段）",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (chg.sessions.size > 3) {
+                        TextButton(onClick = { showAllSessions = !showAllSessions }) {
+                            Text(if (showAllSessions) "仅看最近 3 段" else "展开全部 ${chg.sessions.size} 段")
+                        }
+                    }
+                }
             }
             if (chg.sessions.isEmpty()) {
                 item { EmptyNoticeCard("今日充电时段：${UnitFormatter.NO_RECORD}") }
             } else {
-                items(chg.sessions) { s ->
+                val visibleSessions = if (showAllSessions || chg.sessions.size <= 3) {
+                    chg.sessions
+                } else {
+                    chg.sessions.takeLast(3)
+                }
+                items(visibleSessions) { s ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(20.dp),
@@ -524,6 +650,7 @@ fun TemperatureScreen(
     val ts = snapshot.temperatureSummary
     var channel by remember { mutableStateOf(TempSensorChannel.BATTERY) }
     var filter by remember { mutableStateOf(TempFilter.ALL) }
+    var expandTempRows by remember { mutableStateOf(false) }
 
     val (chgRange, disRange) = when (channel) {
         TempSensorChannel.BATTERY -> ts.chargeBatteryRange to ts.dischargeBatteryRange
@@ -647,89 +774,125 @@ fun TemperatureScreen(
                 }
             }
 
-            // Table header
+            // 逐时刻采样明细折叠条（默认收起，避免数百条明细拉长整页）
             item {
                 Card(
+                    onClick = { expandTempRows = !expandTempRows },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("时间", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.width(68.dp))
-                        Text("温度", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.width(72.dp))
-                        Text("状态", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.width(54.dp))
-                        Text("前台应用", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "逐时刻温度明细（共 ${filteredSamples.size} 条）",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (expandTempRows) "点击收起明细列表" else "点击展开查看每次采样的温度与对应前台应用",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = if (expandTempRows) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
 
-            if (filteredSamples.isEmpty()) {
-                item { EmptyNoticeCard("当前筛选条件下：${UnitFormatter.NO_RECORD}") }
-            } else {
-                items(filteredSamples, key = { it.timestampMs }) { s ->
-                    val mainTemp = when (channel) {
-                        TempSensorChannel.BATTERY -> s.batteryTempC
-                        TempSensorChannel.SHELL -> s.shellTempC
-                        TempSensorChannel.BOARD -> s.boardTempC
-                    }
-                    val isHot = (mainTemp ?: 0.0) >= 38.0
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
+            if (expandTempRows) {
+                if (filteredSamples.isEmpty()) {
+                    item { EmptyNoticeCard("当前筛选条件下：${UnitFormatter.NO_RECORD}") }
+                } else {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
                         ) {
-                            Text(
-                                text = s.timeLabel,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.width(68.dp)
-                            )
-                            Column(modifier = Modifier.width(72.dp)) {
-                                Text(
-                                    text = UnitFormatter.formatTemp(mainTemp),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isHot) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-                                )
-                                val sub = when (channel) {
-                                    TempSensorChannel.BATTERY -> s.shellTempC?.let { "壳 ${UnitFormatter.formatTempShort(it)}" }
-                                    TempSensorChannel.SHELL -> s.batteryTempC?.let { "电 ${UnitFormatter.formatTempShort(it)}" }
-                                    TempSensorChannel.BOARD -> s.batteryTempC?.let { "电 ${UnitFormatter.formatTempShort(it)}" }
-                                }
-                                if (sub != null) {
-                                    Text(
-                                        text = sub,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("时间", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.width(68.dp))
+                                Text("温度", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.width(72.dp))
+                                Text("状态", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.width(54.dp))
+                                Text("前台应用", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                             }
-                            BoxStatusMini(isCharging = s.isCharging, modifier = Modifier.width(54.dp))
-                            Column(modifier = Modifier.weight(1f)) {
+                        }
+                    }
+                    items(filteredSamples.take(240), key = { it.timestampMs }) { s ->
+                        val mainTemp = when (channel) {
+                            TempSensorChannel.BATTERY -> s.batteryTempC
+                            TempSensorChannel.SHELL -> s.shellTempC
+                            TempSensorChannel.BOARD -> s.boardTempC
+                        }
+                        val isHot = (mainTemp ?: 0.0) >= 38.0
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Text(
-                                    text = s.foregroundAppName,
+                                    text = s.timeLabel,
                                     style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.width(68.dp)
                                 )
-                                s.soc?.let {
+                                Column(modifier = Modifier.width(72.dp)) {
                                     Text(
-                                        text = "电量 $it%",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        text = UnitFormatter.formatTemp(mainTemp),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isHot) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                                     )
+                                    val sub = when (channel) {
+                                        TempSensorChannel.BATTERY -> s.shellTempC?.let { "壳 ${UnitFormatter.formatTempShort(it)}" }
+                                        TempSensorChannel.SHELL -> s.batteryTempC?.let { "电 ${UnitFormatter.formatTempShort(it)}" }
+                                        TempSensorChannel.BOARD -> s.batteryTempC?.let { "电 ${UnitFormatter.formatTempShort(it)}" }
+                                    }
+                                    if (sub != null) {
+                                        Text(
+                                            text = sub,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                BoxStatusMini(isCharging = s.isCharging, modifier = Modifier.width(54.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = s.foregroundAppName,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    s.soc?.let {
+                                        Text(
+                                            text = "电量 $it%",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
                             }
                         }

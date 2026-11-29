@@ -212,7 +212,7 @@ class XiaomiPowerCollector(private val context: Context) : PowerCollector {
 
         var currentSection = ""
 
-        val script = buildReadOnlyScript()
+        val script = buildReadOnlyScript(todayStartEpochSec)
         val streamRes = RootShell.runScriptStreaming(script, timeoutSec = 40L) { line ->
             if (line.startsWith("===SECTION:") && line.endsWith("===")) {
                 currentSection = line.removePrefix("===SECTION:").removeSuffix("===").trim()
@@ -660,7 +660,7 @@ class XiaomiPowerCollector(private val context: Context) : PowerCollector {
                         isCharging = !isDischargingNow,
                         soc = capNow,
                         foregroundPackage = context.packageName,
-                        foregroundAppName = "耗电洞察（当前实时）"
+                        foregroundAppName = "设备洞察（当前实时）"
                     )
                 )
             }
@@ -876,7 +876,8 @@ class XiaomiPowerCollector(private val context: Context) : PowerCollector {
             batteryHealth = batteryHealth,
             chargingDetail = chargingDetail,
             temperatureSummary = temperatureSummary,
-            standbySummary = standbySummary
+            standbySummary = standbySummary,
+            periodTrafficSummaries = netstatsParser.buildPeriodSummaries("Android netstats (tun0 穿透)")
         )
 
         if (!histEntered) warnings += "未读取到 batterystats 历史事件流"
@@ -890,7 +891,7 @@ class XiaomiPowerCollector(private val context: Context) : PowerCollector {
         )
     }
 
-    private fun buildReadOnlyScript(): String = """
+    private fun buildReadOnlyScript(todayStartEpochSec: Long): String = """
         echo "===SECTION:META==="
         echo "model=$(getprop ro.product.marketname)"
         echo "model_code=$(getprop ro.product.model)"
@@ -983,10 +984,10 @@ class XiaomiPowerCollector(private val context: Context) : PowerCollector {
         dumpsys batterystats --daily 2>/dev/null
 
         echo "===SECTION:VPN_OWNER==="
-        dumpsys connectivity 2>/dev/null | grep -E "VpnInfo|ownerUid=|VPN" | head -n 25
+        ${NetstatsTrafficParser.buildShellVpnOwnerSnippet()}
 
         echo "===SECTION:NETSTATS==="
-        dumpsys netstats detail 2>/dev/null
+        ${NetstatsTrafficParser.buildShellNetstatsSnippet(todayStartEpochSec)}
     """.trimIndent()
 
     private fun buildXiaomiProtocolName(
