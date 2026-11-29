@@ -1,0 +1,13 @@
+# 保留现代 libxposed API 102 入口及全部 com.vivo.sps Hook / IPC 桥接类，防止 R8 混淆或裁剪
+-keep class dev.ganvivo.bgguard.LibXposedEntry { *; }
+-keep class dev.ganvivo.bgguard.Hooks { *; }
+-keep class dev.ganvivo.bgguard.Logx { *; }
+-keep class dev.ganvivo.bgguard.GuardConfig { *; }
+-keep class dev.ganvivo.bgguard.EventRingBuffer { *; }
+-keep class dev.ganvivo.bgguard.GuardPolicyEngine { *; }
+-keep class dev.ganvivo.bgguard.GuardPolicyEngine$* { *; }
+-keep class dev.ganvivo.bgguard.OomBridge { *; }
+-keep class dev.ganvivo.bgguard.SpsKillInterceptor { *; }
+-keep class dev.ganvivo.bgguard.ControlResponder { *; }
+-keep class dev.ganvivo.bgguard.MainActivity { *; }
+-dontwarn io.github.libxposed.**
