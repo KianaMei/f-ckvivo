@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 控制中心「打开工作台」24dp 单色图标：左侧主窗 + 右侧双副卡 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <!-- 主任务窗 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M4.5,4 h8.5 a2,2 0 0 1 2,2 v12 a2,2 0 0 1 -2,2 h-8.5 a2,2 0 0 1 -2,-2 v-12 a2,2 0 0 1 2,-2 z" />
+
+    <!-- 右侧副卡 1 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M18,4 h1.5 a2,2 0 0 1 2,2 v3 a2,2 0 0 1 -2,2 h-1.5 a1.5,1.5 0 0 1 -1.5,-1.5 v-4 a1.5,1.5 0 0 1 1.5,-1.5 z" />
+
+    <!-- 右侧副卡 2 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M18,13 h1.5 a2,2 0 0 1 2,2 v3 a2,2 0 0 1 -2,2 h-1.5 a1.5,1.5 0 0 1 -1.5,-1.5 v-4 a1.5,1.5 0 0 1 1.5,-1.5 z" />
+</vector>

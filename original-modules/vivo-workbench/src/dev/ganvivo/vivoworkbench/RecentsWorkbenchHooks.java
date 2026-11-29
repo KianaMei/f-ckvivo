@@ -161,6 +161,8 @@ final class RecentsWorkbenchHooks {
             Logx.w("Recents: hook SystemUiProxy.isPkgSupportEnterMultitask failed", t);
         }
 
+        installed += FanRecentsHooks.install(module, cl);
+
         Logx.i("Recents workbench hooks installed count=" + installed);
         return installed;
     }

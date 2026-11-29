@@ -18,7 +18,7 @@ import io.github.libxposed.api.XposedModuleInterface;
  */
 public final class LibXposedEntry extends XposedModule {
 
-    static final String VERSION = "0.2.0";
+    static final String VERSION = "0.3.5";
 
     private static final Set<String> INSTALLED_KEYS =
             Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
@@ -56,16 +56,24 @@ public final class LibXposedEntry extends XposedModule {
 
         int installed = 0;
         if ("com.android.systemui".equals(pkg)) {
-            installed = SystemUiWorkbenchHooks.install(this, cl);
-        } else if ("com.vivo.recents".equals(pkg) || "com.bbk.launcher2".equals(pkg)) {
-            // QuickstepPlugin（com.vivo.recents）同时运行在 com.vivo.recents 与 com.bbk.launcher2 进程。
-            // RecentsWorkbenchHooks 仅在目标类存在时安装，不会干扰桌面其他类。
-            installed = RecentsWorkbenchHooks.install(this, cl);
-            if (installed == 0) {
-                // Vector 在 launcher 进程里给到的可能是空壳 ClassLoader（DexPathList 无 dex），
-                // 此时改走 AOSP 插件框架拆到的真实插件 ClassLoader。
-                installed = PluginBridge.install(this, cl);
+            installed += SystemUiWorkbenchHooks.install(this, cl);
+            installed += SystemUiSplitHooks.install(this, cl);
+        } else if ("com.vivo.recents".equals(pkg)) {
+            int recentsInstalled = RecentsWorkbenchHooks.install(this, cl);
+            if (recentsInstalled == 0) {
+                recentsInstalled = PluginBridge.install(this, cl);
             }
+            installed += recentsInstalled;
+        } else if ("com.bbk.launcher2".equals(pkg)) {
+            // 1) 桌面自身 dex：解锁外屏四分屏选应用（2 -> 4 槽）+ 扇形启动动画堆叠态兼容修复
+            installed += LauncherSplitHooks.install(this, cl);
+            installed += FanRecentsHooks.installLauncherSide(this, cl);
+            // 2) 桌面进程内嵌加载的 QuickstepPlugin（com.vivo.recents）：解锁外屏最近任务菜单 + 扇形增强
+            int recentsInstalled = RecentsWorkbenchHooks.install(this, cl);
+            if (recentsInstalled == 0) {
+                recentsInstalled = PluginBridge.install(this, cl);
+            }
+            installed += recentsInstalled;
         }
 
         if (installed > 0) {

@@ -83,7 +83,9 @@ adb exec-out su -c "content insert --uri content://com.bbk.launcher2.recents.blu
 
 ## 四、已知小瑕疵与备选方案 B（不 Hook `system`）
 
-- **已知小瑕疵**：`RecentsBottomActionsController#resolveBottomAction()` 按折叠展开态写死显示 `mSeparateRecentsBottomActions`，因此内屏堆叠时底部左下角仍会多出一个“横排 / 宫格”切换图标（平时不要点它即可）。
+- **已知小瑕疵**：
+  1. `RecentsBottomActionsController#resolveBottomAction()` 按折叠展开态写死显示 `mSeparateRecentsBottomActions`，因此内屏堆叠时底部左下角仍会多出一个“横排 / 宫格”切换图标（平时不要点它即可）。
+  2. **内屏底栏扇形最近任务（`FanTaskView`）点击启动闪烁（已由 `VivoWorkbench 0.3.4+` 自动修复）**：桌面 `RecentsAppLaunchAnimController#onAppLaunch` 写死 `z14 = !(isPageLayout() || isGridMode())`，原厂假设内屏只有平铺(`0`)/宫格(`4`)；切到 `128` 堆叠后 `z14=true` 会把扇形启动的 `VivoClipAnimationHelper.applyTransform` 推迟到 `f10>0.9`，而 `FanTaskItemView` 自身动画在 `0.3` 就已淡出，导致 0.3~0.9 断层闪烁。启用 [VivoWorkbench](../../original-modules/vivo-workbench/README.md) `0.3.4+` 即可在 `mIsFromFan==true` 作用域内恢复原厂从小窗平滑放大的过渡动画。
 - **备选方案 B（仅 Hook 桌面插件，不碰 `system_server`）**：
   - 若未来版本封堵了 `128` 漏口，或希望进一步隐藏内屏底栏多余的布局切换钮、修改设置页说明文案、调整内屏堆叠卡片缩放比例，可在 `com.bbk.launcher2` + `com.vivo.recents` 作用域下（配合 [VivoWorkbench](../../original-modules/vivo-workbench/README.md) 的 `PluginBridge` 获取插件真实 ClassLoader）Hook：
     - `RecentsPreferences#getLayoutMode()`（原型见 [OriginTweaks RecentsHooks.java](../../original-modules/origin-tweaks/src/dev/ganvivo/origintweaks/RecentsHooks.java)）

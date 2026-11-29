@@ -1,4 +1,4 @@
-# VivoWorkbench（原子工作台增强）
+# VivoWorkbench（原子工作台 + 外屏四分屏增强）
 
 > 仓库规则与设备红线见 [AGENTS.md](../../AGENTS.md)。
 
@@ -6,9 +6,23 @@
 
 > 仅做内存 runtime hook；不写 `/system`、`/vendor`，不向设备落盘任何日志或临时文件，**不请求、不 hook `system`（`system_server`）作用域**。
 
-## 定位与阶段规划
+## 定位与版本演进
 
-- **阶段一（当前 `0.1.3`，2026-11-26 外屏实测通过）**：零 `system_server` 风险，解锁折叠屏**外屏**原子工作台，直接复用 OriginOS 7 WMShell 原生内置的直板机竖屏工作台布局（`VivoMultiTaskHelper.isPhoneState()`）。外屏最近任务卡片下拉菜单已能出现「原子工作台」并正常进入。
+- **阶段一（`0.1.3` ~ `0.2.0`，2026-11-26 外屏实测通过）**：零 `system_server` 风险，解锁折叠屏**外屏**原子工作台，直接复用 OriginOS 7 WMShell 原生内置的直板机竖屏工作台布局（`VivoMultiTaskHelper.isPhoneState()`）。
+- **阶段 1.5（`0.3.0` ~ 当前 `0.3.5`，2026-11-28 ~ 2026-11-29）**：在保持**零 `system_server` 作用域**的前提下新增三大能力并完成真机修补：
+  1. **外屏解锁四分屏（最多 4 窗）**：打通桌面多分屏选择器（`com.bbk.launcher2` 2 槽 → 4 槽）+ SystemUI WMShell 多分屏门禁（`com.android.wm.shell.vivomultiwindow.*` 3~4 窗外屏放行、顶栏补开「添加分屏」、小窗拖入追加第 3~4 窗、内屏 3~4 窗合盖保活重排）。
+  2. **通知栏 / 控制中心磁贴「打开工作台」**：标准 `TileService` 快捷开关（模块 App 内还提供 Android 13+ 一键添加磁贴按钮），**外屏点进外屏工作台、内屏点进内屏工作台**，最小化态点磁贴自动还原、前台态再点即退出。
+  3. **`0.3.1` 崩溃修复与历史策略优化**：
+     - 修复桌面态点击磁贴恢复历史时误传 `enterWay=8`（手势进入），导致 `VivoMultiTaskUiModel.initAppWindowUi` 跳过 `VivoMultiTaskUiManager.init()`、`mLeash==null` 进而在 `applyFinishTransition` 触发 `SurfaceControl` 空指针致 `com.android.systemui` 闪退重启的问题；改为 `enterWay=6` + `enterReason=1`（强制初始化 UiManager 并校验有效历史），并补齐 `deviceState` 切屏同步与构造早期空指针守卫。
+     - **进入只开当前应用**：在 `Coordinator.moveTasksToVivoMultiTask`（7 参主入口）带入前台/选中应用时临时置 `IGNORE_ALL_HISTORY=true`（不拉回上次历史组合）；仅在桌面无当前应用（走 `mayNeedColdStartInHistory`）、最近任务点工作台组合卡片（`enterWay=6/7`）或桌面快捷组合图标（`enterWay=9`）时保留历史/组合恢复。
+  4. **`0.3.2` ~ `0.3.4` 折叠屏底栏扇形最近任务增强（`FanRecentsHooks`）**：
+     - **左右双向横向滑删 + 半圆弧平滑补位动画**：不干扰原厂纵向弧形滚动与长按拖小窗，沿卡片法向轴拖拽、轻度纸牌倾角与越阈震动反馈，松手飞出后零闪烁沿半圆弧重排剩余卡片，同时调官方 `KillAppManagerHelper.removeTask` 真杀并失效 `RecentsModel` 缓存；
+     - **过滤已死僵尸任务**：加载时过滤进程已死或任务栈已关闭（`numActivities==0`）的历史残留，保留仍在后台或被系统冻结存活的应用；
+     - **`0.3.3` 修复**：修正全部 jadx 重命名字段回真实 DEX 字段名（`FanTaskAdapter.a`/`b`、`FanTaskItemView.a`/`b`、`FanCardTouchHelper.a`/`f`、`FanTasksView.c0`）并补类型扫描兜底；修复飞出动画结束后在 `notifyItemRemoved` 剥离视图前恢复 `alpha=1.0` 导致卡片滞留悬停的问题；收紧左滑向内飞出距离与删除阈值，补充暗黑模式描边同步渐隐与 `FanTaskItemView` 复用可见性兜底；
+     - **`0.3.4` 修复**：修复开启内屏堆叠最近任务（`recents_layout_mode_inner=128`）后点击扇形卡片启动不放大过渡而直接闪烁的原厂冲突（`RecentsAppLaunchAnimController.onAppLaunch` 读 `isPageLayout() || isGridMode()` 均为 `false` 误置 `z14=true`，导致 `applyTransform` 被延迟到 `f10>0.9` 而 `FanTaskItemView` 在 `0.3` 就已淡出）。在 `mIsFromFan==true` 的 `onAppLaunch` 同步 `ThreadLocal` 作用域内让 `RecentsPluginImpl.isPageLayout()` 返回 `true`，既保留内屏堆叠最近任务，又恢复原厂从小窗平滑放大的过渡动画。
+  5. **`0.3.5` 外屏小窗顶栏弹出菜单补齐「原子工作台」入口（2026-11-29）**：
+     - 定位原厂小窗顶栏小白条菜单（`com.android.wm.shell.vivofreeform.caption.popmenu.ResidentMultiWindow#loadDimensions`）通过 `!this.mWindowManager.isFoldState()`（`CapSubWindowManager#isFoldState()` 硬编码 `"local:secondary"`）在外屏隐藏 `R.id.multitask`，而点击链 `CaptionTouchEventHandler → VivoMultiTaskProxy.enterVivoMultiTask(2) → VivoMultiTaskManagerService.enterVivoMultiTask(2, null)` 在 `system_server` 侧无任何外屏拦截；
+     - 新增 `ThreadLocal` 作用域 Hook（`ResidentMultiWindow#loadDimensions` + `CapSubWindowManager#isFoldState`），仅在构建小窗顶栏弹层期间对外屏返回 `false`，原厂黑名单/应用兼容校验（`isSupportMultiTask()`）完全保留，零 `system_server` Hook。
 - **阶段二（计划）**：通过 libxposed RemotePreferences 增加配置开关，并吸收 `WorkbenchTuner` 的合理布局调参思路（主窗缩放/偏移、侧栏缩放/隐藏、图标独立偏移等，同时适配左右/上下/外屏模式）。
 
 ## 作用域与打包契约
@@ -16,37 +30,76 @@
 | 字段 | 值 |
 |---|---|
 | 包名 | `dev.ganvivo.vivoworkbench` |
+| 当前版本 | `0.3.5`（`versionCode=11`） |
 | 模块格式 | 纯 modern libxposed API 102（`minApiVersion=102`、`targetApiVersion=102`、`staticScope=true`，**无 `assets/xposed_init`**） |
 | 入口 | `dev.ganvivo.vivoworkbench.LibXposedEntry`（`META-INF/xposed/java_init.list`） |
 | 作用域 | `com.android.systemui`、`com.vivo.recents`、`com.bbk.launcher2`（**不含 `system`**） |
 | 签名 | `shared/signing/vivoworkbench.keystore`（alias `vivoworkbench`） |
 
-> 说明：勾选 `com.bbk.launcher2` 仅因为系统将 `/system/app/QuickstepPlugin/QuickstepPlugin.apk`（`com.vivo.recents`）同时动态加载进了桌面进程；本模块不会 hook 桌面自身的任何类。
+> 说明：`com.bbk.launcher2` 同时承担两项职责：① 桌面自身进程内解锁外屏四分屏选应用（2 → 4 槽）；② 桌面进程内嵌动态加载了 `QuickstepPlugin.apk`（`com.vivo.recents`），需要靠 `PluginBridge` 拿到插件 ClassLoader 挂载最近任务菜单 Hook。
 
-## 已解锁的外屏入口（均不触碰 `system_server`）
+## 已解锁功能与入口（均不触碰 `system_server`）
 
-1. **后台最近任务卡片菜单 →「原子工作台」**（`com.vivo.recents` / `QuickstepPlugin`）
-2. **小窗顶部小白条菜单 →「原子工作台」**（`com.android.systemui` / WMShell）
-3. **分屏顶部小白条菜单 →「原子工作台」**（`com.android.systemui` / WMShell）
-4. **桌面原子工作台快捷组合图标**（`com.android.systemui` / WMShell）
+### 一、原子工作台（外屏解锁 + 通知栏/控制中心磁贴）
+
+1. **通知栏 / 控制中心磁贴 →「打开工作台」**（`WorkbenchTileService` + SystemUI `VivoMultiTaskController` 进程内桥接）
+   - **内外屏自适应**：外屏点击自动补刷外屏 `1120×2528` 参数并进入直板竖屏工作台；内屏点击直接进入原厂内屏工作台。
+   - **场景智能分支**：
+     - 当前在前台普通 App / 分屏 / 小窗中：直接把当前可见 App 带入工作台（`0.3.1` 起仅打开当前应用，不再自动拼接上次历史）；
+     - 当前在桌面：优先调用 `mayNeedColdStartInHistory` 恢复上次工作台历史组合，若无历史则拉起最近一个后台支持应用，仍无则 Toast 提示；
+     - 当前已在工作台内：磁贴同步高亮（读取 `Settings.System["vivo_multi_task_mode"]`），再点一次直接退出工作台（`exitFromVivoMultiTask(1)`）。
+   - **安全校验**：SystemUI 侧接收广播时通过 `PendingIntent.getCreatorPackage()` 强校验发送方必为 `dev.ganvivo.vivoworkbench`，防止第三方应用伪造触发。
+2. **后台最近任务卡片菜单 →「原子工作台」**（`com.vivo.recents` / `QuickstepPlugin`）
+3. **小窗顶部小白条 / 最小化缩略图菜单 →「原子工作台」**（`com.android.systemui` / WMShell）
+4. **分屏 / 全屏顶部小白条菜单 →「原子工作台」**（`com.android.systemui` / WMShell，`0.3.0` 额外补齐 `ListPopMenuView` 的外屏入口可见性）
+5. **桌面原子工作台快捷组合图标**（`com.android.systemui` / WMShell）
 
 > 不启用外屏右下角上滑手势：该手势需经 `system_server` 的 `VivoMultiTaskGestureAnimServerController.initialize()`；保持不 hook `system` 时，外屏右下角上滑只会按原厂逻辑静默不触发，无崩溃或异常风险。
 
-## Hook 锚点清单（基于本机 `wm-shell-device.jar` 与 `QuickstepPlugin-device.apk` 实证）
+### 二、外屏四分屏（3~4 窗，上限 4 窗）
+
+1. **桌面多分屏选择器 2 槽 → 4 槽**（`com.bbk.launcher2`：`LauncherSplitHooks`）：外屏在桌面选应用分屏时展示 4 槽位 +「启动」按钮，选满 2 个即可手动点启动，最多选 4 个自动启动，同时放行 `reasonCode=34`。
+2. **外屏 3~4 窗准入放行**（`com.android.systemui`：`SystemUiSplitHooks`）：放行 `MultiWindowController.isScenesNotAllowEnterMultiwindow`（仅限 `windowNum ∈ [3, 4]`）与小窗拖入已有分屏追加第 3~4 窗。
+3. **外屏顶栏「添加分屏」与横竖切换**（`com.android.systemui`）：在分屏激活态补开 `ListPopMenuView` 的「添加分屏」（`< 4` 窗）与 2 窗横竖切换，并放行 `MultiWindowRoot.isSupportEnterMinimized()`。
+4. **外屏旋转/配置兼容与合盖保活**：放行 `MultiStandardLayout.isSupportedSceneWhenConfigChanged()`（2~4 窗），且内屏 3~4 窗标准分屏合盖切外屏时保留不解散，按外屏尺寸重新排布（2+1 或 2×2）。
+
+> **为什么上限 4 窗无法靠简单 Hook 突破？**（基于本机 `com.android.wm.shell.jar` 与 `framework.jar` 源码实证）：
+> 1. **WMShell 布局引擎是双组 2×2 四格树**：`MultiStandardLayout` 只有 `mGroupA` 与 `mGroupB` 两个 `RoomGroup`（每组最多 2 个 `Room`，即 `2×2 = 4`），全部排布/缩放/交换/恢复逻辑均硬编码 `size == 2 / 3 / 4` 与四象限位置表 `{10, 12, 20, 18}`，底层没有 5 窗几何算法；
+> 2. **框架能力开关硬校验 `== 4`**：`VivoMwUtils.IS_FEATURE_MULTIWINDOW_6O = (ADVANCED_MULTI_WINDOW_MAX_NUM == 4)`，强改上限会反而关闭 6O 多窗特性；
+> 3. 因此即使 Hook `system_server` 也无法靠改数字超过 4 窗，4 是原厂多分屏架构的结构上限。
+
+## Hook 锚点清单（基于本机 `com.android.wm.shell.jar`、`QuickstepPlugin` 与 `com.bbk.launcher2` 实证）
+
+### A. 原子工作台与控制中心磁贴（`SystemUiWorkbenchHooks` / `RecentsWorkbenchHooks` / `PluginBridge`）
 
 | # | 进程 / 目标包 | 类与精确签名 | 作用与安全边界 |
 |---|---|---|---|
-| 1 | `com.android.systemui` | `VivoMultiTaskProxy#isSupportVivoMultiTask()` | 仅当原值 `false`、折叠屏、当前处于外屏且非 Xspace/超级省电/儿童模式/简易桌面时返回 `true` |
+| 1 | `com.android.systemui` | `VivoMultiTaskProxy#isSupportVivoMultiTask()` | 仅当原值 `false`、折叠屏、外屏且非受限模式时返回 `true` |
 | 2 | `com.android.systemui` | `MinimizeThumbnailContainerView#isSupportVivoMultiTask()` | 同上，放行小窗缩略图入口 |
-| 3 | `com.android.systemui` | `VivoMultiTaskController#moveTasksToVivoMultiTask(Bundle, ArrayList)` + `VivoMultiTaskCoordinator#getFoldState()` | 仅在同步 `ThreadLocal` 深度作用域内放行桌面快捷组合的外屏拦截，不全局篡改折叠态 |
-| 4 | `com.android.systemui` | `VivoMultiTaskLocationManager#initResource()` | 保留 `sIsFold=true` 让 `isPhoneState()` 生效加载 `Phone*` 资源；修正原厂只取高宽比 `<2.0` 内屏写入 `mDisplayWidth/Height` 的逻辑，外屏态纠偏为外屏物理尺寸 |
-| 5 | `com.android.systemui` | `VivoMultiTaskCoordinator$DeviceStateListener#onDeviceStateChanged(DeviceState)` | 折叠/展开切换后补刷 `LocationManager.initResource()`、外屏 bounds、`mIsSupportTopBottomUI` 与 `updateMaxAvailableIfNeeded(true)`（保留工作台活跃时动态合盖的原厂退出保护） |
+| 3 | `com.android.systemui` | `VivoMultiTaskController#moveTasksToVivoMultiTask(Bundle, ArrayList)` + `VivoMultiTaskCoordinator#getFoldState()` | 仅在同步 `ThreadLocal` 作用域内放行桌面快捷组合外屏拦截 |
+| 4 | `com.android.systemui` | `VivoMultiTaskLocationManager#initResource()` | 保留 `sIsFold=true` 复用直板机 `Phone*` 参数；外屏态将 `mDisplayWidth/Height` 纠偏为外屏物理宽高 |
+| 5 | `com.android.systemui` | `VivoMultiTaskCoordinator$DeviceStateListener#onDeviceStateChanged(DeviceState)` | 折叠/展开切换后补刷资源、bounds、`mIsSupportTopBottomUI` 与 `updateMaxAvailableIfNeeded(true)` |
 | 6 | `com.android.systemui` | `VivoMultiTaskCoordinator#onDisplayConfigurationChanged(int, Configuration)` | 外屏态不再跳过 `UiModel.onDisplayChange(config, prevRotation)`，并同步 bounds |
-| 7 | `com.android.systemui` | `VivoMultiTaskCoordinator#moveTasksToVivoMultiTask`（7 参主入口） | 进入前幂等兜底校验 `mVerticalPhoneItemWidthBasisPort > 0` 与外屏 bounds 已就绪 |
-| 8 | `com.android.systemui` | `VivoMultiTaskUiUtil#getCornerRadiusMainTask()` | 外屏态动态返回 `dp2px(18f)`（避免内屏启动后静态字段锁定 74px） |
-| 9 | `com.vivo.recents`（插件 ClassLoader 内） | `VivoTaskMenuView#showAtomicTask(Task)` + `FoldedStateMonitor#isFoldableOpenState()` | 标记同步 `ThreadLocal` 作用域、放行折叠态判断；若原厂仍返回 `false`，则在本地复核折叠态/受限模式/ROM 能力/原厂黑名单后**强制保留菜单项** |
-| 10 | `com.vivo.recents`（插件 ClassLoader 内） | `SystemUiProxy#isPkgSupportEnterMultitask(Object[])` | 仅在 `showAtomicTask` 作用域 + 真实折叠态下，本地复核 `VivoMultiTaskConstants` 原厂黑名单与系统受限模式后放行 |
-| 11 | `com.bbk.launcher2` | `PluginBridge`：`PluginActionManager#onPluginConnected(PluginInstance)` + `PluginInstance#loadPlugin()` + 后台 ClassLoader 扫描 | **见下方「ClassLoader 陷阱」**：Vector 在该进程给出的 `com.vivo.recents` 回调是空壳加载器，必须绕到真正的插件 ClassLoader 才能装上前两行 Hook |
+| 7 | `com.android.systemui` | `VivoMultiTaskCoordinator#moveTasksToVivoMultiTask`（7 参主入口） | ① 进入前幂等兜底校验外屏参数与 bounds 已就绪；② 带入当前应用时临时置 `IGNORE_ALL_HISTORY=true` 只打开当前应用（放行桌面无应用恢复、`enterWay=6/7` 组合卡与 `enterWay=9` 快捷组合） |
+| 8 | `com.android.systemui` | `VivoMultiTaskUiUtil#getCornerRadiusMainTask()` | 外屏态动态返回 `dp2px(18f)` |
+| 9 | `com.android.systemui` | `VivoMultiTaskController#onInit()` + `VivoMultiTaskCoordinator#setVivoMultiTaskController(...)` | 捕获运行中控制器实例并注册带 `PendingIntent` 校验的内部广播接收器，响应控制中心「打开工作台」磁贴 |
+| 10 | `com.android.systemui` | `ResidentMultiWindow#loadDimensions(Context, int, int)` + `CapSubWindowManager#isFoldState()` | `0.3.5` 新增：同步 `ThreadLocal` 作用域放行外屏小窗顶栏弹出菜单中的「原子工作台」按钮（`R.id.multitask`），保留原厂应用黑名单与受限模式拦截 |
+| 11 | `com.vivo.recents`（插件 CL） | `VivoTaskMenuView#showAtomicTask(Task)` + `FoldedStateMonitor#isFoldableOpenState()` | 同步 `ThreadLocal` 作用域放行折叠态，本地复核黑名单后强制保留菜单项 |
+| 12 | `com.vivo.recents`（插件 CL） | `SystemUiProxy#isPkgSupportEnterMultitask(Object[])` | 仅在 `showAtomicTask` 作用域 + 外屏态，本地复核 `VivoMultiTaskConstants` 后放行 |
+| 13 | `com.bbk.launcher2` | `PluginBridge`（`PluginActionManager#onPluginConnected` + `PluginInstance#loadPlugin` + 后台扫描） | 绕过 Vector 在 launcher 进程给出的空壳 ClassLoader，拿到真正的 `QuickstepPlugin` ClassLoader |
+
+### B. 外屏四分屏（`SystemUiSplitHooks` / `LauncherSplitHooks`）
+
+| # | 进程 / 目标包 | 类与精确签名 | 作用与安全边界 |
+|---|---|---|---|
+| 13 | `com.android.systemui` | `RootManager#isUnFolded()` + `MultiWindowController#isScenesNotAllowEnterMultiwindow(int, int, int)` | 仅当 `windowNum ∈ [3, 4]` 且非受限模式时在同步 `ThreadLocal` 内放行，保留 PC 模式与 `>4` 窗拦截 |
+| 14 | `com.android.systemui` | `MultiWindowController#enterMultiWindowFromFreeform`（4 参） | 同步 `ThreadLocal` 内放行外屏小窗拖入已有双/三分屏追加第 3~4 窗 |
+| 15 | `com.android.systemui` | `MultiWindowRoot#isSupportEnterMinimized()` | 同步 `ThreadLocal` 内放行外屏分屏顶栏「添加分屏」进入最小化选应用态 |
+| 16 | `com.android.systemui` | `RootLayout#isUnfold()` + `MultiWindowRoot#onChildTaskStatusChanged`（4 参） | 外屏 3~4 窗分屏时正常触发 `updateGroupedTaskInfo()` 维护最近任务组合 |
+| 17 | `com.android.systemui` | `MultiWindowRoot#onFoldStateChange`（2 参） | 仅当内屏 3~4 窗标准分屏（`isStandard()`）合盖切外屏时保活重排，不改 Hover/Minimized 退出逻辑 |
+| 18 | `com.android.systemui` | `MultiStandardLayout#isSupportedSceneWhenConfigChanged()` | 外屏 2~4 窗配置变更（旋转/折叠）时返回 `true` 触发正常 `relayout()` |
+| 19 | `com.android.systemui` | `ListPopMenuView#updateAdapter(Scene, Bundle)` | 外屏补开顶栏「原子工作台」按钮可见性；分屏活跃态补开 `isUnfold=true` 显示「添加分屏」（`<4` 窗）与双窗横竖切换 |
+| 20 | `com.bbk.launcher2` | `com.bbk.launcher2.launcherBasic.splitwindow.a`（`B/2`, `V/0`, `W/5`, `c/10`, `d/1`）+ `LauncherEnvironmentManagerMain#G()` | 同步 `ThreadLocal` 作用域内将外屏桌面分屏选应用视作内屏（4 槽 + 启动按钮 + `reasonCode=34`），绝不干扰桌面正常外屏布局 |
 
 ## ClassLoader 陷阱（0.1.1 之前的「装了等于没装」根因）
 
@@ -65,59 +118,44 @@
 ```sh
 cd original-modules/vivo-workbench
 sh build.sh
-# 产物: original-modules/vivo-workbench/dist/VivoWorkbench-0.1.3.apk
+# 产物: original-modules/vivo-workbench/dist/VivoWorkbench-0.3.5.apk
 ```
 
 ## 真机验证链（需用户解锁亮屏在场操作）
 
 > 遵循根 `AGENTS.md` §1 红线：安装 APK 必须亮屏解锁、用户在场、仅用 `adb install`；不主动触发软重启或 kill 系统进程。
 
-1. 安装 `VivoWorkbench-0.1.3.apk`；
-2. 在 Vector 中启用模块，并勾选 `com.android.systemui`、`com.vivo.recents`、`com.bbk.launcher2`（**不勾 `system`**）；
-> **0.1.0 装机实测（2026-11-26 14:38~15:05）的「完全没有入口」已定位为 ClassLoader 问题（见下方「ClassLoader 陷阱」），不是 Hook 锚点缺陷。**
-
-3. 待目标进程重启生效后，通过只读 logcat 按顺序核验：
+1. 安装 `VivoWorkbench-0.3.5.apk`；
+2. 在 Vector 中启用模块，确认勾选 `com.android.systemui`、`com.vivo.recents`、`com.bbk.launcher2`（**不勾 `system`**）；
+3. 打开「原子工作台增强」App，点顶部按钮一键添加「打开工作台」磁贴（或在控制中心编辑页手动拖出）；
+4. 待目标进程重启生效后，通过只读 logcat 核验（注意普通 `adb logcat` 看不到 launcher 进程，需 `su -c logcat`）：
    ```sh
-   adb logcat -d -s VivoWorkbench
+   adb exec-out su -c 'logcat -d -v time | grep -a VivoWorkbench'
    ```
    期望看到：
-   - `VivoWorkbench 0.1.3 loaded process=com.android.systemui ...`
-   - `SystemUI workbench hooks installed count=9`
-   - `Recents: hooked VivoTaskMenuView.showAtomicTask`（在 launcher 进程，需靠 `PluginBridge` 拿到插件 ClassLoader）
-   - `Recents workbench hooks installed count=3`
-4. 合盖在外屏验证：
-   - 打开任意支持 App → 上划进后台最近任务 → 点卡片菜单确认出现「原子工作台」并可正常进入；
-   - 将 App 切为小窗或分屏 → 点顶部小白条菜单确认出现「原子工作台」并可正常进入；
-   - 核验外屏原子工作台直板机竖屏排版、切换主窗、关闭退出是否正常，以及展开回内屏后原厂内屏工作台无回归。
+   - `VivoWorkbench 0.3.5 loaded process=com.android.systemui ...`
+   - `SystemUI workbench hooks installed count=13`
+   - `SystemUI split-4 hooks installed count=9`
+   - `SystemUI: captured VivoMultiTaskController for QS tile` / `SystemUI: registered QS tile receiver`
+   - `Launcher split-4 hooks installed count=6 (scopes=5)`
+   - `FanRecents launcher-side launch anim hook installed count=1`
+   - `FanRecents hooks installed count=5`
+   - `Recents workbench hooks installed count=8`
+5. 真机功能核验：
+   - **控制中心磁贴**：分别在外屏 App 内、外屏桌面、内屏 App 内点「打开工作台」，确认外屏进外屏直板工作台、内屏进内屏工作台；已在工作台内时磁贴高亮，再点一次退出工作台。
+   - **外屏四分屏**：
+     - 外屏进双分屏 → 点顶栏小白条确认出现「添加分屏」→ 继续追加到第 3、第 4 个应用（观察 2+1 与 2×2 排布）；
+     - 外屏桌面触发多分屏选应用 → 确认显示 4 个槽位 +「启动」按钮，选 3 或 4 个 App 启动；
+     - 外屏双/三分屏状态下拖入小窗 → 确认可追加为第 3 / 第 4 窗；
+     - 内屏 3~4 窗分屏合盖切外屏 → 确认不断开并按外屏重排。
 
 ## 排障判据：先证明「模块被加载过」，再怀疑 Hook
 
 `dev.ganvivo.vivoworkbench` 的 `onModuleLoaded` 必然输出一行 `VivoWorkbench <ver> loaded process=...`（不依赖任何 hook、不依赖 OriginOS 判定）。**这一行不存在 = 模块根本没被加载**，此时一切 Hook 结论都不成立，不要再对着源码猜。
 
-> **2026-11-26 更正（重要）**：曾一度把「外屏无入口」归因为「Vector 守护进程半僵死、所有模块都没加载」，该结论**已被证伪**。同一天 15:10～15:40 的实测里，本模块在 launcher 进程正常输出 `onPackageReady`、LiquidTab 正常输出 `HOOK-ENTRY pkg=com.tencent.mm`，说明守护进程一直在正常下发模块。
->
-> 但是 `/data/adb/lspd/log/modules_*.log`（本代）会停在 `----part 1 start----` 不再增长，与真实加载状态**不一致**——该日志文件在本机这份 Vector 上不可作为判据。请改用模块自己的 logcat：
->
-> ```sh
-> adb exec-out su -c 'logcat -d -v time | grep -a VivoWorkbench'
-> ```
-> 注意：普通 `adb logcat` 对本机 launcher 进程的日志**不可见**（`com.bbk.launcher2` 的 pid 在普通 logcat 里 0 命中），必须用 `su -c logcat` 才能读到。
+> **2026-11-26 更正（重要）**：本机这份 Vector 的 `/data/adb/lspd/log/modules_*.log` 会停在 `----part 1 start----` 不再增长，与真实加载状态**不一致**，不可作为判据。请统一改用 `adb exec-out su -c 'logcat -d -v time | grep -a VivoWorkbench'`。
 
-Vector 侧同一份证据在两个位置（都只读）：
-
-```sh
-# 1) 本代守护进程的模块日志：正常时应出现每个进程的 Loading module / Loaded module ... successfully
-adb exec-out su -c 'ls -lt /data/adb/lspd/log/'            # 注意 log.old/ 是上一代，内容不同
-adb exec-out su -c 'cat /data/adb/lspd/log/modules_*.log'
-# 2) 守护进程 verbose 日志（仅供参考；本机这份 Vector 的日志写入不可靠，不要单独当作“没加载”的证据）
-adb exec-out su -c 'tail -c 800 /data/adb/lspd/log/verbose_*.log'
-```
-
-> 2026-11-26 实测：本代 `modules_2026-11-26T14:41:27.*.log` 只有一行 `----part 1 start----`，而同一时段模块 logcat 里的 `onPackageReady` 却在正常输出——**说明该日志文件只是写不进去，不代表模块没加载**。不要用它做判据。
-
-附：0.1.0 装机时已核实 `dist/VivoWorkbench-0.1.0.apk` 与设备上 `/data/app/.../dev.ganvivo.vivoworkbench-*/base.apk` sha256 完全一致（`4fccb0bd…dfed73b`），排除装错包。
-
-## 2026-11-26 外屏实测结果
+## 2026-11-26 外屏实测结果（0.1.3 基线）
 
 0.1.3 在真机外屏（`DeviceState=CLOSED`，外屏 `1120×2528`）验证通过：
 
@@ -128,10 +166,7 @@ adb exec-out su -c 'tail -c 800 /data/adb/lspd/log/verbose_*.log'
 15:39:46.226 I/VivoWorkbench(14318): SystemUI: preEnter outer ready needReinit=false bounds=Rect(0, 0 - 1120, 2528) (#2)
 ```
 
-即：外屏最近任务卡片下拉菜单出现「原子工作台」，点击后 SystemUI 按外屏 bounds 正常进入，工作台内排版可用。
-
 同时记下两条 vivo 自身的坑（都不要踩）：
 
 - `adb shell wm shell vivoMultiTask`（不带子命令）会直接让 **SystemUI 崩**：`VivoMultiTaskShellCommandHandler.onShellCommand:34 → ArrayIndexOutOfBoundsException: length=0`。要调这条调试通道必须带子命令（`moveTasksToVivoMultiTask <id[,id]>` / `enterVivoMultiTask` / `exitFromVivoMultiTask`）。
 - 官方 UI 在外屏**不存在**原子工作台入口：`VivoMultiTaskManagerService.isSupportVivoMultiTask()` 写死 `IS_FOLD && uniqueId=="local:secondary" → false`，无任何用户开关；桌面「组合图标」路径还会弹 `string_vivo_multitask_not_support_for_outside_screen`。所以只能靠本模块放行。
-
