@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="dev.ganvivo.imagingunlocker"
+    android:versionCode="2"
+    android:versionName="0.1.1">
+
+    <uses-sdk
+        android:minSdkVersion="30"
+        android:targetSdkVersion="35" />
+
+    <!-- 可选：授权后可在控制面板内实时切换各项 Settings.Global 子开关 -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+
+    <!-- 允许从主界面快捷打开原厂相机与相册 -->
+    <queries>
+        <package android:name="com.android.camera" />
+        <package android:name="com.vivo.gallery" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:label="OriginOS 影像全解封"
+        android:theme="@style/AppTheme">
+
+        <meta-data
+            android:name="xposedmodule"
+            android:value="true" />
+        <meta-data
+            android:name="xposeddescription"
+            android:value="vivo X Fold6 OriginOS 7 相机与相册软件门禁全解封：限定/联名水印、人文街拍 V3、全量大师/理光/富士/晴天影调、专业视频 LOG/DCG HDR、风光 Pro/星空人像/艺术月亮、AI 构图与风格/空间视效/杜比编辑（纯 App 进程，零 system_server）" />
+        <meta-data
+            android:name="xposedminversion"
+            android:value="102" />
+        <meta-data
+            android:name="xposedscope"
+            android:resource="@array/xposed_scope" />
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
