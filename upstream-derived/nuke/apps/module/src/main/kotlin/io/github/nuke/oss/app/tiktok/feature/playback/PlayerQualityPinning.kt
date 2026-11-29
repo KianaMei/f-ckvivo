@@ -25,6 +25,8 @@ internal object PlayerQualityPinning {
         "com.ss.ttvideoengine.TTVideoEngine",
         "com.ss.ttvideoengine.TTVideoEngineImpl",
         "com.ss.ttvideoengine.TTVideoEngineImplV2",
+        "com.ss.android.ugc.aweme.player.sdk.impl.MTTVideoEngine",
+        "com.ss.android.ugc.aweme.player.sdk.impl.util.MBaseTTVideoEngine",
         "com.ss.android.ugc.aweme.video.simplayer.tt.MTTVideoEngine",
     )
 
@@ -200,7 +202,7 @@ internal object PlayerQualityPinning {
                     id = hookId,
                     before = { call ->
                         val model = call.receiver ?: return@HookSpec
-                        if (inPin.get()) return@HookSpec
+                        if (inPin.get() == true) return@HookSpec
                         inPin.set(true)
                         try {
                             pinSimModel(model, level, maxSeconds, maxBytes, pinnedSizes)
@@ -338,7 +340,7 @@ internal object PlayerQualityPinning {
                     id = "QualityModelList:${modelType.simpleName}",
                     requiredCapabilities = setOf(HookCapability.OUTCOME_REWRITE),
                     after = { call ->
-                        if (inModel.get()) return@HookSpec
+                        if (inModel.get() == true) return@HookSpec
                         val returned = (call.outcome as? CallOutcome.Returned)?.value as? List<*> ?: return@HookSpec
                         val model = call.receiver ?: return@HookSpec
                         if (exceedsDuration(model, maxSeconds)) return@HookSpec
@@ -358,7 +360,7 @@ internal object PlayerQualityPinning {
                     id = "QualityModelRes:${modelType.simpleName}",
                     requiredCapabilities = setOf(HookCapability.OUTCOME_REWRITE),
                     after = { call ->
-                        if (inModel.get()) return@HookSpec
+                        if (inModel.get() == true) return@HookSpec
                         if (call.outcome !is CallOutcome.Returned) return@HookSpec
                         val model = call.receiver ?: return@HookSpec
                         if (exceedsDuration(model, maxSeconds)) return@HookSpec
@@ -388,7 +390,7 @@ internal object PlayerQualityPinning {
                         id = hookId,
                         requiredCapabilities = setOf(HookCapability.OUTCOME_REWRITE),
                         after = { call ->
-                            if (inModel.get()) return@HookSpec
+                            if (inModel.get() == true) return@HookSpec
                             val returned = (call.outcome as? CallOutcome.Returned)?.value ?: return@HookSpec
                             // Never rewrite an audio VideoInfo lookup!
                             if (!isConfirmedVideoInfo(returned)) return@HookSpec

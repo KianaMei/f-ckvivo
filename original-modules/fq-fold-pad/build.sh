@@ -11,8 +11,8 @@ detect_toolchain 1
 
 build_dir="$project_dir/build"
 outputs_dir=${OUTPUT_DIR:-"$project_dir/dist"}
-version_code=${VERSION_CODE:-5}
-version_name=${VERSION_NAME:-1.4.0}
+version_code=${VERSION_CODE:-6}
+version_name=${VERSION_NAME:-1.4.1}
 
 keystore=${SIGNING_KEYSTORE:-"$SIGNING_DIR/fq-fold-pad.keystore"}
 ks_pass=${SIGNING_STORE_PASSWORD:-fqfoldpad}

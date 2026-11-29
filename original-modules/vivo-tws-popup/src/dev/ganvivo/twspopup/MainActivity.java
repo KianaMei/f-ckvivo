@@ -48,7 +48,9 @@ public final class MainActivity extends Activity {
     };
 
     private Switch swAuto;
+    private Switch swMetadata;
     private Switch swAirpods;
+    private Switch swEnco;
     private Spinner spModel;
     private EditText etFilter;
     private EditText etTitle;
@@ -89,12 +91,26 @@ public final class MainActivity extends Activity {
         swAuto.setPadding(0, dp(4), 0, dp(10));
         card.addView(swAuto);
 
+        swMetadata = new Switch(this);
+        swMetadata.setText("优先读取系统原生分体电量（Fast Pair / Sony / Pixel）");
+        swMetadata.setTextColor(Color.parseColor("#E2E8F0"));
+        swMetadata.setChecked(sp.getBoolean("metadata_bat", true));
+        swMetadata.setPadding(0, dp(4), 0, dp(10));
+        card.addView(swMetadata);
+
         swAirpods = new Switch(this);
         swAirpods.setText("AirPods 连接瞬间短扫 BLE 解析三电量");
         swAirpods.setTextColor(Color.parseColor("#E2E8F0"));
         swAirpods.setChecked(sp.getBoolean("airpods_ble", true));
-        swAirpods.setPadding(0, dp(4), 0, dp(14));
+        swAirpods.setPadding(0, dp(4), 0, dp(10));
         card.addView(swAirpods);
+
+        swEnco = new Switch(this);
+        swEnco.setText("OPPO Enco / 一加 Buds 有界直连 RFCOMM 三电量（免欢律）");
+        swEnco.setTextColor(Color.parseColor("#E2E8F0"));
+        swEnco.setChecked(sp.getBoolean("enco_rfcomm", true));
+        swEnco.setPadding(0, dp(4), 0, dp(14));
+        card.addView(swEnco);
 
         card.addView(makeLabel("弹窗外观与动画模型（均为本机内置完整素材）"));
         spModel = new Spinner(this);
@@ -163,14 +179,18 @@ public final class MainActivity extends Activity {
     private void saveAndSync() {
         int model = MODEL_IDS[spModel.getSelectedItemPosition()];
         boolean auto = swAuto.isChecked();
+        boolean metadata = swMetadata.isChecked();
         boolean ble = swAirpods.isChecked();
+        boolean enco = swEnco.isChecked();
         String filter = etFilter.getText().toString().trim();
         String title = etTitle.getText().toString().trim();
 
         getSharedPreferences(UI_PREFS, MODE_PRIVATE).edit()
                 .putInt("model", model)
                 .putBoolean("auto", auto)
+                .putBoolean("metadata_bat", metadata)
                 .putBoolean("airpods_ble", ble)
+                .putBoolean("enco_rfcomm", enco)
                 .putString("filter", filter)
                 .putString("title", title)
                 .apply();
@@ -180,7 +200,9 @@ public final class MainActivity extends Activity {
                 .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES | Intent.FLAG_RECEIVER_FOREGROUND)
                 .putExtra("model", model)
                 .putExtra("auto", auto)
+                .putExtra("metadata_bat", metadata)
                 .putExtra("airpods_ble", ble)
+                .putExtra("enco_rfcomm", enco)
                 .putExtra("filter", filter)
                 .putExtra("title", title);
         sendBroadcast(sync);

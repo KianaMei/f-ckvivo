@@ -134,18 +134,69 @@ def feature_summary(rows):
     return {feature: dict(sorted(counts.items())) for feature, counts in sorted(grouped.items())}
 
 
+def expand_profile_keys(document, version_code=None):
+    """When anchors.json declares multi-version profiles, expand the selected profile's active keys."""
+    profiles = document.get("profiles") or []
+    if not profiles:
+        return None, None
+    by_name = {}
+    by_code = {}
+    for p in profiles:
+        if not isinstance(p, dict):
+            continue
+        name = p.get("versionName")
+        code = p.get("versionCode")
+        if isinstance(name, str):
+            by_name[name] = p
+        if isinstance(code, int):
+            by_code[code] = p
+    target_code = document.get("versionCode") if version_code is None else version_code
+    profile = by_code.get(target_code)
+    if profile is None:
+        raise SystemExit("profile not found for versionCode=%r (available: %s)"
+                         % (target_code, sorted(by_code)))
+    names = set(by_name)
+
+    def mount_id(key):
+        if isinstance(key, str) and "@" in key:
+            prefix, suffix = key.rsplit("@", 1)
+            if suffix in names:
+                return prefix
+        return key
+
+    def resolve(p):
+        base = p.get("base")
+        resolved = dict(resolve(by_name[base])) if isinstance(base, str) and base in by_name else {}
+        for raw in p.get("remove") or []:
+            resolved.pop(mount_id(raw), None)
+        for key in p.get("mounts") or []:
+            resolved[mount_id(key)] = key
+        return resolved
+
+    return profile, resolve(profile)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk", type=Path)
     parser.add_argument("anchors", type=Path)
+    parser.add_argument("--version", type=int, default=None,
+                        help="profile versionCode to audit (defaults to top-level versionCode)")
     parser.add_argument("--json", dest="json_path", type=Path)
     args = parser.parse_args()
 
     document = json.loads(args.anchors.read_text(encoding="utf-8"))
     if document.get("schemaVersion") != 1:
         raise SystemExit("unsupported anchors schemaVersion")
-    anchors = document.get("anchors", {})
-    auxiliary = document.get("classes", {})
+    all_anchors = document.get("anchors", {})
+    all_auxiliary = document.get("classes", {})
+    selected_profile, mount_map = expand_profile_keys(document, args.version)
+    if mount_map is not None:
+        anchors = {key: all_anchors[key] for key in mount_map.values() if key in all_anchors}
+        auxiliary = {key: all_auxiliary[key] for key in mount_map.values() if key in all_auxiliary}
+    else:
+        anchors = all_anchors
+        auxiliary = all_auxiliary
     wanted = {item.get("c") for item in anchors.values()} | set(auxiliary.values())
     wanted.discard(None)
 

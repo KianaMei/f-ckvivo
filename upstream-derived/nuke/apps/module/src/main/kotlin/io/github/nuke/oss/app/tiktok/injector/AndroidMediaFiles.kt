@@ -20,30 +20,31 @@ import android.provider.MediaStore
 import com.highcapable.kavaref.KavaRef.Companion.resolve
 import com.highcapable.kavaref.extension.toClass
 import com.shakster.gifkt.GifEncoder
-import io.github.nuke.oss.app.shared.media.MediaNaming
 import io.github.nuke.oss.app.shared.media.DownloadCancelled
 import io.github.nuke.oss.app.shared.media.MediaSaved
 import io.github.nuke.oss.app.shared.media.MotionPhoto
 import io.github.nuke.oss.app.shared.reflect.callByName
+import io.github.nuke.oss.app.tiktok.sdk.media.DownloadStoragePolicy
 import io.github.nuke.oss.app.tiktok.sdk.media.ImageFolder
 import io.github.nuke.oss.app.tiktok.sdk.media.MediaFileType
 import io.github.nuke.oss.app.tiktok.sdk.media.MediaFiles
 import io.github.nuke.oss.app.tiktok.sdk.media.MediaSelectors
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
-import java.util.UUID
 import java.util.zip.GZIPInputStream
 import kotlin.time.Duration.Companion.microseconds
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 
-// Downloads, converts and saves media with the host's own storage rights, the way the legacy module did. Sizes are
-// capped (128 MiB per download, 3000 frames and 16 million pixels per frame for a sticker), and every temporary file
-// is removed whether or not the save worked.
+// Downloads, converts and saves media with the host's own storage rights, the way the legacy module did. Storage
+// availability is checked against DownloadStoragePolicy before and during transfer (up to 2 GiB for videos with
+// a 64 MiB free-space reserve), native GIFs and animated WebPs are preserved intact, and every temporary or partial
+// file is cleaned up on failure or cancellation.
 internal class AndroidMediaFiles(private val hostClassLoader: ClassLoader) : MediaFiles {
     override fun requestStoragePermission(activity: Any): Boolean {
         val host = activity as? Activity ?: return false
@@ -72,6 +73,7 @@ internal class AndroidMediaFiles(private val hostClassLoader: ClassLoader) : Med
         var converted: File? = null
         try {
             var detected: MediaFileType? = null
+            var detectedHeader: ByteArray = ByteArray(0)
             var lastError: Exception? = null
             val expectImage = !audio && folder != ImageFolder.VIDEO
             val expectVideo = !audio && folder == ImageFolder.VIDEO
@@ -80,9 +82,13 @@ internal class AndroidMediaFiles(private val hostClassLoader: ClassLoader) : Med
                     if (expectVideo && MediaSelectors.isStreamingMediaUrl(url)) {
                         throw IllegalArgumentException("Streaming video URL is not downloadable")
                     }
-                    downloadWithUaFallback(url, source, progress, cancelled, isImage = expectImage, isVideo = expectVideo)
-                    gunzipIfNeeded(source, host.cacheDir)
-                    val candidate = source.inputStream().use { MediaFileType.detect(header(it), audio) }
+                    downloadWithUaFallback(
+                        url, source, progress, cancelled,
+                        audio = audio, isImage = expectImage, isVideo = expectVideo,
+                    )
+                    gunzipIfNeeded(source, host.cacheDir, audio = audio, isVideo = expectVideo)
+                    val head = source.inputStream().use(::header)
+                    val candidate = MediaFileType.detect(head, audio)
                     require(when {
                         audio -> candidate.mime.startsWith("audio/")
                         expectVideo -> candidate.mime.startsWith("video/")
@@ -104,13 +110,15 @@ internal class AndroidMediaFiles(private val hostClassLoader: ClassLoader) : Med
                             throw IllegalStateException("Video candidate lacks an audio track")
                         }
                     } else if (expectImage && candidate.mime.startsWith("image/") &&
-                        candidate.mime != "image/vvic" && candidate.mime != "image/gif" && candidate.mime != "image/heif-sequence"
+                        candidate.mime != "image/vvic" && candidate.mime != "image/gif" &&
+                        candidate.mime != "image/heif-sequence" && candidate.mime != "image/avif-sequence"
                     ) {
                         require(isDecodableImage(source)) { "Downloaded image cannot be decoded (${candidate.mime})" }
                     }
                     detected = candidate
+                    detectedHeader = head
                     break
-                } catch (error: java.io.IOException) {
+                } catch (error: IOException) {
                     lastError = error
                 } catch (error: IllegalArgumentException) {
                     lastError = error
@@ -130,9 +138,11 @@ internal class AndroidMediaFiles(private val hostClassLoader: ClassLoader) : Med
                 }
             }
             android.util.Log.i("NukeApp-OSS", "media_downloaded source=${type.mime}")
-            if (!audio && folder != ImageFolder.VIDEO && (type.mime.startsWith("video/") || type.mime == "image/heif-sequence")) {
-                // An animated sticker arrives as a video or as a HEIF image sequence; both become a GIF the gallery can
-                // play. A sequence the extractor cannot read is kept as the host served it rather than failing the save.
+            if (!audio && folder != ImageFolder.VIDEO &&
+                (type.mime.startsWith("video/") || type.mime == "image/heif-sequence" || type.mime == "image/avif-sequence")
+            ) {
+                // An animated sticker arrives as a video or as a HEIF/AVIF image sequence; convert to a GIF the gallery
+                // can play. A sequence the extractor cannot read is kept as the host served it rather than failing.
                 val animation = File.createTempFile("nuke-sticker-", ".gif", host.cacheDir)
                 val convertedToGif = runCatching { toGif(output, animation) }.isSuccess
                 if (convertedToGif) {
@@ -146,7 +156,7 @@ internal class AndroidMediaFiles(private val hostClassLoader: ClassLoader) : Med
             } else if (type.mime == "image/vvic") {
                 convertVvic(output)
                 type = MediaFileType("image/png", "png")
-            } else if (expectImage && type.mime in TRANSCODE_TO_JPEG_MIMES) {
+            } else if (expectImage && MediaFileType.shouldTranscodeToJpeg(type, detectedHeader)) {
                 val jpeg = File.createTempFile("nuke-img-", ".jpg", host.cacheDir)
                 if (runCatching { transcodeToJpeg(output, jpeg) }.isSuccess) {
                     converted = jpeg
@@ -237,8 +247,11 @@ internal class AndroidMediaFiles(private val hostClassLoader: ClassLoader) : Med
                 if (isVideo && MediaSelectors.isStreamingMediaUrl(url)) {
                     throw IllegalArgumentException("Streaming video URL is not downloadable")
                 }
-                downloadWithUaFallback(url, target, progress, cancelled, isImage = isImage, isVideo = isVideo)
-                gunzipIfNeeded(target, cacheDir)
+                downloadWithUaFallback(
+                    url, target, progress, cancelled,
+                    audio = false, isImage = isImage, isVideo = isVideo,
+                )
+                gunzipIfNeeded(target, cacheDir, audio = false, isVideo = isVideo)
                 if (isVideo) {
                     val inspection = inspectVideo(target)
                     require(inspection.hasVideo && inspection.canDecode) {
@@ -307,6 +320,8 @@ internal class AndroidMediaFiles(private val hostClassLoader: ClassLoader) : Med
     }
 
     private fun saveLegacy(host: Context, output: File, type: MediaFileType, audio: Boolean, folder: ImageFolder, name: String?) {
+        val expected = output.length()
+        check(output.isFile && expected > 0L) { "No media content to save" }
         val directory = File(
             Environment.getExternalStoragePublicDirectory(
                 when {
@@ -318,9 +333,11 @@ internal class AndroidMediaFiles(private val hostClassLoader: ClassLoader) : Med
             if (audio) "douyin/audio" else "douyin/${folder.directory}",
         )
         check(directory.isDirectory || directory.mkdirs()) { "Cannot create ${directory.name}" }
+        DownloadStoragePolicy.checkExpectedSize(expected, usableSpaceOf(directory), audio = audio, isVideo = isVideo(type, audio))
         val destination = freeFile(directory, fileName(name, folder.directory, type.extension))
         try {
-            output.inputStream().use { input -> destination.outputStream().use { target -> input.copyTo(target) } }
+            val copied = output.inputStream().use { input -> destination.outputStream().use { target -> input.copyTo(target) } }
+            if (copied != expected) throw IOException("Truncated media write ($copied / $expected bytes)")
             MediaScannerConnection.scanFile(host, arrayOf(destination.path), arrayOf(type.mime), null)
         } catch (error: Exception) {
             destination.delete()
@@ -330,6 +347,8 @@ internal class AndroidMediaFiles(private val hostClassLoader: ClassLoader) : Med
 
     // The user picked a SAF folder: the file goes there under the template name, whatever the gallery would have done.
     private fun saveTree(host: Context, output: File, type: MediaFileType, tree: String, name: String?) {
+        val expected = output.length()
+        check(output.isFile && expected > 0L) { "No media content to save" }
         val treeUri = Uri.parse(tree)
         val resolver = host.contentResolver
         val parent = DocumentsContract.buildDocumentUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri))
@@ -337,9 +356,10 @@ internal class AndroidMediaFiles(private val hostClassLoader: ClassLoader) : Med
             "Unable to create the document"
         }
         try {
-            checkNotNull(resolver.openOutputStream(created)) { "Unable to open the document" }.use { target ->
+            val copied = checkNotNull(resolver.openOutputStream(created)) { "Unable to open the document" }.use { target ->
                 output.inputStream().use { input -> input.copyTo(target) }
             }
+            if (copied != expected) throw IOException("Truncated document write ($copied / $expected bytes)")
         } catch (error: Exception) {
             runCatching { DocumentsContract.deleteDocument(resolver, created) }
             throw error
@@ -347,6 +367,8 @@ internal class AndroidMediaFiles(private val hostClassLoader: ClassLoader) : Med
     }
 
     private fun saveScoped(host: Context, output: File, type: MediaFileType, audio: Boolean, folder: ImageFolder, name: String?) {
+        val expected = output.length()
+        check(output.isFile && expected > 0L) { "No media content to save" }
         val collection = when {
             audio -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
             isVideo(type, audio) -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
@@ -368,9 +390,10 @@ internal class AndroidMediaFiles(private val hostClassLoader: ClassLoader) : Med
         val resolver = host.contentResolver
         val uri = checkNotNull(resolver.insert(collection, values)) { "Unable to create the media entry" }
         try {
-            checkNotNull(resolver.openOutputStream(uri)) { "Unable to open the media output" }.use { target ->
+            val copied = checkNotNull(resolver.openOutputStream(uri)) { "Unable to open the media output" }.use { target ->
                 output.inputStream().use { input -> input.copyTo(target) }
             }
+            if (copied != expected) throw IOException("Truncated media write ($copied / $expected bytes)")
             check(resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) == 1) { "Unable to publish the media" }
         } catch (error: Exception) {
             resolver.delete(uri, null, null)
@@ -382,10 +405,8 @@ internal class AndroidMediaFiles(private val hostClassLoader: ClassLoader) : Med
 
     // What the gallery shows: the caller's name, or the folder and a random tail. The extension is always the one of
     // the file that was actually saved, since a sticker becomes a GIF and a VVIC image becomes a PNG.
-    private fun fileName(name: String?, prefix: String, extension: String): String {
-        val base = name?.trim()?.takeIf { it.isNotEmpty() }?.take(MediaNaming.MAX_BYTES) ?: "${prefix}_${UUID.randomUUID()}"
-        return if (base.endsWith(".$extension", ignoreCase = true)) base else "$base.$extension"
-    }
+    private fun fileName(name: String?, prefix: String, extension: String): String =
+        MediaFileType.resolveFileName(name, prefix, extension)
 
     // A legacy save writes straight into the public folder, so a name already there must not be overwritten.
     private fun freeFile(directory: File, name: String): File {
@@ -407,6 +428,7 @@ internal class AndroidMediaFiles(private val hostClassLoader: ClassLoader) : Med
         target: File,
         progress: (bytes: Long, total: Long) -> Unit,
         cancelled: () -> Boolean,
+        audio: Boolean,
         isImage: Boolean,
         isVideo: Boolean,
     ) {
@@ -417,11 +439,14 @@ internal class AndroidMediaFiles(private val hostClassLoader: ClassLoader) : Med
         var lastError: Exception? = null
         for (agent in agents) {
             try {
-                download(url, target, progress, cancelled, userAgent = agent, isImage = isImage, isVideo = isVideo)
+                download(
+                    url, target, progress, cancelled,
+                    userAgent = agent, audio = audio, isImage = isImage, isVideo = isVideo,
+                )
                 return
             } catch (cancelledError: DownloadCancelled) {
                 throw cancelledError
-            } catch (error: java.io.IOException) {
+            } catch (error: IOException) {
                 lastError = error
             } catch (error: IllegalArgumentException) {
                 lastError = error
@@ -438,12 +463,15 @@ internal class AndroidMediaFiles(private val hostClassLoader: ClassLoader) : Med
         progress: (bytes: Long, total: Long) -> Unit,
         cancelled: () -> Boolean,
         userAgent: String = BROWSER_USER_AGENT,
+        audio: Boolean = false,
         isImage: Boolean = false,
         isVideo: Boolean = false,
     ) {
         val parsed = URL(if (url.startsWith("//")) "https:$url" else url)
         require(parsed.protocol == "https" || parsed.protocol == "http") { "Unsupported media URL" }
+        val storageDir = target.parentFile
         val connection = parsed.openConnection() as HttpURLConnection
+        var completed = false
         try {
             connection.connectTimeout = TIMEOUT
             connection.readTimeout = TIMEOUT
@@ -453,7 +481,7 @@ internal class AndroidMediaFiles(private val hostClassLoader: ClassLoader) : Med
             connection.setRequestProperty("Accept-Encoding", "identity")
             connection.setRequestProperty(
                 "Accept",
-                if (isImage) "image/jpeg,image/png,image/webp,image/*;q=0.8" else "*/*",
+                if (isImage) "image/gif,image/jpeg,image/png,image/webp,image/*;q=0.8" else "*/*",
             )
             require(connection.responseCode in 200..299) { "HTTP ${connection.responseCode}" }
             val contentType = connection.contentType.orEmpty().lowercase(Locale.ROOT)
@@ -464,16 +492,23 @@ internal class AndroidMediaFiles(private val hostClassLoader: ClassLoader) : Med
                 throw IllegalArgumentException("Non-image response $contentType")
             }
             val announced = connection.contentLengthLong.coerceAtLeast(0)
+            DownloadStoragePolicy.checkExpectedSize(announced, usableSpaceOf(storageDir), audio = audio, isVideo = isVideo)
             connection.inputStream.use { input ->
                 target.outputStream().use { output ->
                     val buffer = ByteArray(BUFFER)
                     var total = 0L
+                    var nextSpaceCheck = SPACE_CHECK_INTERVAL_BYTES
                     while (true) {
                         if (cancelled()) throw DownloadCancelled()
                         val count = input.read(buffer)
                         if (count < 0) break
                         total += count
-                        require(total <= MAX_BYTES) { "The media exceeds 128 MiB" }
+                        if (total >= nextSpaceCheck) {
+                            DownloadStoragePolicy.checkDownloadedSize(total, usableSpaceOf(storageDir), audio = audio, isVideo = isVideo)
+                            nextSpaceCheck = total + SPACE_CHECK_INTERVAL_BYTES
+                        } else {
+                            DownloadStoragePolicy.checkDownloadedSize(total, null, audio = audio, isVideo = isVideo)
+                        }
                         output.write(buffer, 0, count)
                         progress(total, announced)
                     }
@@ -481,14 +516,17 @@ internal class AndroidMediaFiles(private val hostClassLoader: ClassLoader) : Med
                     if (announced > 0) {
                         require(total == announced) { "Incomplete download ($total / $announced bytes)" }
                     }
+                    completed = true
                 }
             }
         } finally {
             connection.disconnect()
+            // Remove truncated or partial downloads immediately so corrupt bytes never linger.
+            if (!completed) target.delete()
         }
     }
 
-    private fun gunzipIfNeeded(file: File, cacheDir: File) {
+    private fun gunzipIfNeeded(file: File, cacheDir: File, audio: Boolean = false, isVideo: Boolean = false) {
         val magic = file.inputStream().use { input ->
             val b0 = input.read()
             val b1 = input.read()
@@ -496,25 +534,37 @@ internal class AndroidMediaFiles(private val hostClassLoader: ClassLoader) : Med
         }
         if (!magic) return
         val unpacked = File.createTempFile("nuke-gunzip-", ".bin", cacheDir)
+        var completed = false
         try {
             GZIPInputStream(file.inputStream()).use { input ->
                 unpacked.outputStream().use { output ->
                     val buffer = ByteArray(BUFFER)
                     var total = 0L
+                    var nextSpaceCheck = SPACE_CHECK_INTERVAL_BYTES
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
                         total += count
-                        require(total <= MAX_BYTES) { "Unpacked media exceeds 128 MiB" }
+                        if (total >= nextSpaceCheck) {
+                            DownloadStoragePolicy.checkDownloadedSize(total, usableSpaceOf(cacheDir), audio = audio, isVideo = isVideo)
+                            nextSpaceCheck = total + SPACE_CHECK_INTERVAL_BYTES
+                        } else {
+                            DownloadStoragePolicy.checkDownloadedSize(total, null, audio = audio, isVideo = isVideo)
+                        }
                         output.write(buffer, 0, count)
                     }
                 }
             }
             unpacked.copyTo(file, overwrite = true)
+            completed = true
         } finally {
             unpacked.delete()
+            if (!completed) file.delete()
         }
     }
+
+    private fun usableSpaceOf(dir: File?): Long? =
+        dir?.takeIf { it.exists() }?.let { runCatching { it.usableSpace }.getOrNull() }
 
     private data class VideoInspection(val hasVideo: Boolean, val hasAudio: Boolean, val videoMime: String?, val canDecode: Boolean)
 
@@ -734,7 +784,8 @@ internal class AndroidMediaFiles(private val hostClassLoader: ClassLoader) : Med
         const val REQUEST_CODE = 0x4d45
         const val TIMEOUT = 15_000
         const val BUFFER = 64 * 1024
-        const val MAX_BYTES = 128L * 1024 * 1024
+        const val MAX_BYTES = DownloadStoragePolicy.MAX_IMAGE_BYTES
+        const val SPACE_CHECK_INTERVAL_BYTES = 1024L * 1024L
         const val MAX_FRAMES = 3000
         const val MAX_PIXELS = 16_000_000L
         const val MAX_IMAGE_PIXELS = 24_000_000L
@@ -742,6 +793,5 @@ internal class AndroidMediaFiles(private val hostClassLoader: ClassLoader) : Med
         const val DEFAULT_FRAME_MICROS = 100_000L
         const val CODEC_TIMEOUT_MICROS = 10_000L
         const val BROWSER_USER_AGENT = "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
-        val TRANSCODE_TO_JPEG_MIMES = setOf("image/avif", "image/heic", "image/heif", "image/webp")
     }
 }

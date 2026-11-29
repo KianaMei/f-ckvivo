@@ -210,6 +210,7 @@ ExteraLess 是一个在 Telegram / Neko / exteraGram 基础上重构的客户端
      - **消除渲染重复工作**：`MessageDrawable.setAlpha` 改 `before` 缩放入参命中原生 early-return；气泡磨砂改调 3 参 `drawCached(canvas, pathParams, paint)` + 形状签名校验复用 `PathDrawParams.path`（滚动稳态 0 次 `generatePath`）。
      - **零 Python/GIL 热路径**：通过 `InMemoryDexClassLoader`（无文件落盘、沿用已有 `["hooks"]` 最小权限，已通过 ExteraLess 真实 `capability_scan.pyc` 验证零混淆告警、无额外权限）在 ART 原生 Java 执行全部热回调，热路径零堆分配，并内置 1s 窗口主线程耗时与 Path 缓存命中率遥测（同时保留已完成上述策略优化的纯 Python 回退引擎）。
    - **全机 5 端同步部署（2026-11-29，SHA-256 `acb461605f4d3e1d5b3e97f0b0f76e51d601f9af8b92a382ebb9b0c5420341bf`）**：已通过零临时文件管道同步至 `com.exteraless.app`、`fork.risin42.nagramx`、`com.exteragram.messenger`、`com.radolyn.ayugram`、`org.tele.alexgram.nightly` 全部 5 个带插件引擎的客户端。
+   - **`v3.0.1`（2026-11-29，对照官方开源 `exteraGram 13.2.2` `BlurredBackgroundDrawable.java` 修复 13.2.x 首帧 tint 同步）**：官方 `13.2.2` 在 `updateColors()` 末尾已先调用 `renderNodeImpl.onColorsChanged()` 再返回，此前 `after` 钩子压低 `backgroundColor` alpha 后仅置位了 13.1.1 的 `renderNodeInvalidated`，漏掉对 13.2.x `renderNodeImpl.onColorsChanged()` 的重触发；现已在原生 Java DEX (`LiquidGlassCore.java`) 与纯 Python 回退双路径补齐调用并重编内嵌 DEX，待按需同步至设备。
 
 ---
 
@@ -250,7 +251,7 @@ ExteraLess 是一个在 Telegram / Neko / exteraGram 基础上重构的客户端
 
 ---
 
-## 7. 原创通用插件：`tablet_split_resize.py`（分栏宽度拖拽，v1.0.0）
+## 7. 原创通用插件：`tablet_split_resize.py`（分栏宽度拖拽，v1.1.0）
 
 **背景**：实机 11 个 Telegram 客户端全量 DEX 核查确认，平板/折叠屏左右拖拽调宽把手是 exteraGram 上游独创的 `com.exteragram.messenger.utils.ui.TabletSplitUiHelper`（AyuGram 直接基于 exteraGram 全量源码构建，因而继承）；ExteraLess（底层为 Nekogram/Nagram 底座）、NagramXF、AlexGram 及 Telegram 官方均无此组件，左栏宽度写死为 `max(320dp, 35%)`。
 
@@ -259,6 +260,11 @@ ExteraLess 是一个在 Telegram / Neko / exteraGram 基础上重构的客户端
 - **跨客户端自动适配与防冲突**：检测到宿主内置 `TabletSplitUiHelper` 或 `LaunchActivity.tabletSplit`（exteraGram / AyuGram）时自动待机；对 ExteraLess (`13.1.x`) / NagramXF (`13.2.x`) / AlexGram 等则通过 `LaunchActivity.launchLayout` 运行时类动态挂载 `onMeasure` / `onLayout`，不硬编码匿名类序号（`$9` / `$10` 均通吃）。
 - **零看门狗压力视觉复刻**：在 `launchLayout` 中插入原生 `FrameLayout`（位于 `rightActionBarLayout` 之后、`shadowTablet` 之前），由 `12dp` 灰槽 + 4 张 `16dp` 内凹圆角位图 + 原生 `ViewPropertyAnimator` 胶囊把手 + 独立居中触摸热区组成；平时正常聊天/滑动列表 0 次 Python 回调，避开 ExteraLess 250ms/s 看门狗。
 - **完整交互与可调选项**：支持原版圆角沟槽 (12dp) / 紧凑细线 (2dp) / 隐形热区三种样式、左栏最小宽度 (`240–360dp`)、热区宽度、默认 35% 磁吸 + 触觉震动、双击把手复位、松手持久化比例并等价复现 `ChatActivity.onTabletSplitChanged()` 刷新右侧消息排版、主题切色同步及热启停即时生效/还原。
+- **`v1.1.0` 对照官方开源 `exteraGram 13.2.2`（`b4d852f4`）对齐增强**：
+  1. 右栏排版刷新改用 `chatAdapter.notifyDataSetChanged(False)`（与 `ChatActivity.onTabletSplitChanged` 一致，避免拖拽松手时消息列表滚动跳动/闪烁，缺失 1 参重载时自动回退 0 参）；
+  2. 新增 `canFitTwoPanes` 窄窗守卫（小窗/分屏宽度不足 `min_left + gutter + 360dp` 时自动隐藏把手并放行原生宽度，防右栏挤压）；
+  3. 热区原生挂载 `PointerIcon.TYPE_HORIZONTAL_DOUBLE_ARROW` 悬停光标（桌面/触控笔/外接键鼠体验与官方对齐，零 Hook 成本）；
+  4. `onResume` 补做轻量化主题色同步，切换主题后切回即刻对齐。
 
 锚点来源：`cache/ayugram_study/`（AyuGram 13.1.1 / exteraGram 13.2.2 `TabletSplitUiHelper` 与 ExteraLess 13.1.1 / NagramXF 13.2.1 `LaunchActivity`、`AndroidUtilities`、`ChatActivity` 反编译对照）。
 

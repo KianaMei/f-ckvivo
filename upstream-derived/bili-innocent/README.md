@@ -2,7 +2,26 @@
 
 > 仓库规则与设备红线见 [AGENTS.md](../../AGENTS.md)。
 
-当前源码是上游 `main`（`3418e18ed1c8`，2026-11-23）与本地能力的 **r9 综合合并版**，并已合入 `kaslana1126` 分支的 **B 站 9.18.0 / 9.20.0 分享补丁双版本源码**；r8（2026-11-26 12:31）、r9（2026-11-26 15:09，构建于双版本分享补丁合入之前）与 **r10（2026-11-27 09:25，当前设备在装版本，APK 内版本名对齐上游 `1.2.3-alpha.1`）**均已同签名 `adb install -r` 装机。B 站 9.18.0 / 9.20.0 分享补丁覆盖**净化分享链接**、**分享小程序转链接分享**，面向全部分享渠道（微信 / QQ / 复制链接 / 系统分享等）。
+当前源码是上游正式版 **`v1.2.3`（`55a98d2b8418`，2026-11-29）** 与全部本地能力的 **r11 综合升级版**（`../../forks/innocent` 分支 `local/r11-v1.2.3`，提交 `2e5bbf7c`，APK 内版本对齐上游 `versionCode=24` / `versionName=1.2.3`），叠加 `sharefix` 的 **B 站 9.18.0 (`Cn1.c`) / 9.20.0 (`bag2`) 分享补丁双版本源码**；历史分支 `local/r8-main`（r9/r10）与 `local/r7-v1.2.2` 均完整保留。设备上当前在装版本仍为 r10（2026-11-27 09:25，`versionCode=23 / versionName=1.2.3-alpha.1`，r11 尚未装机）。B 站 9.18.0 / 9.20.0 分享补丁覆盖**净化分享链接**、**分享小程序转链接分享**，面向全部分享渠道（微信 / QQ / 复制链接 / 系统分享等）。
+
+## r11：升级上游正式版 v1.2.3（`55a98d2b`，2026-11-29）
+
+上游发布正式版 `v1.2.3`（`55a98d2b8418`，`versionCode=24` / `versionName=1.2.3`，相对 `3418e18ed1c8` 新增 55 个提交：9.21.0 适配与规则 v100、模块化 `SettingsCatalog` 拆分、`AdaptRetryableInstaller` 统一重适配、插件系统与 `plugin-api`、Lumen 1.6.2 与宿主美化修复、纯 Wire 层、43 套件契约测试收口等）。本轮基于 `55a98d2b` 新建分支 `local/r11-v1.2.3`（提交 `2e5bbf7c`），完整移植并适配全部本地能力，保持历史分支 `local/r8-main` 与 `local/r7-v1.2.2` 不动。
+
+- **版本策略（沿用 r10）**：APK 内 `versionCode=24` / `versionName=1.2.3` 与上游 `v1.2.3` tag 完全一致（构建传入 `-PinnocentLab.releaseVersionName=1.2.3`），不向 APK 内写 `-local-r11` 后缀，避免 LSPosed Store 误报更新同时保留未来 `v1.2.4` 提醒；`r11` 仅用于文件名与文档。
+- **保留与适配的本地能力**：
+  - **折叠变化不刷新**：`FoldKeepFeedFeatureInstaller`（含 r9 的 `WindowPaneStyleComponent` 回退路径）、`fold_keep_not_refresh`（`HomeCatalogSpecs` v87 / capability 45）、`FoldKeepFeedFeatureInstallerTest`（5 例）、`FoldKeepSettingTest`（1 例）。
+  - **直播间广告图拦截**：`LiveRoomWebAdFeatureInstaller`（含 r9 主文档回空 HTML + `WebView.GONE`/`VISIBLE` 恢复）、`live.room_web_ad.blocked`（`PlayerCatalogSpecs` v88 / capability 46）、`LiveRoomAdUrlPolicyTest`（7 例）。
+  - **弹幕刷屏标记 + 点击跳转**：`DanmakuJumpMarkersFeatureInstaller` / `DanmakuMarkerClient` / `DanmakuMarkerView` / `DanmakuMarkerLayoutPolicy`、`player.danmaku_jump_markers`（`PlayerCatalogSpecs` v89 / capability 47）、`DanmakuMarkerClientTest`（9 例）、`DanmakuMarkersSettingTest`（1 例）；在 `HookEntry` 接入上游新架构 `danmakuMarkersInstaller.asAdaptRetryable(...)` 与 `sponsorClassesSlot::read`，并保留 `sponsorBlockEnabled` 对 `DANMAKU_JUMP_MARKERS` 的三合一放行。
+  - **目录、UI 与诊断适配**：`SettingsCatalog` 顺延至 `CATALOG_VERSION=89` / `284` 项（拆入 `HomeCatalogSpecs` 与 `PlayerCatalogSpecs`）；`DiagnosticCapabilityCatalog` 顺延至 `VERSION=47`；`DiagnosticFeatureRegistry` 同步补齐 v1.2.3 新增的 `labelRes`；`SettingCommandsPresenter` 接入新的 `bindSettingsStateMirrors()` 镜像表 + `DANMAKU_JUMP_MARKERS` 动态开关分支；`EnhanceSettingsSections`、`MainActivity`、`SettingsUiCatalog`、`ReleaseHighlightsCatalog`（`REVIEWED_VERSION_CODE=24`）、三语 `strings.xml` 及 `docs/npatch-feature-matrix.tsv`（`settings=89; capabilities=47`）全部同步。
+- **全量门禁与构建**：使用 JDK `21.0.8+9`、Android SDK（compileSdk 37 / NDK `30.0.16248370` / CMake `4.1.2`）、Rust `1.99.0-x86_64-pc-windows-msvc`（含 `aarch64-linux-android` + `armv7-linux-androideabi`）与 `cache/bases/innocent/ncnn-20261020-android-vulkan.zip` 跑 `:app:testDebugUnitTest :app:assembleRelease --no-daemon --max-workers=2`：
+  - `:app:testDebugUnitTest`：**308 个套件 / 515 个测试，0 失败 0 错误 1 跳过**（仅 `DiagnosticCapabilityCatalogTest` 本地 server projection 门控跳过；上游 v1.2.3 收口了契约测试并将手工音频产物测试移出默认源集）。本地相关套件全绿：`DanmakuMarkerClientTest` 9、`LiveRoomAdUrlPolicyTest` 7、`FoldKeepFeedFeatureInstallerTest` 5、`SettingsCatalogTest` 3、`DiagnosticCapabilityCatalogTest` 2（1 跳过）、`NPatchAcceptanceMatrixTest` 1、`DanmakuMarkersSettingTest` 1、`FoldKeepSettingTest` 1；`sharefix` 纯 JVM 测试 `PurifierTest` **13/13**。
+  - `:app:assembleRelease`：`BUILD SUCCESSFUL in 6m 18s`，`:app:verifyReleaseAudioApk` 通过（6 个 `arm64-v8a` `.so` 16KB 对齐 + 6 个 `armeabi-v7a` `.so` 4KB 对齐）。构建日志：`cache/scratch/bili-innocent-r11-full-build.log`。
+- **产物与验包**：
+  - **release 底座**：`app-release.apk`，16,676,782 B，SHA-256 `cc74f96b2fea8e801bbd3513621be025336bbc0326950377c322107c5fde9b87`，`versionCode=24` / `versionName=1.2.3`，主入口 `tc1`（已校验 `classes.dex` 含 `fold_keep_not_refresh`、`live_room_web_ad`、`danmaku_jump_markers`、`InnocentLabDanmakuMarkerObserver`、`WindowPaneStyleComponent`）。
+  - **双入口合包**：`VERSION_NAME=1.2.3-local-r11 sh sharefix/build.sh` → `sharefix/dist/BilibiliInnocent-1.2.3-local-r11.apk`（并已复制到 `cache/scratch/BilibiliInnocent-1.2.3-local-r11.apk`），16,748,359 B，SHA-256 **`2a1228b8d67fd6b9a2adbf6b0305e38699b0114d3f5146d355193a10b005951c`**。合包日志：`cache/scratch/bili-innocent-r11-sharefix-build.log`。
+  - **校验**：`verify_apk.py` 报 `Verified Xposed entries, 1 unchanged base DEX(es), and classes2.dex: tc1, local.codex.innocent.sharefix.ShareFixEntry`（`classes.dex` 6,909,524 B 逐字节不变，`classes2.dex` 12,640 B 同时含 9.18 `Cn1.c` 与 9.20 `bag2`）；`apksigner verify` v1（21–23 区间，含 `META-INF/INNOCENT.SF|RSA`）+ v2/v3 通过，证书 SHA-256 `5fe52e1fa13b0c619eed57af63275d4112a0feb9fc0b1ef657ce722b7dc4cc19`；`zipalign -c -p 4` 通过；`aapt2 dump badging` 确认 `versionCode='24' versionName='1.2.3'`。
+- **恢复补丁与验收边界**：导出 `source-main-55a98d2b-local-r11.patch`（18 个修改文件）与 `source-main-55a98d2b-r11-new-files/`（12 个新增文件），已在 `55a98d2b` 临时 worktree 中验证 `git apply --check` / 应用叠加后与 `2e5bbf7c` 零差异并删除 worktree。本轮零设备操作，r11 尚未装机；实机验收需按设备红线另行授权安装并在 B 站新进程核对加载与运行日志。
 
 ## r10：版本名对齐上游 tag，LSPosed Store 不再提示（2026-11-27）
 
@@ -129,7 +148,8 @@ r6 因此完全不改 Chronos 脚本：
 
 当前设备上的本地版使用 `sharefix/.signing/innocent-sharefix.keystore`（证书 SHA-256 `5fe52e…cc19`，见 [签名登记](../../shared/signing/README.md)）。后续本地版沿用同一证书和包名，**不卸载、不迁移配置**。作者版签名不同，不能当作可覆盖的回滚包。
 
-- `sharefix/dist/BilibiliInnocent-1.2.3-local-r10.apk`：r9 源码 + 双版本分享补丁，APK 内版本名对齐上游 `1.2.3-alpha.1`（2026-11-27 09:25 同签名装机，**设备在装版本**，SHA-256 `94d5c2d8…8299f52e1`）。
+- `sharefix/dist/BilibiliInnocent-1.2.3-local-r11.apk`（同步留档 `cache/scratch/BilibiliInnocent-1.2.3-local-r11.apk`）：上游 `v1.2.3`（`55a98d2b`）底座 + 全部本地能力 + 双版本分享补丁，APK 内 `versionCode=24 / versionName=1.2.3`（2026-11-29 构建验签，待装机，SHA-256 `2a1228b8…b005951c`）。
+- `sharefix/dist/BilibiliInnocent-1.2.3-local-r10.apk`：r9 源码 + 双版本分享补丁，APK 内版本名对齐上游 `1.2.3-alpha.1`（2026-11-27 09:25 同签名装机，**当前设备在装版本**，SHA-256 `94d5c2d8…8299f52e1`）。
 - `sharefix/dist/BilibiliInnocent-1.2.3-local-r9-merged.apk`：另一会话 2026-11-27 08:41 的 r9 底座 + 双版本分享补丁合包（版本名仍是 `1.2.3-local-r9`，装了 Store 会重新提示），留档对照，不要装机。
 - `sharefix/dist/BilibiliInnocent-1.2.3-local-r9.apk`：r9 综合合并包（弹幕标记安装修复 / 刻线对齐进度条 / 直播 WebView 占位去除 / 折叠回退路径；构建于双版本分享补丁合入之前），2026-11-26 15:09 装的是它的无 v1 版本，已被 r10 覆盖。
 - `sharefix/dist/BilibiliInnocent-1.2.3-local-r8.apk`：r8 综合合并包，2026-11-26 12:31 同签名装机（r8 时期的设备在装版本，SHA-256 `40d89910…8404c42def`）。
@@ -155,7 +175,7 @@ r6 因此完全不改 Chronos 脚本：
 
 > 本文件已合并 `logs/foldkeep-r2-*.md`；上游源码工作副本位于 `../../forks/innocent`（GPL-3.0，`forks/` 不入主仓），ncnn 与底座备份位于 `../../cache/bases/innocent/`，签名位于 `../../shared/signing/innocent-sharefix.keystore`。
 >
-> **换机还原（当前 r9）**：检出上游 `main` 的 `3418e18ed1c8` 后，应用 `source-main-3418e18-local-r9.patch`（16 个修改文件）并覆盖 `source-main-3418e18-r9-new-files/`（12 个新增文件），即可得到 `local/r8-main` 的 r9 状态（`42668c47`）；已在临时干净 worktree 中验证 `git apply` 干净通过、还原结果与 `42668c47` 零差异，验证后 worktree 已完整删除。r8 的 `source-main-3418e18-local-r8.patch`（16 改）+ `source-main-3418e18-r8-new-files/`（11 新，对应 `f3d6311c`）保留作对照，`source-v1.2.2-local-r7/r5/r3` 与对应 `-new-files/` 同样保留。
+> **换机还原（当前 r11）**：检出上游 `v1.2.3`（`55a98d2b8418`）后，应用 `source-main-55a98d2b-local-r11.patch`（18 个修改文件）并覆盖 `source-main-55a98d2b-r11-new-files/`（12 个新增文件），即可得到 `local/r11-v1.2.3` 的 r11 状态（`2e5bbf7c`）；已在临时干净 worktree 中验证 `git apply --check` 与还原结果零差异，验证后 worktree 已完整删除。历史对照补丁 `source-main-3418e18-local-r9/r8`、`source-v1.2.2-local-r7/r5/r3` 与对应 `-new-files/` 同样保留。
 >
 > **链接口径**：早期 `../source/...` 是指向本机未入库工作副本的相对链接，该副本已迁到 `../../forks/innocent`；本文件已把源码链接改指 `source-v1.2.2-r7-new-files/`，随 `source/`、`sharefix/build/` 一起消失的构建日志改成文字说明（不再提供死链）。
 

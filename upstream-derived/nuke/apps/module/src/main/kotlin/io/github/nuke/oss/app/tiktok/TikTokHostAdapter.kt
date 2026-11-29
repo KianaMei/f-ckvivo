@@ -78,6 +78,7 @@ import io.github.nuke.oss.app.tiktok.injector.AndroidCommentDetailsRow
 import io.github.nuke.oss.app.tiktok.injector.AndroidRecallMarks
 import io.github.nuke.oss.app.tiktok.injector.AndroidCleanScreen
 import io.github.nuke.oss.app.tiktok.injector.AndroidCommentButtons
+import io.github.nuke.oss.app.tiktok.injector.AndroidCommentOverlayGuard
 import io.github.nuke.oss.app.tiktok.injector.AndroidCoverDecorator
 import io.github.nuke.oss.app.tiktok.injector.AndroidDanmakuMenu
 import io.github.nuke.oss.app.tiktok.injector.AndroidAutoPlayButton
@@ -452,6 +453,7 @@ private fun featureServices(
             packetTransport = { PacketHost(resolver, loader, File(checkNotNull(environment.event.hostPaths) { "The host paths are unknown" }.dataDir, "code_cache/nuke_packet")) },
             featureFiles = File(checkNotNull(environment.event.hostPaths) { "The host paths are unknown" }.dataDir, TikTokHostAdapter.FEATURE_FILES),
             process = process,
+            commentOverlay = ::AndroidCommentOverlayGuard,
         )
 }
 

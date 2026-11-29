@@ -41,6 +41,7 @@ import io.github.nuke.oss.app.tiktok.feature.feed.BottomInfoLabels
 import io.github.nuke.oss.app.tiktok.feature.feed.CoverDecorator
 import io.github.nuke.oss.app.tiktok.feature.feed.DislikeButton
 import io.github.nuke.oss.app.tiktok.feature.playback.AutoPlayButton
+import io.github.nuke.oss.app.tiktok.feature.playback.CommentOverlayGuard
 import io.github.nuke.oss.app.tiktok.feature.playback.DanmakuMenu
 import io.github.nuke.oss.app.tiktok.feature.playback.ProgressLabel
 import io.github.nuke.oss.app.tiktok.feature.screen.OpacityScreen
@@ -106,6 +107,7 @@ internal class TikTokFeatureServices(
     val featureFiles: File,
     // The kind of host process the features are built in; most only ever run in the main one.
     val process: HostProcess = HostProcess.MAIN,
+    val commentOverlay: () -> CommentOverlayGuard = { CommentOverlayGuard.NONE },
 ) {
     val events = FeedEvents(resolver, hostClassLoader)
     val chatRows = ChatAdapterEvents(hostClassLoader)

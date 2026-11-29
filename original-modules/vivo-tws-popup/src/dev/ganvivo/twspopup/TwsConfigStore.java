@@ -14,7 +14,9 @@ final class TwsConfigStore {
 
     int defaultModel = 32;          // vivo TWS 2e（内置 86 帧完整流畅动画）
     boolean autoEnabled = true;     // 自动为非 vivo 蓝牙音频耳机弹窗
+    boolean metadataBattery = true; // 优先读取系统原生 BluetoothDevice.getMetadata(10..15) 分体电量
     boolean airpodsBle = true;      // 连接瞬间短扫 8 秒解析 AirPods 左/右/盒三电量
+    boolean encoRfcomm = true;      // 自动识别 OPPO Enco / 一加 Buds 并有界直连 RFCOMM 读取三电量（免欢律）
     String filterKeywords = "";     // 留空=全部非 vivo 蓝牙音频耳机；逗号分隔关键词或 MAC
     String customTitle = "";        // 留空=显示耳机真实蓝牙名称
 
@@ -24,7 +26,9 @@ final class TwsConfigStore {
             SharedPreferences sp = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             s.defaultModel = sp.getInt("model", 32);
             s.autoEnabled = sp.getBoolean("auto", true);
+            s.metadataBattery = sp.getBoolean("metadata_bat", true);
             s.airpodsBle = sp.getBoolean("airpods_ble", true);
+            s.encoRfcomm = sp.getBoolean("enco_rfcomm", true);
             s.filterKeywords = sp.getString("filter", "");
             s.customTitle = sp.getString("title", "");
         } catch (Throwable ignored) {
@@ -52,8 +56,14 @@ final class TwsConfigStore {
         if (in.hasExtra("auto")) {
             s.autoEnabled = in.getBooleanExtra("auto", s.autoEnabled);
         }
+        if (in.hasExtra("metadata_bat")) {
+            s.metadataBattery = in.getBooleanExtra("metadata_bat", s.metadataBattery);
+        }
         if (in.hasExtra("airpods_ble")) {
             s.airpodsBle = in.getBooleanExtra("airpods_ble", s.airpodsBle);
+        }
+        if (in.hasExtra("enco_rfcomm")) {
+            s.encoRfcomm = in.getBooleanExtra("enco_rfcomm", s.encoRfcomm);
         }
         if (in.hasExtra("filter")) {
             String f = in.getStringExtra("filter");
@@ -67,7 +77,9 @@ final class TwsConfigStore {
             ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
                     .putInt("model", s.defaultModel)
                     .putBoolean("auto", s.autoEnabled)
+                    .putBoolean("metadata_bat", s.metadataBattery)
                     .putBoolean("airpods_ble", s.airpodsBle)
+                    .putBoolean("enco_rfcomm", s.encoRfcomm)
                     .putString("filter", s.filterKeywords)
                     .putString("title", s.customTitle)
                     .apply();

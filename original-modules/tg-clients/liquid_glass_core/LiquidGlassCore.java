@@ -1191,6 +1191,12 @@ public final class LiquidGlassCore {
                         if (fRnInvalidated != null && clsBbdRn != null && clsBbdRn.isInstance(d)) {
                             fRnInvalidated.setBoolean(d, true);
                         }
+                        if (fBbdRenderNodeImpl != null && mImplOnColorsChanged != null) {
+                            Object impl = fBbdRenderNodeImpl.get(d);
+                            if (impl != null) {
+                                mImplOnColorsChanged.invoke(impl);
+                            }
+                        }
                         tintHits++;
                         if (tintHits == 1) {
                             diag("[tint] 玻璃 tint 已在 updateColors 压到 100（零 draw 热钩）");

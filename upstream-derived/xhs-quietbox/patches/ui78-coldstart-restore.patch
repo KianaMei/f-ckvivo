@@ -1,23 +1,8 @@
-diff --git a/app/build.gradle b/app/build.gradle
-index 17460a9..0f870d2 100644
---- a/app/build.gradle
-+++ b/app/build.gradle
-@@ -34,8 +34,8 @@ android {
-         applicationId "io.github.yigenhuobah.quietbox"
-         minSdk 29
-         targetSdk 36
--        versionCode 27
--        versionName "0.9.13"
-+        versionCode 48
-+        versionName "0.9.34"
-         resValue "string", "expected_cert_sha256", expectedCertSha256
-     }
- 
 diff --git a/app/src/main/java/com/quietbox/app/Feature.java b/app/src/main/java/com/quietbox/app/Feature.java
-index 12fce6e..f0084f0 100644
+index 8d0a3a8..2adda86 100644
 --- a/app/src/main/java/com/quietbox/app/Feature.java
 +++ b/app/src/main/java/com/quietbox/app/Feature.java
-@@ -77,6 +77,14 @@ public enum Feature {
+@@ -83,6 +83,14 @@ public enum Feature implements FeatureMeta {
              R.string.f_ui_6_home_feed_refresh_suppress_title,
              R.string.f_ui_6_home_feed_refresh_suppress_summary,
              true, Group.UI, null),
@@ -32,290 +17,297 @@ index 12fce6e..f0084f0 100644
  
      SCREENSHOT_DETECT_OFF("PV-01", "p0_5_screenshot_detect_off",
              R.string.f_p0_5_screenshot_detect_off_title,
-@@ -125,6 +133,11 @@ public enum Feature {
+@@ -131,6 +139,10 @@ public enum Feature implements FeatureMeta {
      AB_TEST_PANEL("EX-02", "p2_1_ab_test_panel",
              R.string.f_p2_1_ab_test_panel_title,
              R.string.f_p2_1_ab_test_panel_summary,
 +            false, Group.EX, null),
-+
 +    SHARE_QQ_RESTORE("EX-03", "ex_3_share_qq_restore",
 +            R.string.f_ex_3_share_qq_restore_title,
 +            R.string.f_ex_3_share_qq_restore_summary,
              false, Group.EX, null);
  
      public final String id;
-diff --git a/app/src/main/java/com/quietbox/app/VersionGate.java b/app/src/main/java/com/quietbox/app/VersionGate.java
-index 72558e2..50ab2b3 100644
---- a/app/src/main/java/com/quietbox/app/VersionGate.java
-+++ b/app/src/main/java/com/quietbox/app/VersionGate.java
-@@ -8,11 +8,9 @@ package com.quietbox.app;
-  */
- public final class VersionGate {
+diff --git a/app/src/main/java/com/quietbox/app/FeatureAnchors.java b/app/src/main/java/com/quietbox/app/FeatureAnchors.java
+index e1b3eb7..c77e2f8 100644
+--- a/app/src/main/java/com/quietbox/app/FeatureAnchors.java
++++ b/app/src/main/java/com/quietbox/app/FeatureAnchors.java
+@@ -29,7 +29,9 @@ public final class FeatureAnchors {
+     private static final String[] UI_03 = {"content_rating_should_show", "content_rating_show_video", "content_rating_show_image_text", "content_rating_show_if_needed"};
+     private static final String[] UI_04 = {"update_dialog_on_create", "update_dialog_he"};
+     private static final String[] UI_05 = {"autoplay_detail_open", "autoplay_detail_server", "autoplay_tab_open", "autoplay_tab_server"};
+-    private static final String[] UI_06 = {"hot_launch_mark_refresh"};
++    private static final String[] UI_06 = {"hot_launch_mark_refresh", "background_visible_refresh"};
++    private static final String[] UI_07 = {"cold_start_request_executor"};
++    private static final String[] UI_08 = {"background_silent_refresh", "background_visible_refresh"};
+     private static final String[] PV_01 = {};
+     private static final String[] PV_02 = {"contact_sync_start", "contact_sync_request", "contact_sync_lifecycle", "contact_sync_coord_i", "contact_sync_coord_e"};
+     private static final String[] PV_03 = {"copy_link_clipboard_write", "copy_link_funnel"};
+@@ -41,6 +43,7 @@ public final class FeatureAnchors {
+     private static final String[] EN_05 = {"watermark_save_entry"};
+     private static final String[] EX_01 = {"note_detail_repository", "note_detail_holder", "note_unavailable_map_invoke"};
+     private static final String[] EX_02 = {"ab_get_value_once", "ab_get_value", "config_center_get_value"};
++    private static final String[] EX_03 = {"share_panel_list", "share_panel_click_type", "share_panel_click_view", "share_item_factory", "share_click_lambda_1", "share_click_lambda_2"};
  
--    /** 小红书 9.54.1（9541801）：当前全部挂载点按 9.54.1 APK 重新定位/静态体检。 */
--    public static final String SUPPORTED_VERSION = "9.54.1";
-+    public static final String SUPPORTED_VERSION = "9.56.0";
- 
--    /** 9.54.1 对应的 versionCode。 */
--    public static final long SUPPORTED_VERSION_CODE = 9541801L;
-+    public static final long SUPPORTED_VERSION_CODE = 9560805L;
- 
-     private VersionGate() {
+     private FeatureAnchors() {
      }
+@@ -85,6 +88,10 @@ public final class FeatureAnchors {
+                 return UI_05.clone();
+             case "UI-06":
+                 return UI_06.clone();
++            case "UI-07":
++                return UI_07.clone();
++            case "UI-08":
++                return UI_08.clone();
+             case "PV-01":
+                 return PV_01.clone();
+             case "PV-02":
+@@ -107,6 +114,8 @@ public final class FeatureAnchors {
+                 return EX_01.clone();
+             case "EX-02":
+                 return EX_02.clone();
++            case "EX-03":
++                return EX_03.clone();
+             default:
+                 return EMPTY;
+         }
 diff --git a/app/src/main/java/com/quietbox/app/anchor/AnchorKeys.java b/app/src/main/java/com/quietbox/app/anchor/AnchorKeys.java
-index 7a93bde..d5eac85 100644
+index bbb40f1..2357f1d 100644
 --- a/app/src/main/java/com/quietbox/app/anchor/AnchorKeys.java
 +++ b/app/src/main/java/com/quietbox/app/anchor/AnchorKeys.java
-@@ -37,6 +37,9 @@ public final class AnchorKeys {
-     public static final String UPDATE_DIALOG_HE = "update_dialog_he";
+@@ -43,6 +43,12 @@ public final class AnchorKeys {
+     public static final String UPDATE_DIALOG_HE_9_56_0 = "update_dialog_he@9.56.0";
      public static final String HOT_LAUNCH_MARK_REFRESH = "hot_launch_mark_refresh";
-     public static final String EXT_APP_GOTO = "ext_app_goto";
+     public static final String HOT_LAUNCH_MARK_REFRESH_9_56_0 = "hot_launch_mark_refresh@9.56.0";
 +    public static final String COLD_START_REQUEST_EXECUTOR = "cold_start_request_executor";
++    public static final String COLD_START_REQUEST_EXECUTOR_9_56_0 = "cold_start_request_executor@9.56.0";
 +    public static final String BACKGROUND_SILENT_REFRESH = "background_silent_refresh";
++    public static final String BACKGROUND_SILENT_REFRESH_9_56_0 = "background_silent_refresh@9.56.0";
 +    public static final String BACKGROUND_VISIBLE_REFRESH = "background_visible_refresh";
++    public static final String BACKGROUND_VISIBLE_REFRESH_9_56_0 = "background_visible_refresh@9.56.0";
+     public static final String EXT_APP_GOTO = "ext_app_goto";
      public static final String EXT_APP_WEBVIEW_CONVERGE = "ext_app_webview_converge";
-     public static final String COPY_LINK_CLIPBOARD_WRITE = "copy_link_clipboard_write";
-     public static final String COPY_LINK_FUNNEL = "copy_link_funnel";
-@@ -72,6 +75,7 @@ public final class AnchorKeys {
-     public static final String CONTENT_RATING_SHOW_IF_NEEDED = "content_rating_show_if_needed";
-     public static final String CONTACT_SYNC_START = "contact_sync_start";
-     public static final String CONTACT_SYNC_REQUEST = "contact_sync_request";
-+    public static final String CONTACT_SYNC_REQUEST_WITH_COMPLETION = "contact_sync_request_with_completion";
-     public static final String CONTACT_SYNC_LIFECYCLE = "contact_sync_lifecycle";
-     public static final String CONTACT_SYNC_COORD_I = "contact_sync_coord_i";
-     public static final String CONTACT_SYNC_COORD_E = "contact_sync_coord_e";
-@@ -88,4 +92,14 @@ public final class AnchorKeys {
-     public static final String NOTE_DETAIL_REPOSITORY = "note_detail_repository";
-     public static final String NOTE_DETAIL_HOLDER = "note_detail_holder";
-     public static final String NOTE_FEED = "note_feed";
+     public static final String EXT_APP_WEBVIEW_CONVERGE_9_56_0 = "ext_app_webview_converge@9.56.0";
+@@ -62,6 +68,7 @@ public final class AnchorKeys {
+     public static final String FORCE_SAVE_MEDIA_CONFIG = "force_save_media_config";
+     public static final String FORCE_SAVE_FUNCTION_ENABLE = "force_save_function_enable";
+     public static final String FORCE_SAVE_FUNCTION_TYPE = "force_save_function_type";
++    public static final String FORCE_SAVE_FUNCTION_TYPE_9_56_0 = "force_save_function_type@9.56.0";
+     public static final String FORCE_SAVE_ITEM_DISABLE = "force_save_item_disable";
+     public static final String FORCE_SAVE_ITEM_DISABLE_9_56_0 = "force_save_item_disable@9.56.0";
+     public static final String FORCE_SAVE_ITEM_TYPE = "force_save_item_type";
+@@ -77,6 +84,7 @@ public final class AnchorKeys {
+     public static final String NOTE_DETAIL_AD_VIDEO = "note_detail_ad_video";
+     public static final String NOTE_DETAIL_AD_VIDEO_9_56_0 = "note_detail_ad_video@9.56.0";
+     public static final String NOTE_UNAVAILABLE_MAP_INVOKE = "note_unavailable_map_invoke";
++    public static final String NOTE_UNAVAILABLE_MAP_INVOKE_9_56_0 = "note_unavailable_map_invoke@9.56.0";
+     public static final String SCORE_DIALOG_ON_CREATE = "score_dialog_on_create";
+     public static final String SCORE_GP_REVIEW = "score_gp_review";
+     public static final String PUSH_GUIDE_DIALOG = "push_guide_dialog";
+@@ -98,6 +106,12 @@ public final class AnchorKeys {
+     public static final String AB_GET_VALUE = "ab_get_value";
+     public static final String CONFIG_CENTER_GET_VALUE = "config_center_get_value";
+     public static final String CONFIG_CENTER_GET_VALUE_9_56_0 = "config_center_get_value@9.56.0";
 +    public static final String SHARE_PANEL_LIST = "share_panel_list";
-+
 +    public static final String SHARE_PANEL_CLICK_TYPE = "share_panel_click_type";
-+
 +    public static final String SHARE_PANEL_CLICK_VIEW = "share_panel_click_view";
-+
 +    public static final String SHARE_ITEM_FACTORY = "share_item_factory";
 +    public static final String SHARE_CLICK_LAMBDA_1 = "share_click_lambda_1";
-+
 +    public static final String SHARE_CLICK_LAMBDA_2 = "share_click_lambda_2";
- }
-diff --git a/app/src/main/java/com/quietbox/app/hooks/ContactSyncHooks.java b/app/src/main/java/com/quietbox/app/hooks/ContactSyncHooks.java
-index 41c480b..d35c8a3 100644
---- a/app/src/main/java/com/quietbox/app/hooks/ContactSyncHooks.java
-+++ b/app/src/main/java/com/quietbox/app/hooks/ContactSyncHooks.java
-@@ -44,48 +44,35 @@ final class ContactSyncHooks {
-                     AnchorKeys.CONTACT_SYNC_REQUEST, true);
-             HookKit.install(module, f, "requestContactsSync", request,
-                     HookKit.skipVoid(module, f, "requestContactsSync"));
--            // DEX 已确认的同名 3 参重载：requestContactsSync(Context, String, z2.b)。
--            // 带 onCompleted 回调契约，不能整体 skipVoid（回调会随方法体一起消失）。
--            // 64 项清单里该行写作 "2,3"，锚点钉住 2 参主入口；3 参重载按同类的
--            // 名字+参数个数解析，作为附加挂载（不单独占一个锚点 key）。
--            Class<?> cls = request == null ? null : request.getDeclaringClass();
-             HookKit.install(module, f, "requestContactsSync#3",
--                    HookKit.findByNameAndArity(module, f, cls, "requestContactsSync", 3),
-+                    HookKit.findAnchorMethod(module, f, cl, AnchorKeys.CONTACT_SYNC_REQUEST_WITH_COMPLETION, true),
-                     completeThenSkip(module, f, "requestContactsSync#3"));
-             HookKit.install(module, f, "installLifecycleObserver",
-                     HookKit.findAnchorMethod(module, f, cl,
-                             AnchorKeys.CONTACT_SYNC_LIFECYCLE, true),
-                     HookKit.skipVoid(module, f, "installLifecycleObserver"));
--            // F-039：协调器层收口。i/e 是 9.53.0 已确认的冷启动直连入口，签名钉在
--            // anchors.json（contact_sync_coord_i/e）；SPI 两处委托路径随之一起被盖住。
--            HookKit.install(module, f, "coordinator.i",
-+            HookKit.install(module, f, "coordinatorSync",
-                     HookKit.findAnchorMethod(module, f, cl,
-                             AnchorKeys.CONTACT_SYNC_COORD_I, true),
--                    completeThenRunFunction0(module, f, "coordinator.i"));
--            HookKit.install(module, f, "coordinator.e",
-+                    completeThenRunFunction0(module, f, "coordinatorSync"));
-+            HookKit.install(module, f, "coordinatorLifecycle",
-                     HookKit.findAnchorMethod(module, f, cl,
-                             AnchorKeys.CONTACT_SYNC_COORD_E, true),
--                    HookKit.skipVoid(module, f, "coordinator.e"));
-+                    HookKit.skipVoid(module, f, "coordinatorLifecycle"));
-         } catch (Throwable t) {
-             HookKit.error(module, f.id + " install aborted", t);
-         }
-     }
- 
-     /**
--     * 3 参 requestContactsSync 的原方法体在触发未知与同步结束两处都会回调
--     * z2.b.onCompleted()（9.50.0 UploadContactServiceExtension.java:103-116）。
--     * 整体 skipVoid 会让回调链断掉，依赖 onCompleted 收尾的调用方收不到完成通知。
--     * 这里改为先调用回调再跳过业务体：同步上传仍然不执行（PV-02 的核心），
--     * 回调契约保留。回调是混淆接口（z2.b），编译期拿不到 Class 字面量，
--     * 按名字 + 0 参反射调用；回调失败只记日志，业务体依旧跳过
--     * （异常时放行等于恢复上传，不可接受）。
-+     * 9.56.0 国服的三参 requestContactsSync 通过 b3.b#onCompleted() 通知调用方完成。
-      */
-     static XposedInterface.Hooker completeThenSkip(XposedModule module, Feature f, String detail) {
-         return completeThenInvoke(module, f, detail, "onCompleted");
-     }
- 
-     /**
--     * 协调器 i(Context, scene, Function0, mask, marker) 的跳过器（F-039）。
-+     * 协调器 h(Context, scene, Function0, SyncTrackSeed) 的跳过器。
-      *
-      * <p>第 3 参 Function0 是同步流程结束后的完成续体：宿主自身在 config_disabled
-      * 时也是经 g(Function0) 调用它再返回（9.53.0 j:53-73 fallback→label_01a8），
+     public static final String SEARCH_AD_ENTITY = "search_ad_entity";
+     public static final String EXTERNAL_WEBVIEW = "external_webview";
+     public static final String NOTE_DETAIL_REPOSITORY = "note_detail_repository";
 diff --git a/app/src/main/java/com/quietbox/app/hooks/HomeFeedRefreshHooks.java b/app/src/main/java/com/quietbox/app/hooks/HomeFeedRefreshHooks.java
-index dd6d523..547d0b9 100644
+index dd6d523..6fea1f9 100644
 --- a/app/src/main/java/com/quietbox/app/hooks/HomeFeedRefreshHooks.java
 +++ b/app/src/main/java/com/quietbox/app/hooks/HomeFeedRefreshHooks.java
-@@ -1,47 +1,160 @@
+@@ -1,47 +1,196 @@
  package com.quietbox.app.hooks;
  
-+import android.app.Application;
-+import android.os.Handler;
-+import android.os.Looper;
-+import android.os.Process;
 +import android.os.SystemClock;
-+import android.util.Log;
 +
  import com.quietbox.app.Feature;
  import com.quietbox.app.HookState;
  import com.quietbox.app.anchor.AnchorKeys;
  
-+import java.io.File;
-+import java.io.FileWriter;
  import java.lang.reflect.Method;
 +import java.util.Collections;
-+import java.util.concurrent.atomic.AtomicInteger;
-+import java.util.regex.Matcher;
-+import java.util.regex.Pattern;
  
 +import io.github.libxposed.api.XposedInterface;
  import io.github.libxposed.api.XposedModule;
  
--/**
+ /**
 - * UI-06 阻止返回/重开时自动刷新首页推荐。
 - *
 - * <p>宿主在视频 Feed 热启动回首页时，{@code VideoFeed2HomeFeedSpiImpl#videoFeedHotLaunchToMfRefresh}
 - * 会调用热启 helper 做两件事：先 {@code b()} 往 {@code AtomicReference} 写
 - * {@code Pending(needRefresh=true, expireAt)}，再走 {@code xhsdiscover://index} 做 landing。
 - * 这里只跳过 {@code b()}，刷新信号不再落账，landing / 返回栈行为保持原样。
-- *
++ * 首页推荐防自动刷新（UI-06 / UI-07 / UI-08）。
+  *
 - * <p>锚点 {@code hot_launch_mark_refresh} 在 9.54.1 上是 {@code bsd.i#b()V}（9.53.0 为
 - * {@code dfd.i#b()V}）。9.54.1 dexsql 核实：{@code AtomicReference#set} 的唯一调用点就是
 - * 这个方法，{@code a(Activity)} 与 {@code Function0} 两条路径都汇聚到它；
 - * {@code willHotLaunchLandingToMf} 不经过该方法。锚点缺失时 critical skip，不碰宿主其它逻辑。
-- */
++ * <ul>
++ *   <li>UI-06（阻止返回自动刷新）：跳过热启 {@code hot_launch_mark_refresh}，并在可见刷新入口
++ *       {@code background_visible_refresh} 仅拦截 {@code SYSTEM_BACK_REFRESH}，保留手动下拉与翻页。</li>
++ *   <li>UI-07（冷启动恢复不刷新）：拦截首页首屏请求执行器 {@code cold_start_request_executor}
++ *       （9.54.1 为 {@code djd.f#b(djd.k)}，9.56.0 为 {@code hrd.f#b(hrd.k)}），在冷启动窗口内
++ *       匹配首屏自动请求（{@code INITIAL_REFRESH}/{@code WK_CACHE_REFRESH}、{@code noteIndex=0}、
++ *       空 cursor、{@code launchScenario=1}）时，使用宿主 classloader 构造
++ *       {@code Observable.just(emptyList())} 返回——必须发射空列表而非 {@code Observable.empty()}，
++ *       确保宿主加载状态机正常收尾、手动下拉刷新保持可用。</li>
++ *   <li>UI-08（后台回来不刷新）：在静默刷新入口 {@code background_silent_refresh}（参数 0）与
++ *       可见刷新入口 {@code background_visible_refresh}（参数 2）拦截 {@code SILENT_BACK_REFRESH}
++ *       与 {@code FEED_30MIN_HOT_LAUNCH_REFRESH}。</li>
++ * </ul>
+  */
  final class HomeFeedRefreshHooks {
-+    private static final long COLD_START_WINDOW_MS = 120_000L;
-+    private static final Pattern REFRESH_SOURCE = Pattern.compile(", refreshSource=([A-Z_]+)(?=, |\\))");
  
++    private static final long COLD_START_WINDOW_MS = 120_000L;
++
      private HomeFeedRefreshHooks() {
      }
  
 -    static void install(XposedModule module, ClassLoader cl) {
--        Feature f = Feature.HOME_FEED_REFRESH_SUPPRESS;
-+    static void installHotLaunchSuppress(XposedModule module, ClassLoader loader) {
-+        Feature feature = Feature.HOME_FEED_REFRESH_SUPPRESS;
-+        Method target = HookKit.findAnchorMethod(module, feature, loader, AnchorKeys.HOT_LAUNCH_MARK_REFRESH, true);
-+        if (target != null && !HookKit.install(module, feature, "hotLaunchMarkRefresh", target,
-+                HookKit.skipVoid(module, feature, "HotLandingSignal#markRefresh"))) {
-+            HookState.markNotFoundCritical(feature, "热启动刷新信号挂载失败");
-+        }
-+        Method visible = HookKit.findAnchorMethod(module, feature, loader, AnchorKeys.BACKGROUND_VISIBLE_REFRESH, true);
-+        if (visible != null && !HookKit.install(module, feature, "systemBackRefresh", visible,
-+                systemBackRefreshHook(module, feature))) {
-+            HookState.markNotFoundCritical(feature, "系统返回刷新入口挂载失败");
++    static void installHotLaunchSuppress(XposedModule module, ClassLoader cl) {
+         Feature f = Feature.HOME_FEED_REFRESH_SUPPRESS;
+         try {
+-            Method m = HookKit.findAnchorMethod(module, f, cl,
++            Method target = HookKit.findAnchorMethod(module, f, cl,
+                     AnchorKeys.HOT_LAUNCH_MARK_REFRESH, true);
+-            if (m == null) {
+-                HookState.markNotFound(f, "热启动刷新信号锚点未找到");
+-                return;
+-            }
+-            if (!HookKit.install(module, f, "hotLaunchMarkRefresh", m,
++            if (target != null && !HookKit.install(module, f, "hotLaunchMarkRefresh", target,
+                     HookKit.skipVoid(module, f, "HotLandingSignal#markRefresh"))) {
+-                HookState.markNotFound(f, "热启动刷新信号挂载失败");
++                HookState.markNotFoundCritical(f, "热启动刷新信号挂载失败");
++            }
++            Method visible = HookKit.findAnchorMethod(module, f, cl,
++                    AnchorKeys.BACKGROUND_VISIBLE_REFRESH, true);
++            if (visible != null && !HookKit.install(module, f, "systemBackRefresh", visible,
++                    systemBackRefreshHook(module, f))) {
++                HookState.markNotFoundCritical(f, "系统返回刷新入口挂载失败");
+             }
+         } catch (Throwable t) {
+-            HookKit.warn(module, f.id + " skip: hotLaunchMarkRefresh " + t);
+-            HookState.markNotFound(f, "热启动刷新信号异常");
++            HookKit.error(module, f.id + " install aborted", t);
++            HookState.markNotFoundCritical(f, "热启动刷新抑制安装异常");
 +        }
 +    }
 +
 +    static void installColdStart(XposedModule module, ClassLoader loader) {
 +        Feature feature = Feature.COLD_START_RESTORE_KEEP;
-+        Method executor = HookKit.findAnchorMethod(module, feature, loader, AnchorKeys.COLD_START_REQUEST_EXECUTOR, true);
++        Method executor = HookKit.findAnchorMethod(module, feature, loader,
++                AnchorKeys.COLD_START_REQUEST_EXECUTOR, true);
 +        if (executor == null) {
 +            return;
 +        }
-         try {
--            Method m = HookKit.findAnchorMethod(module, f, cl,
--                    AnchorKeys.HOT_LAUNCH_MARK_REFRESH, true);
--            if (m == null) {
--                HookState.markNotFound(f, "热启动刷新信号锚点未找到");
--                return;
-+            Method just = executor.getReturnType().getMethod("just", Object.class);
-+            long installedAt = SystemClock.elapsedRealtime();
-+            AtomicInteger loggedRequests = new AtomicInteger();
++        try {
++            // executor 由宿主 ClassLoader 解析，其返回类型即宿主侧 io.reactivex.Observable；
++            // 直接在其上反射 just(Object) 可确保始终使用宿主 ClassLoader（hostCl）。
++            final Method just = executor.getReturnType().getMethod("just", Object.class);
++            final long installedAt = SystemClock.elapsedRealtime();
 +            boolean registered = HookKit.install(module, feature, "coldStartRequestGate", executor,
 +                    new XposedInterface.Hooker() {
-+                @Override
-+                public Object intercept(XposedInterface.Chain chain) throws Throwable {
-+                    Object request = chain.getArg(0);
-+                    long age = SystemClock.elapsedRealtime() - installedAt;
-+                    if (request == null || age < 0 || age > COLD_START_WINDOW_MS) {
-+                        return chain.proceed();
-+                    }
-+                    try {
-+                        String text = request.toString();
-+                        if (shouldKeepColdStartFeed(text, age)) {
-+                            Object replacement = just.invoke(null, Collections.emptyList());
-+                            HookKit.hit(module, feature, "coldStartRequestKeep");
-+                            logRequestDecision(request, text, age, "SKIP");
-+                            return replacement;
++                        @Override
++                        public Object intercept(XposedInterface.Chain chain) throws Throwable {
++                            try {
++                                long age = SystemClock.elapsedRealtime() - installedAt;
++                                if (age >= 0 && age <= COLD_START_WINDOW_MS) {
++                                    Object request = chain.getArg(0);
++                                    if (request != null
++                                            && shouldKeepColdStartFeed(request.toString(), age)) {
++                                        Object replacement = just.invoke(
++                                                null, Collections.emptyList());
++                                        HookKit.hit(module, feature, "coldStartRequestKeep");
++                                        return replacement;
++                                    }
++                                }
++                            } catch (Throwable error) {
++                                HookKit.error(module,
++                                        feature.id + " intercept error coldStartRequestGate",
++                                        error);
++                            }
++                            return chain.proceed();
 +                        }
-+                        if (loggedRequests.incrementAndGet() <= 40) {
-+                            logRequestDecision(request, text, age, "proceed");
-+                        }
-+                    } catch (Throwable error) {
-+                        HookKit.error(module, feature.id + " intercept error coldStartRequestGate", error);
-+                    }
-+                    return chain.proceed();
-+                }
-+            });
++                    });
 +            if (!registered) {
 +                HookState.markNotFoundCritical(feature, "冷启动请求执行器挂载失败");
-             }
--            if (!HookKit.install(module, f, "hotLaunchMarkRefresh", m,
--                    HookKit.skipVoid(module, f, "HotLandingSignal#markRefresh"))) {
--                HookState.markNotFound(f, "热启动刷新信号挂载失败");
--            }
--        } catch (Throwable t) {
--            HookKit.warn(module, f.id + " skip: hotLaunchMarkRefresh " + t);
--            HookState.markNotFound(f, "热启动刷新信号异常");
-+        } catch (ReflectiveOperationException | LinkageError error) {
++            }
++        } catch (Throwable error) {
++            HookKit.error(module, feature.id + " install aborted", error);
 +            HookState.markNotFoundCritical(feature, "宿主 Observable.just 不可用");
-         }
-     }
-+
-+    static void installBackgroundRefreshSuppress(XposedModule module, ClassLoader loader) {
-+        Feature feature = Feature.BACKGROUND_REFRESH_SUPPRESS;
-+        Method silent = HookKit.findAnchorMethod(module, feature, loader, AnchorKeys.BACKGROUND_SILENT_REFRESH, true);
-+        Method visible = HookKit.findAnchorMethod(module, feature, loader, AnchorKeys.BACKGROUND_VISIBLE_REFRESH, true);
-+        boolean silentInstalled = silent != null && HookKit.install(module, feature, "backgroundSilentRefresh", silent,
-+                backgroundRefreshHook(module, feature, 0, "silentRefresh"));
-+        boolean visibleInstalled = visible != null && HookKit.install(module, feature, "backgroundVisibleRefresh", visible,
-+                backgroundRefreshHook(module, feature, 2, "visibleRefresh"));
-+        if (!silentInstalled || !visibleInstalled) {
-+            HookState.markNotFoundCritical(feature, "后台刷新入口挂载不完整");
 +        }
 +    }
 +
-+    private static XposedInterface.Hooker backgroundRefreshHook(XposedModule module, Feature feature,
-+                                                                int sourceIndex, String entry) {
++    static void installBackgroundRefreshSuppress(XposedModule module, ClassLoader loader) {
++        Feature feature = Feature.BACKGROUND_REFRESH_SUPPRESS;
++        try {
++            Method silent = HookKit.findAnchorMethod(module, feature, loader,
++                    AnchorKeys.BACKGROUND_SILENT_REFRESH, true);
++            Method visible = HookKit.findAnchorMethod(module, feature, loader,
++                    AnchorKeys.BACKGROUND_VISIBLE_REFRESH, true);
++            boolean silentInstalled = silent != null && HookKit.install(module, feature,
++                    "backgroundSilentRefresh", silent,
++                    backgroundRefreshHook(module, feature, 0, "silentRefresh"));
++            boolean visibleInstalled = visible != null && HookKit.install(module, feature,
++                    "backgroundVisibleRefresh", visible,
++                    backgroundRefreshHook(module, feature, 2, "visibleRefresh"));
++            if (!silentInstalled || !visibleInstalled) {
++                HookState.markNotFoundCritical(feature, "后台刷新入口挂载不完整");
++            }
++        } catch (Throwable error) {
++            HookKit.error(module, feature.id + " install aborted", error);
++            HookState.markNotFoundCritical(feature, "后台刷新抑制安装异常");
+         }
+     }
++
++    private static XposedInterface.Hooker backgroundRefreshHook(XposedModule module,
++                                                                Feature feature,
++                                                                int sourceIndex,
++                                                                String entry) {
 +        return new XposedInterface.Hooker() {
 +            @Override
 +            public Object intercept(XposedInterface.Chain chain) throws Throwable {
-+                Object source = chain.getArg(sourceIndex);
-+                if (source instanceof Enum<?> reason && shouldSuppressBackgroundRefresh(reason.name())) {
-+                    HookKit.hit(module, feature, "backgroundRefreshSuppress:" + reason.name());
-+                    return null;
++                try {
++                    Object source = chain.getArg(sourceIndex);
++                    if (source instanceof Enum<?>) {
++                        String name = ((Enum<?>) source).name();
++                        if (shouldSuppressBackgroundRefresh(name)) {
++                            HookKit.hit(module, feature, "backgroundRefreshSuppress:" + name);
++                            return null;
++                        }
++                    }
++                } catch (Throwable error) {
++                    HookKit.error(module, feature.id + " intercept error " + entry, error);
 +                }
 +                return chain.proceed();
 +            }
 +        };
 +    }
 +
-+    private static XposedInterface.Hooker systemBackRefreshHook(XposedModule module, Feature feature) {
++    private static XposedInterface.Hooker systemBackRefreshHook(XposedModule module,
++                                                                Feature feature) {
 +        return new XposedInterface.Hooker() {
 +            @Override
 +            public Object intercept(XposedInterface.Chain chain) throws Throwable {
-+                Object source = chain.getArg(2);
-+                if (source instanceof Enum<?> reason && shouldSuppressReturnRefresh(reason.name())) {
-+                    HookKit.hit(module, feature, "systemBackRefresh");
-+                    return null;
++                try {
++                    Object source = chain.getArg(2);
++                    if (source instanceof Enum<?>) {
++                        String name = ((Enum<?>) source).name();
++                        if (shouldSuppressReturnRefresh(name)) {
++                            HookKit.hit(module, feature, "systemBackRefresh");
++                            return null;
++                        }
++                    }
++                } catch (Throwable error) {
++                    HookKit.error(module, feature.id + " intercept error systemBackRefresh", error);
 +                }
 +                return chain.proceed();
 +            }
@@ -331,42 +323,31 @@ index dd6d523..547d0b9 100644
 +                && (hasRequestField(request, "refreshSource=INITIAL_REFRESH")
 +                    || hasRequestField(request, "refreshSource=WK_CACHE_REFRESH"))
 +                && hasRequestField(request, "noteIndex=0")
-+                && (hasRequestField(request, "cursorScore=''") || hasRequestField(request, "cursorScore=null"))
++                && (hasRequestField(request, "cursorScore=''")
++                    || hasRequestField(request, "cursorScore=null"))
 +                && hasRequestField(request, "launchScenario=1");
 +    }
 +
 +    static boolean shouldSuppressBackgroundRefresh(String source) {
-+        return "SILENT_BACK_REFRESH".equals(source) || "FEED_30MIN_HOT_LAUNCH_REFRESH".equals(source);
++        return "SILENT_BACK_REFRESH".equals(source)
++                || "FEED_30MIN_HOT_LAUNCH_REFRESH".equals(source);
 +    }
 +
 +    private static boolean hasRequestField(String request, String value) {
 +        String field = ", " + value;
 +        return request.contains(field + ", ") || request.endsWith(field + ")");
 +    }
-+
-+    private static void logRequestDecision(Object request, String text, long age, String decision) {
-+        Matcher source = REFRESH_SOURCE.matcher(text);
-+    }
-+
-+
-+
  }
 diff --git a/app/src/main/java/com/quietbox/app/hooks/Hooks.java b/app/src/main/java/com/quietbox/app/hooks/Hooks.java
-index b228245..a138987 100644
+index 9f4f6c9..2a18cbe 100644
 --- a/app/src/main/java/com/quietbox/app/hooks/Hooks.java
 +++ b/app/src/main/java/com/quietbox/app/hooks/Hooks.java
-@@ -75,6 +75,8 @@ public final class Hooks {
-                 (module, cl, config) -> SearchAdHooks.install(module, cl));
-         map.put(Feature.NOTE_DETAIL_AD_BANNER,
-                 (module, cl, config) -> NoteDetailAdHooks.install(module, cl));
-+        map.put(Feature.SHARE_QQ_RESTORE,
-+                (module, cl, config) -> ShareQqHooks.install(module, cl));
-         map.put(Feature.NOTE_UNAVAILABLE_VIEW,
-                 (module, cl, config) -> NoteUnavailableHooks.install(module, cl));
-         map.put(Feature.SCORE_GUIDE_BLOCK,
-@@ -96,7 +98,11 @@ public final class Hooks {
+@@ -112,8 +112,14 @@ public final class Hooks {
+                 (module, cl, config) -> FeedListHooks.install(module, cl, config));
          map.put(Feature.AB_TEST_PANEL,
                  (module, cl, config) -> AbTestHooks.install(module, cl));
++        map.put(Feature.SHARE_QQ_RESTORE,
++                (module, cl, config) -> ShareQqHooks.install(module, cl));
          map.put(Feature.HOME_FEED_REFRESH_SUPPRESS,
 -                (module, cl, config) -> HomeFeedRefreshHooks.install(module, cl));
 +                (module, cl, config) -> HomeFeedRefreshHooks.installHotLaunchSuppress(module, cl));
@@ -379,54 +360,45 @@ index b228245..a138987 100644
      }
 diff --git a/app/src/main/java/com/quietbox/app/hooks/ShareQqHooks.java b/app/src/main/java/com/quietbox/app/hooks/ShareQqHooks.java
 new file mode 100644
-index 0000000..a07a37e
+index 0000000..845784e
 --- /dev/null
 +++ b/app/src/main/java/com/quietbox/app/hooks/ShareQqHooks.java
-@@ -0,0 +1,377 @@
+@@ -0,0 +1,347 @@
 +package com.quietbox.app.hooks;
 +
-+import android.app.Application;
++import android.app.Activity;
 +import android.content.Context;
 +import android.content.Intent;
-+import android.os.Handler;
-+import android.os.Looper;
-+import android.os.Process;
-+import android.os.SystemClock;
-+import android.util.Log;
-+import android.view.View;
 +import android.widget.Toast;
 +
 +import com.quietbox.app.Feature;
 +import com.quietbox.app.HookState;
 +import com.quietbox.app.anchor.AnchorKeys;
 +
-+import java.io.File;
-+import java.io.FileWriter;
 +import java.lang.reflect.Field;
 +import java.lang.reflect.Method;
 +import java.util.ArrayList;
 +import java.util.List;
++import java.util.Locale;
 +
 +import io.github.libxposed.api.XposedInterface;
 +import io.github.libxposed.api.XposedModule;
 +
 +/**
-+ * EX-03 分享面板补回 QQ（实验）。
++ * EX-03 分享面板补回 QQ（默认关闭，实验功能）。
 + *
-+ * 宿主事实（9.55.1 反编译核对）：
-+ *   - uyb.n0#c(Context,List) 是平台可用性过滤（QQ/微博没有实现 → 被剔除）；
-+ *   - uyb.n0#k(...) 建面板前还有一道硬过滤：直接丢掉 TYPE_SHARE_QQ / TYPE_SHARE_QZONE；
-+ *   - 所以按 QQ 的原 id 注入必然被再丢掉。做法：用宿主工厂 m0c.f#c 造出 QQ 条目
-+ *     （图标/文案是宿主自己的），再把它的 id 字段改成内部标记，绕过第二道过滤；
-+ *   - 点击回调 uyb.y#Z1(String,int) / v1(String,View) 截住标记，改发系统 Intent 到 QQ。
-+ *
++ * <p>双重保护（适配国服自带原生 QQ SDK 与 Play 裁剪包）：
++ * <ol>
++ *   <li>注入前检测面板列表：若已存在原生 {@code TYPE_SHARE_QQ} 或已注入的 {@code TYPE_QB_QQ}，
++ *       直接跳过注入，绝不重复添加条目或干扰国服原生 QQ 分享；</li>
++ *   <li>点击拦截只认自造标记 {@code TYPE_QB_QQ}，绝不劫持原生 {@code TYPE_SHARE_QQ}。</li>
++ * </ol>
 + */
 +final class ShareQqHooks {
 +
 +    private static final String QQ_TYPE = "TYPE_SHARE_QQ";
 +    private static final String MARK = "TYPE_QB_QQ";
 +    private static final String QQ_PKG = "com.tencent.mobileqq";
-+
 +
 +    private static volatile Object shareEntity;
 +    private static volatile long lastShareAtMs;
@@ -443,11 +415,11 @@ index 0000000..a07a37e
 +
 +            Method byType = HookKit.findAnchorMethod(module, f, cl,
 +                    AnchorKeys.SHARE_PANEL_CLICK_TYPE, false);
-+            HookKit.install(module, f, "sharePanelAttachType", byType, attachHook(module, f));
++            HookKit.install(module, f, "sharePanelAttachType", byType, attachHook());
 +
 +            Method byView = HookKit.findAnchorMethod(module, f, cl,
 +                    AnchorKeys.SHARE_PANEL_CLICK_VIEW, false);
-+            HookKit.install(module, f, "sharePanelAttach", byView, attachHook(module, f));
++            HookKit.install(module, f, "sharePanelAttach", byView, attachHook());
 +
 +            Method click1 = HookKit.findAnchorMethod(module, f, cl,
 +                    AnchorKeys.SHARE_CLICK_LAMBDA_1, true);
@@ -473,6 +445,7 @@ index 0000000..a07a37e
 +                    captureEntity(panel);
 +                    return inject(module, f, panel, result);
 +                } catch (Throwable t) {
++                    HookKit.error(module, f.id + " intercept error sharePanelList", t);
 +                    return result;
 +                }
 +            }
@@ -485,11 +458,6 @@ index 0000000..a07a37e
 +            return result;
 +        }
 +        List<Object> items = (List<Object>) result;
-+        StringBuilder ids = new StringBuilder();
-+        for (Object item : items) {
-+            ids.append(itemId(item)).append('|');
-+        }
-+
 +        for (Object item : items) {
 +            String id = itemId(item);
 +            if (MARK.equals(id) || QQ_TYPE.equals(id)) {
@@ -537,6 +505,7 @@ index 0000000..a07a37e
 +                        return true;
 +                    }
 +                } catch (Throwable ignored) {
++                    continue;
 +                }
 +            }
 +            c = c.getSuperclass();
@@ -573,24 +542,22 @@ index 0000000..a07a37e
 +                    return;
 +                }
 +            } catch (Throwable ignored) {
++                continue;
 +            }
 +        }
 +    }
 +
-+    /** 条目 onAttachedToWindow 回调：只做诊断，不触发分享。 */
-+    private static XposedInterface.Hooker attachHook(XposedModule module, Feature f) {
++    /** 条目附着回调：透传宿主原逻辑，不做干预。 */
++    private static XposedInterface.Hooker attachHook() {
 +        return new XposedInterface.Hooker() {
 +            @Override
 +            public Object intercept(XposedInterface.Chain chain) throws Throwable {
-+                try {
-+                } catch (Throwable t) {
-+                }
 +                return chain.proceed();
 +            }
 +        };
 +    }
 +
-+    /** 点击 lambda：参数里出现我们的标记条目时才接管。 */
++    /** 点击 lambda：仅当参数里出现自造标记 TYPE_QB_QQ 时才接管，不劫持原生 QQ 分享。 */
 +    private static XposedInterface.Hooker clickHook(XposedModule module, Feature f) {
 +        return new XposedInterface.Hooker() {
 +            @Override
@@ -604,14 +571,18 @@ index 0000000..a07a37e
 +                        }
 +                    }
 +                } catch (Throwable t) {
++                    HookKit.error(module, f.id + " intercept error shareClick", t);
 +                }
 +                return chain.proceed();
 +            }
 +        };
 +    }
 +
-+    /** 参数（或参数内部字段）出现内部标记 → 认为点的是我们注入的条目。 */
-+    private static Object findMarker(java.util.List<Object> args) {
++    /** 参数（或参数内部字段）出现内部标记 TYPE_QB_QQ 时返回对应对象。 */
++    static Object findMarker(List<Object> args) {
++        if (args == null) {
++            return null;
++        }
 +        for (Object arg : args) {
 +            if (arg == null) {
 +                continue;
@@ -635,6 +606,7 @@ index 0000000..a07a37e
 +                            return arg;
 +                        }
 +                    } catch (Throwable ignored) {
++                        continue;
 +                    }
 +                }
 +                c = c.getSuperclass();
@@ -651,16 +623,6 @@ index 0000000..a07a37e
 +        } catch (Throwable t) {
 +            return null;
 +        }
-+    }
-+
-+    private static Context contextOf(Object self) {
-+        if (self instanceof View) {
-+            return ((View) self).getContext();
-+        }
-+        if (self instanceof Context) {
-+            return (Context) self;
-+        }
-+        return null;
 +    }
 +
 +    private static boolean shareToQq(XposedModule module, Feature f, Context ctx) {
@@ -686,7 +648,7 @@ index 0000000..a07a37e
 +            intent.setType("text/plain");
 +            intent.putExtra(Intent.EXTRA_TEXT, text);
 +            intent.setPackage(QQ_PKG);
-+            if (!(ctx instanceof android.app.Activity)) {
++            if (!(ctx instanceof Activity)) {
 +                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
 +            }
 +            ctx.startActivity(intent);
@@ -701,7 +663,7 @@ index 0000000..a07a37e
 +
 +    private static String findUrl(Object entity) {
 +        for (String s : strings(entity)) {
-+            String lower = s.toLowerCase();
++            String lower = s.toLowerCase(Locale.ROOT);
 +            if (lower.startsWith("http") && (lower.contains("xiaohongshu")
 +                    || lower.contains("xhslink") || lower.contains("xhs.cn"))) {
 +                return s;
@@ -741,54 +703,19 @@ index 0000000..a07a37e
 +                        out.add((String) v);
 +                    }
 +                } catch (Throwable ignored) {
++                    continue;
 +                }
 +            }
 +            c = c.getSuperclass();
 +        }
 +        return out;
 +    }
-+
-+    private static String currentProcessName() {
-+        try {
-+            Class<?> activityThread = Class.forName("android.app.ActivityThread");
-+            return String.valueOf(activityThread.getMethod("currentProcessName").invoke(null));
-+        } catch (Throwable t) {
-+            return "?";
-+        }
-+    }
-+
-+
-+
 +}
-\ No newline at end of file
-diff --git a/app/src/main/java/com/quietbox/app/hooks/UpdateDialogHooks.java b/app/src/main/java/com/quietbox/app/hooks/UpdateDialogHooks.java
-index fbf6167..82d0858 100644
---- a/app/src/main/java/com/quietbox/app/hooks/UpdateDialogHooks.java
-+++ b/app/src/main/java/com/quietbox/app/hooks/UpdateDialogHooks.java
-@@ -12,7 +12,7 @@ import io.github.libxposed.api.XposedModule;
-  * UI-04 更新弹窗屏蔽。
-  * onCreate 不能跳过：super.onCreate 只在静态 de() 内被调用一次，
-  * 跳过会让 Activity.mCalled 校验抛 SuperNotCalledException。
-- * 因此 onCreate 只 finish() 后照常 proceed；oe() 是普通 void，可安全跳过。
-+ * 因此 onCreate 先 finish() 再照常 proceed。Yd() 负责订阅更新结果。
-  */
- final class UpdateDialogHooks {
- 
-@@ -38,7 +38,8 @@ final class UpdateDialogHooks {
-             if (entry == null) {
-                 HookState.markNotFoundCritical(f, "锚点未找到 " + AnchorKeys.UPDATE_DIALOG_HE);
-             }
--            HookKit.install(module, f, "oe", entry, HookKit.skipVoid(module, f, "oe"));
-+            HookKit.install(module, f, "subscribeUpdateOnResume", entry,
-+                    HookKit.skipVoid(module, f, "subscribeUpdateOnResume"));
-         } catch (Throwable t) {
-             HookKit.error(module, f.id + " install aborted", t);
-             // install 整段抛错时 UI-04 也必须进失败横幅，不能静默。
 diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
-index aaf61c7..0284043 100644
+index 7b04841..0988af5 100644
 --- a/app/src/main/res/values/strings.xml
 +++ b/app/src/main/res/values/strings.xml
-@@ -108,6 +108,10 @@
+@@ -125,6 +125,10 @@
      <string name="f_p1_12_autoplay_preference_summary">详情页与视频页不自动播放；画质偏好本版本不提供</string>
      <string name="f_ui_6_home_feed_refresh_suppress_title">阻止返回自动刷新</string>
      <string name="f_ui_6_home_feed_refresh_suppress_summary">按返回或重新打开时保留当前首页推荐，不自动刷新（下拉刷新仍可用）</string>
@@ -799,18 +726,20 @@ index aaf61c7..0284043 100644
      <string name="f_p1_13_search_ad_filter_title">搜索广告过滤</string>
      <string name="f_p1_13_search_ad_filter_summary">搜索结果里不显示广告</string>
      <string name="f_p1_14_note_detail_ad_banner_title">详情页广告条屏蔽</string>
-@@ -255,4 +259,6 @@
-     <string name="about_landing_summary">quiet-tools.codefloe.page</string>
-     <string name="about_telegram_title">Telegram 发布频道</string>
-     <string name="about_telegram_summary">@yigenhuobah</string>
+@@ -149,6 +153,8 @@
+     <string name="f_p1_23_feed_vote_card_block_summary">信息流里不显示投票卡片</string>
+     <string name="f_p2_1_ab_test_panel_title">AB 测试面板</string>
+     <string name="f_p2_1_ab_test_panel_summary">强开小红书灰度实验，并显示探测到的实验开关</string>
 +    <string name="f_ex_3_share_qq_restore_title">分享面板补回 QQ</string>
 +    <string name="f_ex_3_share_qq_restore_summary">实验性：分享面板注入 QQ 入口，点它用系统分享直接发到 QQ（宿主 Play 包删了 QQ SDK）</string>
- </resources>
+ 
+     <!-- 复制链接子选项 -->
+     <string name="f_p1_9_strip_xsec_token_title">同时删除 xsec_token</string>
 diff --git a/app/src/main/res/xml/prefs.xml b/app/src/main/res/xml/prefs.xml
-index 04a55c1..04ac813 100644
+index 8887320..c12a039 100644
 --- a/app/src/main/res/xml/prefs.xml
 +++ b/app/src/main/res/xml/prefs.xml
-@@ -89,6 +89,14 @@
+@@ -93,6 +93,14 @@
              android:icon="@drawable/ic_group_ui"
              android:key="ui_6_home_feed_refresh_suppress" />
  
@@ -825,7 +754,7 @@ index 04a55c1..04ac813 100644
      </PreferenceCategory>
  
      <PreferenceCategory android:title="@string/group_pv">
-@@ -138,6 +146,10 @@
+@@ -150,6 +158,10 @@
              android:icon="@drawable/ic_group_ex"
              android:key="p1_15_note_unavailable_view" />
  
@@ -837,101 +766,22 @@ index 04a55c1..04ac813 100644
  
      <Preference
 diff --git a/app/src/main/resources/anchors.json b/app/src/main/resources/anchors.json
-index 15cf2e1..864ef03 100644
+index f893445..ba6872a 100644
 --- a/app/src/main/resources/anchors.json
 +++ b/app/src/main/resources/anchors.json
-@@ -1,8 +1,8 @@
- {
-   "schemaVersion": 1,
-   "app": "com.xingin.xhs",
--  "appVersion": "9.54.1",
--  "versionCode": 9541801,
-+  "appVersion": "9.56.0",
-+  "versionCode": 9560805,
-   "generatedBy": "tools/gen_anchors.py",
-   "anchors": {
-     "splash_open_lcb_v2": {
-@@ -40,7 +40,7 @@
-     "splash_open_lazy_hf": {
-       "c": "com.xingin.advert.spi.AdsIndexSpiImp",
-       "m": "openNeedLazyHFSplashAds",
--      "s": "(Landroid/content/Context;Lcom/xingin/android/redutils/base/XhsActivity;Lcom/xingin/advert/intersitial/bean/SplashAd;Lwge/e;Lcom/uber/autodispose/ScopeProvider;Lkotlin/jvm/functions/Function2;)V",
-+      "s": "(Landroid/content/Context;Lcom/xingin/android/redutils/base/XhsActivity;Lcom/xingin/advert/intersitial/bean/SplashAd;Lgpe/e;Lcom/uber/autodispose/ScopeProvider;Lkotlin/jvm/functions/Function2;)V",
-       "feature": "AD-01",
+@@ -257,6 +257,54 @@
        "critical": true,
-       "note": "懒加载 HF 开屏入口"
-@@ -128,39 +128,39 @@
-     "feed_ad_record_note": {
-       "c": "com.xingin.advert.spi.AdsHomeFeedManagerServiceImpl",
-       "m": "recordAdsNoteData",
--      "s": "(Lcom/xingin/advert/intersitial/bean/SplashAd;Lhf7/r;)V",
-+      "s": "(Lcom/xingin/advert/intersitial/bean/SplashAd;Loi7/r;)V",
-       "feature": "AD-02",
-       "critical": true,
-       "note": "首页第 2 位广告记录入口"
-     },
-     "feed_ad_insert_guard": {
--      "c": "zid.m0",
--      "m": "h0",
-+      "c": "drd.m0",
-+      "m": "i0",
-       "s": "(ILcom/xingin/entities/NoteItemBean;)V",
-       "feature": "AD-02",
-       "critical": true,
-       "note": "2-pos 广告插入守卫"
-     },
-     "feed_ad_append_filter": {
--      "c": "zid.m0",
--      "m": "T",
-+      "c": "drd.m0",
-+      "m": "U",
-       "s": "(Ljava/util/ArrayList;)V",
-       "feature": "AD-02",
-       "critical": true,
-       "note": "信息流追加列表广告过滤（AD-02）"
-     },
-     "feed_ad_refresh_filter": {
--      "c": "zid.m0",
--      "m": "E0",
-+      "c": "drd.m0",
-+      "m": "G0",
-       "s": "(Ljava/util/ArrayList;I)V",
-       "feature": "AD-02",
-       "critical": true,
-       "note": "信息流刷新列表广告过滤（AD-02）"
-     },
-     "feed_ad_pager_filter": {
--      "c": "tid.t",
--      "m": "Xd",
--      "s": "(ZLjava/util/ArrayList;Ltid/b;)V",
-+      "c": "xqd.t",
-+      "m": "de",
-+      "s": "(ZLjava/util/ArrayList;Lxqd/b;)V",
-       "feature": "AD-02",
-       "critical": true,
-       "note": "分页上游列表广告过滤（AD-02）"
-@@ -183,14 +183,14 @@
-     },
-     "update_dialog_he": {
-       "c": "com.xingin.update.UpdateDialogActivity",
--      "m": "oe",
-+      "m": "ne",
-       "s": "()V",
-       "feature": "UI-04",
-       "critical": true,
-       "note": "更新弹窗补充入口（void skip）"
-     },
-     "hot_launch_mark_refresh": {
--      "c": "bsd.i",
-+      "c": "l0e.i",
-       "m": "b",
-       "s": "()V",
-       "feature": "UI-06",
-@@ -205,8 +205,32 @@
-       "critical": true,
-       "note": "广告外跳 SPI 主挂 gotoExtApp"
+       "note": "热启动/返回时 mark needRefresh 的唯一写入点（skip 保留 landing）"
      },
 +    "cold_start_request_executor": {
++      "c": "djd.f",
++      "m": "b",
++      "s": "(Ldjd/k;)Lio/reactivex/Observable;",
++      "feature": "UI-07",
++      "critical": true,
++      "note": "首页首屏请求执行器，冷启动匹配时发射空列表"
++    },
++    "cold_start_request_executor@9.56.0": {
 +      "c": "hrd.f",
 +      "m": "b",
 +      "s": "(Lhrd/k;)Lio/reactivex/Observable;",
@@ -940,6 +790,14 @@ index 15cf2e1..864ef03 100644
 +      "note": "首页首屏请求执行器，冷启动匹配时发射空列表"
 +    },
 +    "background_silent_refresh": {
++      "c": "zid.m0",
++      "m": "G0",
++      "s": "(Ln2/g;Lcom/xingin/entities/e2;)V",
++      "feature": "UI-08",
++      "critical": true,
++      "note": "信息流静默刷新入口，按来源拦截回前台刷新"
++    },
++    "background_silent_refresh@9.56.0": {
 +      "c": "drd.m0",
 +      "m": "I0",
 +      "s": "(Ln2/g;Lcom/xingin/entities/e2;)V",
@@ -948,240 +806,70 @@ index 15cf2e1..864ef03 100644
 +      "note": "信息流静默刷新入口，按来源拦截回前台刷新"
 +    },
 +    "background_visible_refresh": {
++      "c": "zid.m0",
++      "m": "u0",
++      "s": "(Lcom/xingin/entities/e2;ZLn2/g;Ln2/f;Ljava/lang/Integer;)V",
++      "feature": "UI-08",
++      "critical": true,
++      "note": "首页可见刷新入口（UI-06 拦系统返回刷新 / UI-08 拦半小时回前台刷新）"
++    },
++    "background_visible_refresh@9.56.0": {
 +      "c": "drd.m0",
 +      "m": "v0",
 +      "s": "(Lcom/xingin/entities/e2;ZLn2/g;Ln2/f;Ljava/lang/Integer;)V",
 +      "feature": "UI-08",
 +      "critical": true,
-+      "note": "半小时回前台信号生成整页刷新策略，按来源拦截"
++      "note": "首页可见刷新入口（UI-06 拦系统返回刷新 / UI-08 拦半小时回前台刷新）"
 +    },
-     "ext_app_webview_converge": {
--      "c": "ece.i0",
-+      "c": "oke.i0",
-       "m": "b",
-       "s": "(Landroid/net/Uri;Landroid/content/Context;Lcom/xingin/entities/ad/AdRedirectInfo;ZZ)Z",
-       "feature": "AD-04",
-@@ -214,7 +238,7 @@
-       "note": "落地页外跳汇聚点（Path B 兜底）"
-     },
-     "copy_link_clipboard_write": {
--      "c": "rab.e",
-+      "c": "zib.e",
-       "m": "b",
-       "s": "(Landroid/content/ClipboardManager;Landroid/content/ClipData;)V",
-       "feature": "PV-03",
-@@ -222,7 +246,7 @@
-       "note": "剪贴板写入点（setPrimaryClip 收口）"
-     },
-     "copy_link_funnel": {
--      "c": "ca2.r",
-+      "c": "ra2.r",
-       "m": "a",
-       "s": "(Landroid/content/Context;Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Z",
-       "feature": "PV-03",
-@@ -230,7 +254,7 @@
-       "note": "复制链接 String 收口（兜底）"
-     },
-     "watermark_compose": {
--      "c": "on8.j",
-+      "c": "wu8.j",
-       "m": "a",
-       "s": "(Landroid/graphics/Bitmap;Landroid/graphics/Bitmap;Landroid/graphics/Bitmap;Landroid/graphics/Bitmap;ZZ)Landroid/graphics/Bitmap;",
-       "feature": "EN-01",
-@@ -238,7 +262,7 @@
-       "note": "Canvas 水印合成点（禁用主/AI 水印）"
-     },
-     "watermark_save_entry": {
--      "c": "on8.i",
-+      "c": "wu8.i",
-       "m": "i",
-       "s": "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ZZZ)V",
-       "feature": "EN-01",
-@@ -251,18 +275,18 @@
-       "s": "()Z",
-       "feature": "EN-01",
-       "critical": false,
--      "note": "MediaSaveConfig 语义 getter（可选）"
-+      "note": "MediaSaveConfig 语义 getter（disableWaterMark，可选）"
-     },
-     "live_photo_save_entry": {
--      "c": "ou9.j",
--      "m": "c",
--      "s": "(Lj0a/m;Lum9/i;Z)V",
-+      "c": "b2a.j",
-+      "m": "b",
-+      "s": "(Lv7a/m;Lhu9/i;Z)V",
-       "feature": "EN-03",
-       "critical": true,
--      "note": "实况保存入口 ou9.j#c（改 feedback 字段）"
-+      "note": "实况保存入口 b2a.j#b（改 feedback 字段）"
-     },
-     "live_photo_feedback_init": {
--      "c": "um9.i",
-+      "c": "hu9.i",
-       "m": "<init>",
-       "s": "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Z)V",
-       "feature": "EN-03",
-@@ -270,7 +294,7 @@
-       "note": "实况下载参数形状（8 参 e/f/g/h）"
-     },
-     "live_photo_save_switch": {
--      "c": "pl2.h",
-+      "c": "em2.h",
-       "m": "a",
-       "s": "(I)Z",
-       "feature": "EN-03",
-@@ -278,7 +302,7 @@
-       "note": "实况保存链路开关 code=1（返回 false 走旧链路）"
-     },
-     "live_photo_legacy_download": {
--      "c": "hm2.e",
-+      "c": "wm2.e",
-       "m": "d",
-       "s": "(Ljava/lang/String;Z)Lio/reactivex/Observable;",
-       "feature": "EN-03",
-@@ -303,14 +327,14 @@
-     },
-     "force_save_function_type": {
-       "c": "com.xingin.entities.notedetail.FunctionSwitch",
--      "m": "c",
-+      "m": "d",
-       "s": "()Ljava/lang/String;",
-       "feature": "EN-04",
+     "ext_app_goto": {
+       "c": "com.xingin.advert.spi.AdvertSpiImpl",
+       "m": "gotoExtApp",
+@@ -409,6 +457,14 @@
        "critical": true,
        "note": "FunctionSwitch type（判定下载类型）"
      },
++    "force_save_function_type@9.56.0": {
++      "c": "com.xingin.entities.notedetail.FunctionSwitch",
++      "m": "d",
++      "s": "()Ljava/lang/String;",
++      "feature": "EN-04",
++      "critical": true,
++      "note": "FunctionSwitch type（9.56.0 中 c()=toast，d()=type）"
++    },
      "force_save_item_disable": {
--      "c": "s79.l",
-+      "c": "df9.l",
+       "c": "s79.l",
        "m": "d",
-       "s": "()Ljava/lang/Boolean;",
-       "feature": "EN-04",
-@@ -318,7 +342,7 @@
-       "note": "长按/分享面板条目 disable（true=灰色且点击只弹 disableToast）"
-     },
-     "force_save_item_type": {
--      "c": "s79.l",
-+      "c": "df9.l",
-       "m": "k",
-       "s": "()Ljava/lang/String;",
-       "feature": "EN-04",
-@@ -358,9 +382,9 @@
-       "note": "Tab 自动播放 isAutoPlayOpenServer"
-     },
-     "search_ad_result_filter": {
--      "c": "yl0.g0",
--      "m": "o",
--      "s": "(Lcom/xingin/alioth/entities/k;Lzn0/p;ZLn6c/h;)Ljava/util/List;",
-+      "c": "cm0.g0",
-+      "m": "s",
-+      "s": "(Lcom/xingin/alioth/entities/k;Ldo0/p;ZLmec/i;Lg70/f;ILjava/lang/Object;)Ljava/util/List;",
-       "feature": "AD-05",
+@@ -533,6 +589,14 @@
        "critical": true,
-       "note": "搜索结果广告列表过滤（数据层）"
-@@ -368,7 +392,7 @@
-     "note_detail_ad_image": {
-       "c": "com.xingin.matrix.notedetail.asyncwidgets.advert.AdvertV2View",
-       "m": "a",
--      "s": "(Lj20/b;)V",
-+      "s": "(Lk20/b;)V",
-       "feature": "AD-06",
-       "critical": true,
-       "note": "详情页图片广告绑定入口"
-@@ -376,18 +400,18 @@
-     "note_detail_ad_video": {
-       "c": "com.xingin.matrix.notedetail.asyncwidgets.advert.AdvertV2View",
-       "m": "b",
--      "s": "(Ly50/a0;)V",
-+      "s": "(Lz50/a0;)V",
-       "feature": "AD-06",
-       "critical": true,
-       "note": "详情页视频广告绑定入口"
+       "note": "已删除笔记映射 invoke（9.54.1 结构同源）"
      },
-     "note_unavailable_map_invoke": {
--      "c": "t1a.o",
++    "note_unavailable_map_invoke@9.56.0": {
 +      "c": "f9a.o",
-       "m": "invoke",
-       "s": "(Ljava/lang/Object;)Ljava/lang/Object;",
-       "feature": "EX-01",
-       "critical": true,
--      "note": "已删除笔记映射 invoke（9.54.1 结构同源）"
++      "m": "invoke",
++      "s": "(Ljava/lang/Object;)Ljava/lang/Object;",
++      "feature": "EX-01",
++      "critical": true,
 +      "note": "已删除笔记映射 invoke（9.56.0 NoteDetailRepository#k 构造）"
-     },
++    },
      "score_dialog_on_create": {
        "c": "com.xingin.lurker.appscore.ui.AppScoreDialogActivity",
-@@ -485,6 +509,14 @@
-       "critical": true,
-       "note": "通讯录同步 requestContactsSync（2 参主入口）"
+       "m": "onCreate",
+@@ -647,11 +711,11 @@
      },
-+    "contact_sync_request_with_completion": {
-+      "c": "com.xingin.login.manager.UploadContactServiceExtension",
-+      "m": "requestContactsSync",
-+      "s": "(Landroid/content/Context;Ljava/lang/String;Lb3/b;)V",
-+      "feature": "PV-02",
-+      "critical": true,
-+      "note": "带完成回调的同步入口，宿主调用 b3.b#onCompleted() 完成"
-+    },
-     "contact_sync_lifecycle": {
-       "c": "com.xingin.login.manager.UploadContactServiceExtension",
-       "m": "installLifecycleObserver",
-@@ -495,11 +527,11 @@
-     },
-     "contact_sync_coord_i": {
+     "contact_sync_coord_i@9.56.0": {
        "c": "com.xingin.login.manager.contacts.ContactsSyncCoordinator",
 -      "m": "i",
--      "s": "(Landroid/content/Context;Lv49/l;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)V",
+-      "s": "(Landroid/content/Context;Lgc9/l;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)V",
 +      "m": "j",
 +      "s": "(Landroid/content/Context;Lgc9/l;Lkotlin/jvm/functions/Function0;Lcom/xingin/login/manager/contacts/ContactsSyncCoordinator$a;)V",
        "feature": "PV-02",
        "critical": true,
 -      "note": "协调器默认参数入口（SplashGrowthApplication 冷启动 DAILY_LAUNCH/SIGN_UP 直连，9.53.0 classes7）"
-+      "note": "协调器同步收口，包含 Function0 完成回调"
++      "note": "协调器同步收口 j()（覆盖 i/h 及 lifecycle onStart 直连，第 3 参 Function0 完成回调）"
      },
      "contact_sync_coord_e": {
        "c": "com.xingin.login.manager.contacts.ContactsSyncCoordinator",
-@@ -518,25 +550,25 @@
-       "note": "评论区带货插入"
-     },
-     "feed_card_append_filter": {
--      "c": "zid.m0",
--      "m": "T",
-+      "c": "drd.m0",
-+      "m": "U",
-       "s": "(Ljava/util/ArrayList;)V",
-       "feature": "AD-08",
-       "critical": true,
-       "note": "信息流追加列表直播/带货/投票卡过滤（AD-08/09/10 共用）"
-     },
-     "feed_card_refresh_filter": {
--      "c": "zid.m0",
--      "m": "E0",
-+      "c": "drd.m0",
-+      "m": "G0",
-       "s": "(Ljava/util/ArrayList;I)V",
-       "feature": "AD-08",
-       "critical": true,
-       "note": "信息流刷新列表直播/带货/投票卡过滤（AD-08/09/10 共用）"
-     },
-     "feed_card_pager_filter": {
--      "c": "tid.t",
--      "m": "Xd",
--      "s": "(ZLjava/util/ArrayList;Ltid/b;)V",
-+      "c": "xqd.t",
-+      "m": "de",
-+      "s": "(ZLjava/util/ArrayList;Lxqd/b;)V",
-       "feature": "AD-08",
-       "critical": true,
-       "note": "分页上游直播/带货/投票卡过滤（AD-08/09/10 共用）"
-@@ -558,12 +590,60 @@
-       "note": "AB getValue 读取点"
-     },
-     "config_center_get_value": {
--      "c": "xl6.p",
--      "m": "l",
-+      "c": "nn6.p",
-+      "m": "o",
-       "s": "(Ljava/lang/String;)Ljava/lang/String;",
+@@ -700,6 +764,54 @@
        "feature": "EX-02",
        "critical": true,
        "note": "ConfigCenter 字符串取值总入口"
@@ -1236,6 +924,84 @@ index 15cf2e1..864ef03 100644
      }
    },
    "classes": {
+@@ -736,6 +848,9 @@
+         "update_dialog_on_create",
+         "update_dialog_he",
+         "hot_launch_mark_refresh",
++        "cold_start_request_executor",
++        "background_silent_refresh",
++        "background_visible_refresh",
+         "ext_app_goto",
+         "ext_app_webview_converge",
+         "copy_link_clipboard_write",
+@@ -796,6 +911,9 @@
+         "feed_ad_pager_filter@9.56.0",
+         "update_dialog_he@9.56.0",
+         "hot_launch_mark_refresh@9.56.0",
++        "cold_start_request_executor@9.56.0",
++        "background_silent_refresh@9.56.0",
++        "background_visible_refresh@9.56.0",
+         "ext_app_webview_converge@9.56.0",
+         "copy_link_clipboard_write@9.56.0",
+         "copy_link_funnel@9.56.0",
+@@ -803,13 +921,21 @@
+         "watermark_save_entry@9.56.0",
+         "live_photo_save_entry@9.56.0",
+         "live_photo_save_switch@9.56.0",
++        "force_save_function_type@9.56.0",
+         "force_save_item_disable@9.56.0",
+         "force_save_item_type@9.56.0",
+         "search_ad_result_filter@9.56.0",
+         "note_detail_ad_image@9.56.0",
+         "note_detail_ad_video@9.56.0",
++        "note_unavailable_map_invoke@9.56.0",
+         "contact_sync_coord_i@9.56.0",
+-        "config_center_get_value@9.56.0"
++        "config_center_get_value@9.56.0",
++        "share_panel_list",
++        "share_panel_click_type",
++        "share_panel_click_view",
++        "share_item_factory",
++        "share_click_lambda_1",
++        "share_click_lambda_2"
+       ]
+     }
+   ]
+diff --git a/app/src/main/resources/feature_anchors.json b/app/src/main/resources/feature_anchors.json
+index ac8cdaf..ccca41c 100644
+--- a/app/src/main/resources/feature_anchors.json
++++ b/app/src/main/resources/feature_anchors.json
+@@ -83,7 +83,15 @@
+     "autoplay_tab_server"
+   ],
+   "UI-06": [
+-    "hot_launch_mark_refresh"
++    "hot_launch_mark_refresh",
++    "background_visible_refresh"
++  ],
++  "UI-07": [
++    "cold_start_request_executor"
++  ],
++  "UI-08": [
++    "background_silent_refresh",
++    "background_visible_refresh"
+   ],
+   "PV-01": [],
+   "PV-02": [
+@@ -127,5 +135,13 @@
+     "ab_get_value_once",
+     "ab_get_value",
+     "config_center_get_value"
++  ],
++  "EX-03": [
++    "share_panel_list",
++    "share_panel_click_type",
++    "share_panel_click_view",
++    "share_item_factory",
++    "share_click_lambda_1",
++    "share_click_lambda_2"
+   ]
+ }
 diff --git a/app/src/test/java/com/quietbox/app/FeatureTest.java b/app/src/test/java/com/quietbox/app/FeatureTest.java
 index c48ccfb..b775170 100644
 --- a/app/src/test/java/com/quietbox/app/FeatureTest.java
@@ -1264,29 +1030,230 @@ index c48ccfb..b775170 100644
      }
  
      @Test
+diff --git a/app/src/test/java/com/quietbox/app/ProfileAvailabilityTest.java b/app/src/test/java/com/quietbox/app/ProfileAvailabilityTest.java
+index 5262d14..630f97d 100644
+--- a/app/src/test/java/com/quietbox/app/ProfileAvailabilityTest.java
++++ b/app/src/test/java/com/quietbox/app/ProfileAvailabilityTest.java
+@@ -49,8 +49,8 @@ public class ProfileAvailabilityTest {
+         assertNotNull(availability.profile());
+         assertEquals("9.56.0", availability.profile().versionName());
+         assertEquals(9560805L, availability.profile().versionCode());
+-        assertEquals("profile 必须展开全部 68 个 mounts（64 anchors + 4 classes）",
+-                68, availability.profile().mountIds().size());
++        assertEquals("profile 必须展开全部 77 个 mounts（73 anchors + 4 classes）",
++                77, availability.profile().mountIds().size());
+         assertEquals("9.56.0", availability.adaptedVersionName());
+         assertEquals("必须同时列出两个 profile",
+                 new java.util.LinkedHashSet<>(java.util.Arrays.asList("9.54.1", "9.56.0")),
+@@ -63,7 +63,7 @@ public class ProfileAvailabilityTest {
+         }
+         assertTrue("describe 必须带 profile/mounts/verified: " + availability.describe(),
+                 availability.describe().contains("profile=9.56.0(9560805)")
+-                        && availability.describe().contains("mounts=68")
++                        && availability.describe().contains("mounts=77")
+                         && availability.describe().contains("verified=true"));
+     }
+ 
+@@ -74,9 +74,14 @@ public class ProfileAvailabilityTest {
+         assertTrue(availability.hasProfiles());
+         assertTrue("9.54.1 冻结 profile 必须精确命中", availability.verified());
+         assertEquals("9.54.1", availability.profile().versionName());
+-        assertEquals(68, availability.profile().mountIds().size());
++        assertEquals(71, availability.profile().mountIds().size());
+         for (Feature feature : Feature.values()) {
+-            assertTrue("9.54.1 基线 profile 必须覆盖全部功能：" + feature.id,
++            if (feature == Feature.SHARE_QQ_RESTORE) {
++                assertFalse("EX-03 仅适配 9.56.0，9.54.1 上应按缺失挂载点降级",
++                        availability.isAvailable(feature));
++                continue;
++            }
++            assertTrue("9.54.1 基线 profile 必须覆盖全部双版本功能：" + feature.id,
+                     availability.isAvailable(feature));
+         }
+         assertTrue(availability.describe().contains("profile=9.54.1(9541801)"));
+diff --git a/app/src/test/java/com/quietbox/app/anchor/AnchorContractTest.java b/app/src/test/java/com/quietbox/app/anchor/AnchorContractTest.java
+index b82d8d9..5b17257 100644
+--- a/app/src/test/java/com/quietbox/app/anchor/AnchorContractTest.java
++++ b/app/src/test/java/com/quietbox/app/anchor/AnchorContractTest.java
+@@ -147,8 +147,8 @@ public class AnchorContractTest {
+     }
+ 
+     /**
+-     * anchors.json 是唯一源：9.54.1 的 64 个基线条目原样保留，22 个变化锚点
+-     * 追加 {@code key@9.56.0} 变体；classes 段保持 4 条不变（没有版本变体）。
++     * anchors.json 是唯一源：9.54.1 的 67 个基线条目（含本地 UI-07/08）+ 6 个 9.56.0 EX-03 条目，
++     * 共 73 个无后缀键与 27 个 {@code key@9.56.0} 变体；classes 段保持 4 条不变（没有版本变体）。
+      */
+     @Test
+     public void anchorsKeepBaselinePlusVersionVariants() throws Exception {
+@@ -165,8 +165,8 @@ public class AnchorContractTest {
+                 baseKeys.add(key);
+             }
+         }
+-        assertEquals("9.54.1 基线条目必须保持 64 个", 64, baseKeys.size());
+-        assertEquals("必须为 22 个 9.56.0 漂移锚点保留变体", 22, variantKeys.size());
++        assertEquals("无后缀锚点基线条目必须保持 73 个（67 项双版本 + 6 项 EX-03）", 73, baseKeys.size());
++        assertEquals("必须为 27 个 9.56.0 漂移/修复锚点保留变体", 27, variantKeys.size());
+         for (String key : variantKeys) {
+             assertTrue("变体后缀必须是 @9.56.0：" + key, key.endsWith("@9.56.0"));
+             String base = key.substring(0, key.length() - "@9.56.0".length());
+@@ -178,8 +178,8 @@ public class AnchorContractTest {
+     }
+ 
+     /**
+-     * profiles 必须覆盖 anchors + classes 的全部 key：9.54.1 挂载全部 68 个基线
+-     * 挂载点，9.56.0 只挂 22 个变体；顶层 appVersion 等于最后一个 profile。
++     * profiles 必须覆盖 anchors + classes 的全部 key：9.54.1 挂载 67 个基线锚点 + 4 个类锚点（71），
++     * 9.56.0 挂载 27 个变体 + 6 个 EX-03 锚点（展开共 77）；顶层 appVersion 等于最后一个 profile。
+      */
+     @Test
+     public void profilesCoverEveryBaselineKey() throws Exception {
+@@ -189,15 +189,21 @@ public class AnchorContractTest {
+         assertNotNull("anchors.json 必须声明 profiles", profiles);
+         assertEquals("必须有 9.54.1 冻结 + 9.56.0 最新两个 profile", 2, profiles.size());
+ 
++        Map<String, Object> anchors = object(json.get("anchors"));
+         Map<String, Object> baseline = object(profiles.get(0));
+         assertEquals("9.54.1", baseline.get("versionName"));
+         assertEquals(9541801L, baseline.get("versionCode"));
+         assertNull("第一个 profile 不得有 base", baseline.get("base"));
+         Set<String> baselineMounts = new HashSet<>(strings(baseline.get("mounts")));
+-        Set<String> expectedBaseline = new HashSet<>(object(json.get("anchors")).keySet());
+-        expectedBaseline.removeIf(key -> key.contains("@"));
++        Set<String> expectedBaseline = new HashSet<>();
++        for (Map.Entry<String, Object> entry : anchors.entrySet()) {
++            String key = entry.getKey();
++            if (!key.contains("@") && !"EX-03".equals(object(entry.getValue()).get("feature"))) {
++                expectedBaseline.add(key);
++            }
++        }
+         expectedBaseline.addAll(object(json.get("classes")).keySet());
+-        assertEquals("9.54.1 profile 必须挂载全部基线条目 + classes",
++        assertEquals("9.54.1 profile 必须挂载全部 67 基线锚点 + 4 classes",
+                 expectedBaseline, baselineMounts);
+ 
+         Map<String, Object> latest = object(profiles.get(1));
+@@ -205,20 +211,22 @@ public class AnchorContractTest {
+         assertEquals(9560805L, latest.get("versionCode"));
+         assertEquals("9.54.1", latest.get("base"));
+         Set<String> latestMounts = new HashSet<>(strings(latest.get("mounts")));
+-        Set<String> variants = new HashSet<>();
+-        for (String key : object(json.get("anchors")).keySet()) {
+-            if (key.contains("@")) {
+-                variants.add(key);
++        Set<String> expectedLatest = new HashSet<>();
++        for (Map.Entry<String, Object> entry : anchors.entrySet()) {
++            String key = entry.getKey();
++            if (key.contains("@") || "EX-03".equals(object(entry.getValue()).get("feature"))) {
++                expectedLatest.add(key);
+             }
+         }
+-        assertEquals("9.56.0 profile 只挂载 22 个变体", variants, latestMounts);
++        assertEquals("9.56.0 profile 必须挂载 27 个变体 + 6 个 EX-03 锚点",
++                expectedLatest, latestMounts);
+         assertEquals("顶层 appVersion 必须等于最新 profile",
+                 latest.get("versionName"), json.get("appVersion"));
+         assertEquals("顶层 versionCode 必须等于最新 profile",
+                 latest.get("versionCode"), json.get("versionCode"));
+     }
+ 
+-    /** 最新 profile 展开后仍覆盖 64 个方法/字段锚点 + 4 个类锚点（check-mounts 口径）。 */
++    /** 基线 9.54.1 展开 67 锚点 + 4 类（71）；最新 9.56.0 展开 73 锚点 + 4 类（77）。 */
+     @Test
+     public void latestProfileExpandsToBaselineAnchorsAndClasses() throws Exception {
+         Map<String, Object> json = loadAnchors();
+@@ -227,8 +235,8 @@ public class AnchorContractTest {
+         @SuppressWarnings("unchecked")
+         List<Object> profiles = (List<Object>) json.get("profiles");
+         Map<String, Object> baseline = object(profiles.get(0));
++        Map<String, Object> latest = object(profiles.get(1));
+ 
+-        // 9.54.1 展开 = 64 anchors + 4 classes；9.56.0 用等量变体原位替换 22 个 key。
+         List<String> baselineMounts = strings(baseline.get("mounts"));
+         int anchorMounts = 0;
+         int classMounts = 0;
+@@ -241,9 +249,16 @@ public class AnchorContractTest {
+                 classMounts++;
+             }
+         }
+-        assertEquals("展开后必须有 64 个方法/字段锚点", 64, anchorMounts);
+-        assertEquals("展开后必须有 4 个类锚点", 4, classMounts);
+-        assertEquals("挂载点总数 = anchors + classes", 68, baselineMounts.size());
++        assertEquals("9.54.1 展开后必须有 67 个方法/字段锚点", 67, anchorMounts);
++        assertEquals("9.54.1 展开后必须有 4 个类锚点", 4, classMounts);
++        assertEquals("9.54.1 挂载点总数 = 67 anchors + 4 classes", 71, baselineMounts.size());
++
++        Set<String> expandedLatest = new HashSet<>(baselineMounts);
++        for (String key : strings(latest.get("mounts"))) {
++            String mountId = key.contains("@") ? key.substring(0, key.indexOf('@')) : key;
++            expandedLatest.add(mountId);
++        }
++        assertEquals("9.56.0 展开后挂载点总数 = 73 anchors + 4 classes", 77, expandedLatest.size());
+     }
+ 
+     /** 检查脚本没有硬编码清单大小：有 profiles 时按展开数动态计算。 */
+@@ -325,7 +340,7 @@ public class AnchorContractTest {
+         }
+         assertEquals("feature_anchors 的 key 必须与 Feature 枚举全部 code 完全一致",
+                 featureCodes, featureAnchors.keySet());
+-        assertEquals("Feature 必须恰好 28 项", 28, Feature.values().length);
++        assertEquals("Feature 必须恰好 31 项", 31, Feature.values().length);
+ 
+         Map<String, Object> anchorsJson = loadAnchors();
+         Set<String> baseMounts = new HashSet<>();
+diff --git a/app/src/test/java/com/quietbox/app/anchor/AnchorTableTest.java b/app/src/test/java/com/quietbox/app/anchor/AnchorTableTest.java
+index 1baabb1..279ceb9 100644
+--- a/app/src/test/java/com/quietbox/app/anchor/AnchorTableTest.java
++++ b/app/src/test/java/com/quietbox/app/anchor/AnchorTableTest.java
+@@ -482,17 +482,35 @@ public class AnchorTableTest {
+         assertEquals("9.54.1", table.selectedProfile().versionName());
+         assertEquals("9.54.1 的基线 key 原样使用", "feed_ad_append_filter",
+                 table.effectiveKey("feed_ad_append_filter"));
++        assertEquals("9.54.1 UI-07 基线 key", "cold_start_request_executor",
++                table.effectiveKey(AnchorKeys.COLD_START_REQUEST_EXECUTOR));
++        assertEquals("9.54.1 UI-08 基线 key", "background_silent_refresh",
++                table.effectiveKey(AnchorKeys.BACKGROUND_SILENT_REFRESH));
++        assertEquals("9.54.1 profile 展开 67 anchors + 4 classes", 71,
++                table.selectedProfile().mountIds().size());
+ 
+         table.selectProfile(9560805L, "9.56.0");
+         assertEquals("9.56.0", table.selectedProfile().versionName());
+         assertEquals("9.56.0 必须映射到变体 key",
+                 "feed_ad_append_filter@9.56.0",
+                 table.effectiveKey("feed_ad_append_filter"));
++        assertEquals("9.56.0 UI-07 变体 key",
++                "cold_start_request_executor@9.56.0",
++                table.effectiveKey(AnchorKeys.COLD_START_REQUEST_EXECUTOR));
++        assertEquals("9.56.0 UI-08 变体 key",
++                "background_silent_refresh@9.56.0",
++                table.effectiveKey(AnchorKeys.BACKGROUND_SILENT_REFRESH));
++        assertEquals("9.56.0 EN-04 FunctionSwitch#d 修复变体 key",
++                "force_save_function_type@9.56.0",
++                table.effectiveKey(AnchorKeys.FORCE_SAVE_FUNCTION_TYPE));
++        assertEquals("9.56.0 EX-01 f9a.o 修复变体 key",
++                "note_unavailable_map_invoke@9.56.0",
++                table.effectiveKey(AnchorKeys.NOTE_UNAVAILABLE_MAP_INVOKE));
+         assertEquals("未漂移锚点两版同名", "feed_ad_handle_if_need",
+                 table.effectiveKey("feed_ad_handle_if_need"));
+         assertEquals("类锚点没有版本变体", "search_ad_entity",
+                 table.effectiveKey("search_ad_entity"));
+-        assertEquals("profile 展开 64 anchors + 4 classes", 68,
++        assertEquals("profile 展开 73 anchors + 4 classes", 77,
+                 table.selectedProfile().mountIds().size());
+ 
+         table.selectProfile(999_999L, "9.9.9");
 diff --git a/app/src/test/java/com/quietbox/app/anchor/CheckMountsVersionGateTest.java b/app/src/test/java/com/quietbox/app/anchor/CheckMountsVersionGateTest.java
-index daf2e1d..ffa3063 100644
+index 73e8fa9..1dca961 100644
 --- a/app/src/test/java/com/quietbox/app/anchor/CheckMountsVersionGateTest.java
 +++ b/app/src/test/java/com/quietbox/app/anchor/CheckMountsVersionGateTest.java
-@@ -37,8 +37,8 @@ public class CheckMountsVersionGateTest {
- 
-     private static final String SCRIPT_RELATIVE = "tools/check-mounts.sh";
-     private static final String ANCHORS_RELATIVE = "app/src/main/resources/anchors.json";
--    private static final String EXPECTED_VERSION = "9.54.1";
--    private static final String DRIFTED_VERSION = "9.55.0";
-+    private static final String EXPECTED_VERSION = "9.56.0";
-+    private static final String DRIFTED_VERSION = "9.55.1";
- 
-     private static final Pattern APP_VERSION =
-             Pattern.compile("\"appVersion\"\\s*:\\s*\"([^\"]+)\"");
-@@ -216,7 +216,7 @@ public class CheckMountsVersionGateTest {
-     private static File fakeAapt2(File dir, String versionName) throws Exception {
-         File script = new File(dir, "aapt2");
-         Files.write(script.toPath(), ("#!/usr/bin/env bash\n"
--                + "echo \"package: name='com.xingin.xhs' versionCode='9541801'"
-+                + "echo \"package: name='com.xingin.xhs' versionCode='9560805'"
-                 + " versionName='" + versionName + "'\"\n").getBytes(StandardCharsets.UTF_8));
-         return script;
+@@ -328,7 +328,7 @@ public class CheckMountsVersionGateTest {
+                         + "（exit=" + result.exitCode + "）\n" + result.output,
+                 0, result.exitCode);
+         assertTrue("必须完成全部方法锚点体检：" + result.output,
+-                result.output.contains("methods OK 64/64"));
++                result.output.contains("methods OK 73/73"));
+         assertTrue("必须完成全部类锚点体检：" + result.output,
+                 result.output.contains("classes OK 4/4"));
      }
 diff --git a/app/src/test/java/com/quietbox/app/hooks/ColdStartFeedRequestTest.java b/app/src/test/java/com/quietbox/app/hooks/ColdStartFeedRequestTest.java
 new file mode 100644
@@ -1345,44 +1312,11 @@ index 0000000..6c7c1cd
 +                + ", cursorScore=" + cursor + ", noteIndex=" + index + ", launchScenario=" + scenario + ")";
 +    }
 +}
-diff --git a/app/src/test/java/com/quietbox/app/hooks/ContactSyncHooksTest.java b/app/src/test/java/com/quietbox/app/hooks/ContactSyncHooksTest.java
-index 1eeeb98..27488ca 100644
---- a/app/src/test/java/com/quietbox/app/hooks/ContactSyncHooksTest.java
-+++ b/app/src/test/java/com/quietbox/app/hooks/ContactSyncHooksTest.java
-@@ -18,8 +18,8 @@ import io.github.libxposed.api.XposedModule;
- /**
-  * ContactSyncHooks 回调保持式跳过器的 JVM 单测：
-  *
-- * completeThenSkip（发现 #60 回归）：3 参 requestContactsSync(Context, String, z2.b)
-- * 带完成回调契约（原方法体在触发未知与同步结束两处都会回调 onCompleted，见
-+ * completeThenSkip（发现 #60 回归）：3 参 requestContactsSync(Context, String, d3.b)
-+ * 带完成回调契约（9.55.1 的回调名为 b，早期宿主的行为见
-  * 9.50.0 UploadContactServiceExtension.java:103-116）。旧实现整体 skipVoid，
-  * 回调随方法体一起消失。新实现必须：
-  * <ul>
-@@ -42,7 +42,7 @@ import io.github.libxposed.api.XposedModule;
-  */
- public class ContactSyncHooksTest {
- 
--    /** z2.b 的替身：公开 onCompleted()，实现可直接落在实现类上。 */
-+    /** b3.b 的替身，实现类直接声明完成回调。 */
-     static class CompletedOnSelf {
-         int completed;
- 
-@@ -52,7 +52,7 @@ public class ContactSyncHooksTest {
-     }
- 
-     /**
--     * onCompleted 只声明在接口上的替身（对应宿主里回调可能由接口提供）。
-+     * 完成回调只声明在接口上的替身。
-      * 实现类不重写该方法，因此只能经 findZeroArgMethod 的接口递归分支命中。
-      */
-     interface OnCompletedInterface {
 diff --git a/app/src/test/java/com/quietbox/app/hooks/HomeFeedRefreshHooksTest.java b/app/src/test/java/com/quietbox/app/hooks/HomeFeedRefreshHooksTest.java
-index 08f8044..e3a0600 100644
+index 08f8044..cc038a9 100644
 --- a/app/src/test/java/com/quietbox/app/hooks/HomeFeedRefreshHooksTest.java
 +++ b/app/src/test/java/com/quietbox/app/hooks/HomeFeedRefreshHooksTest.java
-@@ -35,13 +35,35 @@ public class HomeFeedRefreshHooksTest {
+@@ -35,13 +35,48 @@ public class HomeFeedRefreshHooksTest {
      @Test
      public void hookUsesCriticalAnchorAndSkipVoid() throws Exception {
          String source = readHookSource();
@@ -1398,6 +1332,19 @@ index 08f8044..e3a0600 100644
          assertFalse("skip 的 hooker 不得 proceed",
 -                source.contains("chain.proceed()"));
 +                hotLaunch.contains("chain.proceed()"));
++    }
++
++    @Test
++    public void coldStartAndBackgroundFeaturesDefaultOnInUiGroup() {
++        assertTrue(Feature.COLD_START_RESTORE_KEEP.defaultEnabled);
++        assertTrue(Feature.COLD_START_RESTORE_KEEP.group == Feature.Group.UI);
++        assertFalse(Feature.COLD_START_RESTORE_KEEP.blocked());
++        assertTrue("ui_7_cold_start_restore_keep".equals(Feature.COLD_START_RESTORE_KEEP.key));
++
++        assertTrue(Feature.BACKGROUND_REFRESH_SUPPRESS.defaultEnabled);
++        assertTrue(Feature.BACKGROUND_REFRESH_SUPPRESS.group == Feature.Group.UI);
++        assertFalse(Feature.BACKGROUND_REFRESH_SUPPRESS.blocked());
++        assertTrue("ui_8_background_refresh_suppress".equals(Feature.BACKGROUND_REFRESH_SUPPRESS.key));
 +    }
 +
 +    @Test
@@ -1422,361 +1369,74 @@ index 08f8044..e3a0600 100644
      }
  
      private static String readHookSource() throws Exception {
-diff --git a/release-trust.properties b/release-trust.properties
-index af670ad..a371398 100644
---- a/release-trust.properties
-+++ b/release-trust.properties
-@@ -1,3 +1 @@
--# 发布信任锚：release APK 的签名证书 SHA-256。
--# 由 apksigner verify --print-certs 得到；verify-apk.sh 只读此文件，不再硬编码。
--certificateSha256=eb1ef863244840365264654a12179d33f41b402cf136c59ef3e59553bffacebd
-+certificateSha256=dae30a0a98b6ed9e915b712e6cd1ed4cec0e2f0dd06c57e0fc0e6b49ffe5f97f
-diff --git a/tools/check-mounts.sh b/tools/check-mounts.sh
-index 64173ed..b3aa907 100644
---- a/tools/check-mounts.sh
-+++ b/tools/check-mounts.sh
-@@ -4,11 +4,11 @@
- #
- # 用法：
- #   tools/check-mounts.sh [APK路径] [--apk APK] [--anchors PATH] [--dexsql PATH] [--aapt2 PATH]
--#   tools/check-mounts.sh [APK路径] ... [--allow-version]   # 放行宿主版本与 9.54.1 不符
-+#   tools/check-mounts.sh [APK路径] ... [--allow-version]   # 放行宿主版本与 9.56.0 不符
- #
- # 参数优先级：CLI > 环境变量 > 常见安装路径。
- # 环境变量：
--#   TARGET_APK / APK  目标 APK（小红书 9.54.1）
-+#   TARGET_APK / APK  目标 APK（小红书 9.56.0）
- #   DEXSQL            dexsql 可执行文件
- #   AAPT2             aapt2 可执行文件（可选，仅用于显示 APK versionName）
- #
-@@ -21,7 +21,7 @@
- #   SIG  = 类还在但方法/参数/返回类型变了，需要看具体差异再决定
- #
- # 退出码：0 全部 OK；1 锚点表不完整或存在 GONE/SIG；2 参数/工具/APK 缺失、
--# 宿主 versionName 与目标版本 9.54.1 不符且未用 --allow-version 放行。
-+# 宿主 versionName 与目标版本 9.56.0 不符且未用 --allow-version 放行。
- 
- set -u
- 
-@@ -42,11 +42,11 @@ Usage:
-   tools/check-mounts.sh [APK_PATH] [--apk APK] [--anchors PATH] [--dexsql PATH] [--aapt2 PATH]
- 
- Arguments:
--  APK_PATH / --apk   目标 APK（小红书 9.54.1）；也可用 TARGET_APK / APK
-+  APK_PATH / --apk   目标 APK（小红书 9.56.0），也可用 TARGET_APK / APK
-   --anchors PATH     anchors.json 路径（默认 app/src/main/resources/anchors.json）
-   --dexsql PATH      dexsql 可执行文件；也可用 DEXSQL
-   --aapt2 PATH       aapt2 可执行文件；也可用 AAPT2（可选，仅显示 versionName）
--  --allow-version    宿主 versionName 与 9.54.1 不符时放行（默认硬失败，退出码 2）
-+  --allow-version    宿主 versionName 与 9.56.0 不符时放行（默认硬失败，退出码 2）
-   -h, --help         显示本帮助
- 
- Resolution order: CLI > environment > common install paths.
-@@ -225,13 +225,13 @@ if is_executable_file "$AAPT2"; then
-         | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)"
-     if [ -n "$VERSION_NAME" ]; then
-         echo "versionName: $VERSION_NAME"
--        if [ "$VERSION_NAME" != "9.54.1" ]; then
-+        if [ "$VERSION_NAME" != "9.56.0" ]; then
-             if [ "$ALLOW_VERSION" = "1" ]; then
--                echo "WARN: expected 9.54.1, got $VERSION_NAME（--allow-version 放行）" >&2
-+                echo "WARN: expected 9.56.0, got $VERSION_NAME（--allow-version 放行）" >&2
-             else
--                echo "ERROR: expected 9.54.1, got $VERSION_NAME" >&2
--                echo "  宿主 APK 与 anchors.json 目标版本 9.54.1 不一致，挂载点校验结论不可信。" >&2
--                echo "  Fix: 使用 9.54.1 的 APK，或加 --allow-version（CHECK_MOUNTS_ALLOW_VERSION=1）显式放行。" >&2
-+                echo "ERROR: expected 9.56.0, got $VERSION_NAME" >&2
-+                echo "  宿主 APK 与 anchors.json 目标版本 9.56.0 不一致，挂载点校验结论不可信。" >&2
-+                echo "  Fix: 使用 9.56.0 的 APK，或加 --allow-version（CHECK_MOUNTS_ALLOW_VERSION=1）显式放行。" >&2
-                 exit 2
-             fi
-         fi
-@@ -281,7 +281,7 @@ DEXSQL = os.environ["CHECK_MOUNTS_DEXSQL"]
- CACHE_DIR = Path(os.environ["CHECK_MOUNTS_CACHE"])
- 
- SCHEMA_VERSION = 1
--CHECKLIST_SIZE = 70
-+CHECKLIST_SIZE = 80
- TARGET_PACKAGE = "com.xingin.xhs"
- 
- errors = []
-diff --git a/tools/gen_anchors.py b/tools/gen_anchors.py
-index 4849769..0105749 100644
---- a/tools/gen_anchors.py
-+++ b/tools/gen_anchors.py
-@@ -72,7 +72,7 @@ ANCHORS = {
-         "note": "品牌开屏入口（Activity+int+SplashAd+Z）",
-     },
-     "splash_open_lazy_hf": {
--        "c": "com.xingin.advert.spi.AdsIndexSpiImp", "m": "openNeedLazyHFSplashAds", "s": "(Landroid/content/Context;Lcom/xingin/android/redutils/base/XhsActivity;Lcom/xingin/advert/intersitial/bean/SplashAd;Lwge/e;Lcom/uber/autodispose/ScopeProvider;Lkotlin/jvm/functions/Function2;)V",
-+        "c": "com.xingin.advert.spi.AdsIndexSpiImp", "m": "openNeedLazyHFSplashAds", "s": "(Landroid/content/Context;Lcom/xingin/android/redutils/base/XhsActivity;Lcom/xingin/advert/intersitial/bean/SplashAd;Lgpe/e;Lcom/uber/autodispose/ScopeProvider;Lkotlin/jvm/functions/Function2;)V",
-         "feature": "AD-01", "critical": True,
-         "note": "懒加载 HF 开屏入口",
-     },
-@@ -127,27 +127,27 @@ ANCHORS = {
-         "note": "首页第 2 位广告比对入口",
-     },
-     "feed_ad_record_note": {
--        "c": "com.xingin.advert.spi.AdsHomeFeedManagerServiceImpl", "m": "recordAdsNoteData", "s": "(Lcom/xingin/advert/intersitial/bean/SplashAd;Lhf7/r;)V",
-+        "c": "com.xingin.advert.spi.AdsHomeFeedManagerServiceImpl", "m": "recordAdsNoteData", "s": "(Lcom/xingin/advert/intersitial/bean/SplashAd;Loi7/r;)V",
-         "feature": "AD-02", "critical": True,
-         "note": "首页第 2 位广告记录入口",
-     },
-     "feed_ad_insert_guard": {
--        "c": "zid.m0", "m": "h0", "s": "(ILcom/xingin/entities/NoteItemBean;)V",
-+        "c": "drd.m0", "m": "i0", "s": "(ILcom/xingin/entities/NoteItemBean;)V",
-         "feature": "AD-02", "critical": True,
-         "note": "2-pos 广告插入守卫",
-     },
-     "feed_ad_append_filter": {
--        "c": "zid.m0", "m": "T", "s": "(Ljava/util/ArrayList;)V",
-+        "c": "drd.m0", "m": "U", "s": "(Ljava/util/ArrayList;)V",
-         "feature": "AD-02", "critical": True,
-         "note": "信息流追加列表广告过滤（AD-02）",
-     },
-     "feed_ad_refresh_filter": {
--        "c": "zid.m0", "m": "E0", "s": "(Ljava/util/ArrayList;I)V",
-+        "c": "drd.m0", "m": "G0", "s": "(Ljava/util/ArrayList;I)V",
-         "feature": "AD-02", "critical": True,
-         "note": "信息流刷新列表广告过滤（AD-02）",
-     },
-     "feed_ad_pager_filter": {
--        "c": "tid.t", "m": "Xd", "s": "(ZLjava/util/ArrayList;Ltid/b;)V",
-+        "c": "xqd.t", "m": "de", "s": "(ZLjava/util/ArrayList;Lxqd/b;)V",
-         "feature": "AD-02", "critical": True,
-         "note": "分页上游列表广告过滤（AD-02）",
-     },
-@@ -162,12 +162,12 @@ ANCHORS = {
-         "note": "更新弹窗 Activity onCreate（finish）",
-     },
-     "update_dialog_he": {
--        "c": "com.xingin.update.UpdateDialogActivity", "m": "oe", "s": "()V",
-+        "c": "com.xingin.update.UpdateDialogActivity", "m": "ne", "s": "()V",
-         "feature": "UI-04", "critical": True,
-         "note": "更新弹窗补充入口（void skip）",
-     },
-     "hot_launch_mark_refresh": {
--        "c": "bsd.i", "m": "b", "s": "()V",
-+        "c": "l0e.i", "m": "b", "s": "()V",
-         "feature": "UI-06", "critical": True,
-         "note": "热启动/返回时 mark needRefresh 的唯一写入点（skip 保留 landing）",
-     },
-@@ -176,53 +176,68 @@ ANCHORS = {
-         "feature": "AD-04", "critical": True,
-         "note": "广告外跳 SPI 主挂 gotoExtApp",
-     },
-+    "cold_start_request_executor": {
-+        "c": "hrd.f", "m": "b", "s": "(Lhrd/k;)Lio/reactivex/Observable;",
-+        "feature": "UI-07", "critical": True,
-+        "note": "首页首屏请求执行器，冷启动匹配时发射空列表",
-+    },
-+    "background_silent_refresh": {
-+        "c": "drd.m0", "m": "I0", "s": "(Ln2/g;Lcom/xingin/entities/e2;)V",
-+        "feature": "UI-08", "critical": True,
-+        "note": "信息流静默刷新入口，按来源拦截回前台刷新",
-+    },
-+    "background_visible_refresh": {
-+        "c": "drd.m0", "m": "v0", "s": "(Lcom/xingin/entities/e2;ZLn2/g;Ln2/f;Ljava/lang/Integer;)V",
-+        "feature": "UI-08", "critical": True,
-+        "note": "半小时回前台信号生成整页刷新策略，按来源拦截",
-+    },
-     "ext_app_webview_converge": {
--        "c": "ece.i0", "m": "b", "s": "(Landroid/net/Uri;Landroid/content/Context;Lcom/xingin/entities/ad/AdRedirectInfo;ZZ)Z",
-+        "c": "oke.i0", "m": "b", "s": "(Landroid/net/Uri;Landroid/content/Context;Lcom/xingin/entities/ad/AdRedirectInfo;ZZ)Z",
-         "feature": "AD-04", "critical": False,
-         "note": "落地页外跳汇聚点（Path B 兜底）",
-     },
-     "copy_link_clipboard_write": {
--        "c": "rab.e", "m": "b", "s": "(Landroid/content/ClipboardManager;Landroid/content/ClipData;)V",
-+        "c": "zib.e", "m": "b", "s": "(Landroid/content/ClipboardManager;Landroid/content/ClipData;)V",
-         "feature": "PV-03", "critical": True,
-         "note": "剪贴板写入点（setPrimaryClip 收口）",
-     },
-     "copy_link_funnel": {
--        "c": "ca2.r", "m": "a", "s": "(Landroid/content/Context;Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Z",
-+        "c": "ra2.r", "m": "a", "s": "(Landroid/content/Context;Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Z",
-         "feature": "PV-03", "critical": False,
-         "note": "复制链接 String 收口（兜底）",
-     },
-     "watermark_compose": {
--        "c": "on8.j", "m": "a", "s": "(Landroid/graphics/Bitmap;Landroid/graphics/Bitmap;Landroid/graphics/Bitmap;Landroid/graphics/Bitmap;ZZ)Landroid/graphics/Bitmap;",
-+        "c": "wu8.j", "m": "a", "s": "(Landroid/graphics/Bitmap;Landroid/graphics/Bitmap;Landroid/graphics/Bitmap;Landroid/graphics/Bitmap;ZZ)Landroid/graphics/Bitmap;",
-         "feature": "EN-01", "critical": True,
-         "note": "Canvas 水印合成点（禁用主/AI 水印）",
-     },
-     "watermark_save_entry": {
--        "c": "on8.i", "m": "i", "s": "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ZZZ)V",
-+        "c": "wu8.i", "m": "i", "s": "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ZZZ)V",
-         "feature": "EN-01", "critical": True,
-         "note": "图片保存入口（11 参 disableWaterMark）",
-     },
-     "watermark_model_getter": {
-         "c": "com.xingin.entities.MediaSaveConfig", "m": "c", "s": "()Z",
-         "feature": "EN-01", "critical": False,
--        "note": "MediaSaveConfig 语义 getter（可选）",
-+        "note": "MediaSaveConfig 语义 getter（disableWaterMark，可选）",
-     },
-     "live_photo_save_entry": {
--        "c": "ou9.j", "m": "c", "s": "(Lj0a/m;Lum9/i;Z)V",
-+        "c": "b2a.j", "m": "b", "s": "(Lv7a/m;Lhu9/i;Z)V",
-         "feature": "EN-03", "critical": True,
--        "note": "实况保存入口 ou9.j#c（改 feedback 字段）",
-+        "note": "实况保存入口 b2a.j#b（改 feedback 字段）",
-     },
-     "live_photo_feedback_init": {
--        "c": "um9.i", "m": "<init>", "s": "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Z)V",
-+        "c": "hu9.i", "m": "<init>", "s": "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Z)V",
-         "feature": "EN-03", "critical": False,
-         "note": "实况下载参数形状（8 参 e/f/g/h）",
-     },
-     "live_photo_save_switch": {
--        "c": "pl2.h", "m": "a", "s": "(I)Z",
-+        "c": "em2.h", "m": "a", "s": "(I)Z",
-         "feature": "EN-03", "critical": True,
-         "note": "实况保存链路开关 code=1（返回 false 走旧链路）",
-     },
-     "live_photo_legacy_download": {
--        "c": "hm2.e", "m": "d", "s": "(Ljava/lang/String;Z)Lio/reactivex/Observable;",
-+        "c": "wm2.e", "m": "d", "s": "(Ljava/lang/String;Z)Lio/reactivex/Observable;",
-         "feature": "EN-03", "critical": False,
-         "note": "旧链路视频下载（链路参考点）",
-     },
-@@ -237,19 +252,17 @@ ANCHORS = {
-         "note": "FunctionSwitch enable（下载类型强制 true）",
-     },
-     "force_save_function_type": {
--        "c": "com.xingin.entities.notedetail.FunctionSwitch", "m": "c", "s": "()Ljava/lang/String;",
-+        "c": "com.xingin.entities.notedetail.FunctionSwitch", "m": "d", "s": "()Ljava/lang/String;",
-         "feature": "EN-04", "critical": True,
-         "note": "FunctionSwitch type（判定下载类型）",
-     },
--    # 9.53.0 长按/分享面板条目模型（混淆名，随宿主版本漂移；缺失时 EN-04 走 critical skip，
--    # 不会碰宿主其它逻辑）。disable 为 true 时点击只弹条目自带的 disableToast。
-     "force_save_item_disable": {
--        "c": "s79.l", "m": "d", "s": "()Ljava/lang/Boolean;",
-+        "c": "df9.l", "m": "d", "s": "()Ljava/lang/Boolean;",
-         "feature": "EN-04", "critical": True,
-         "note": "长按/分享面板条目 disable（true=灰色且点击只弹 disableToast）",
-     },
-     "force_save_item_type": {
--        "c": "s79.l", "m": "k", "s": "()Ljava/lang/String;",
-+        "c": "df9.l", "m": "k", "s": "()Ljava/lang/String;",
-         "feature": "EN-04", "critical": True,
-         "note": "条目类型（Download / Dislike / Report …）",
-     },
-@@ -274,24 +287,24 @@ ANCHORS = {
-         "note": "Tab 自动播放 isAutoPlayOpenServer",
-     },
-     "search_ad_result_filter": {
--        "c": "yl0.g0", "m": "o", "s": "(Lcom/xingin/alioth/entities/k;Lzn0/p;ZLn6c/h;)Ljava/util/List;",
-+        "c": "cm0.g0", "m": "s", "s": "(Lcom/xingin/alioth/entities/k;Ldo0/p;ZLmec/i;Lg70/f;ILjava/lang/Object;)Ljava/util/List;",
-         "feature": "AD-05", "critical": True,
-         "note": "搜索结果广告列表过滤（数据层）",
-     },
-     "note_detail_ad_image": {
--        "c": "com.xingin.matrix.notedetail.asyncwidgets.advert.AdvertV2View", "m": "a", "s": "(Lj20/b;)V",
-+        "c": "com.xingin.matrix.notedetail.asyncwidgets.advert.AdvertV2View", "m": "a", "s": "(Lk20/b;)V",
-         "feature": "AD-06", "critical": True,
-         "note": "详情页图片广告绑定入口",
-     },
-     "note_detail_ad_video": {
--        "c": "com.xingin.matrix.notedetail.asyncwidgets.advert.AdvertV2View", "m": "b", "s": "(Ly50/a0;)V",
-+        "c": "com.xingin.matrix.notedetail.asyncwidgets.advert.AdvertV2View", "m": "b", "s": "(Lz50/a0;)V",
-         "feature": "AD-06", "critical": True,
-         "note": "详情页视频广告绑定入口",
-     },
-     "note_unavailable_map_invoke": {
--        "c": "t1a.o", "m": "invoke", "s": "(Ljava/lang/Object;)Ljava/lang/Object;",
-+        "c": "f9a.o", "m": "invoke", "s": "(Ljava/lang/Object;)Ljava/lang/Object;",
-         "feature": "EX-01", "critical": True,
--        "note": "已删除笔记映射 invoke（9.54.1 结构同源）",
-+        "note": "已删除笔记映射 invoke（9.56.0 NoteDetailRepository#k 构造）",
-     },
-     "score_dialog_on_create": {
-         "c": "com.xingin.lurker.appscore.ui.AppScoreDialogActivity", "m": "onCreate", "s": "(Landroid/os/Bundle;)V",
-@@ -353,15 +366,20 @@ ANCHORS = {
-         "feature": "PV-02", "critical": True,
-         "note": "通讯录同步 requestContactsSync（2 参主入口）",
-     },
-+    "contact_sync_request_with_completion": {
-+        "c": "com.xingin.login.manager.UploadContactServiceExtension", "m": "requestContactsSync", "s": "(Landroid/content/Context;Ljava/lang/String;Lb3/b;)V",
-+        "feature": "PV-02", "critical": True,
-+        "note": "带完成回调的同步入口，宿主调用 b3.b#onCompleted() 完成",
-+    },
-     "contact_sync_lifecycle": {
-         "c": "com.xingin.login.manager.UploadContactServiceExtension", "m": "installLifecycleObserver", "s": "(Landroid/app/Application;)V",
-         "feature": "PV-02", "critical": True,
-         "note": "通讯录同步生命周期注册",
-     },
-     "contact_sync_coord_i": {
--        "c": "com.xingin.login.manager.contacts.ContactsSyncCoordinator", "m": "i", "s": "(Landroid/content/Context;Lv49/l;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)V",
-+        "c": "com.xingin.login.manager.contacts.ContactsSyncCoordinator", "m": "j", "s": "(Landroid/content/Context;Lgc9/l;Lkotlin/jvm/functions/Function0;Lcom/xingin/login/manager/contacts/ContactsSyncCoordinator$a;)V",
-         "feature": "PV-02", "critical": True,
--        "note": "协调器默认参数入口（SplashGrowthApplication 冷启动 DAILY_LAUNCH/SIGN_UP 直连，9.53.0 classes7）",
-+        "note": "协调器同步收口，包含 Function0 完成回调",
-     },
-     "contact_sync_coord_e": {
-         "c": "com.xingin.login.manager.contacts.ContactsSyncCoordinator", "m": "e", "s": "(Landroid/app/Application;)V",
-@@ -374,17 +392,17 @@ ANCHORS = {
-         "note": "评论区带货插入",
-     },
-     "feed_card_append_filter": {
--        "c": "zid.m0", "m": "T", "s": "(Ljava/util/ArrayList;)V",
-+        "c": "drd.m0", "m": "U", "s": "(Ljava/util/ArrayList;)V",
-         "feature": "AD-08", "critical": True,
-         "note": "信息流追加列表直播/带货/投票卡过滤（AD-08/09/10 共用）",
-     },
-     "feed_card_refresh_filter": {
--        "c": "zid.m0", "m": "E0", "s": "(Ljava/util/ArrayList;I)V",
-+        "c": "drd.m0", "m": "G0", "s": "(Ljava/util/ArrayList;I)V",
-         "feature": "AD-08", "critical": True,
-         "note": "信息流刷新列表直播/带货/投票卡过滤（AD-08/09/10 共用）",
-     },
-     "feed_card_pager_filter": {
--        "c": "tid.t", "m": "Xd", "s": "(ZLjava/util/ArrayList;Ltid/b;)V",
-+        "c": "xqd.t", "m": "de", "s": "(ZLjava/util/ArrayList;Lxqd/b;)V",
-         "feature": "AD-08", "critical": True,
-         "note": "分页上游直播/带货/投票卡过滤（AD-08/09/10 共用）",
-     },
-@@ -399,10 +417,40 @@ ANCHORS = {
-         "note": "AB getValue 读取点",
-     },
-     "config_center_get_value": {
--        "c": "xl6.p", "m": "l", "s": "(Ljava/lang/String;)Ljava/lang/String;",
-+        "c": "nn6.p", "m": "o", "s": "(Ljava/lang/String;)Ljava/lang/String;",
-         "feature": "EX-02", "critical": True,
-         "note": "ConfigCenter 字符串取值总入口",
-     },
-+    "share_panel_list": {
-+        "c": "ckc.n0", "m": "d", "s": "(Landroid/content/Context;Ljava/util/List;)Ljava/util/List;",
-+        "feature": "EX-03", "critical": True,
-+        "note": "分享面板最终条目列表（仅缺失原生 QQ 时注入）",
-+    },
-+    "share_panel_click_type": {
-+        "c": "ckc.y", "m": "b2", "s": "(Ljava/lang/String;I)V",
-+        "feature": "EX-03", "critical": False,
-+        "note": "面板条目点击回调（type, position）",
-+    },
-+    "share_panel_click_view": {
-+        "c": "ckc.y", "m": "u1", "s": "(Ljava/lang/String;Landroid/view/View;)V",
-+        "feature": "EX-03", "critical": False,
-+        "note": "面板条目点击回调（type, view）",
-+    },
-+    "share_item_factory": {
-+        "c": "vlc.g", "m": "c", "s": "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Lsm7/l;",
-+        "feature": "EX-03", "critical": True,
-+        "note": "分享面板条目工厂（造 QQ 条目）",
-+    },
-+    "share_click_lambda_1": {
-+        "c": "ckc.e0", "m": "invoke", "s": "(Ljava/lang/Object;)Ljava/lang/Object;",
-+        "feature": "EX-03", "critical": True,
-+        "note": "分享条目点击 lambda（1 参）",
-+    },
-+    "share_click_lambda_2": {
-+        "c": "ckc.e0", "m": "invoke", "s": "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
-+        "feature": "EX-03", "critical": False,
-+        "note": "分享条目点击 lambda（2 参）",
-+    },
- }
- 
- # 类锚点：hook 里按类型判定/取 Class 的语义类名。key -> FQCN。
+diff --git a/app/src/test/java/com/quietbox/app/hooks/ShareQqHooksTest.java b/app/src/test/java/com/quietbox/app/hooks/ShareQqHooksTest.java
+new file mode 100644
+index 0000000..1b25da6
+--- /dev/null
++++ b/app/src/test/java/com/quietbox/app/hooks/ShareQqHooksTest.java
+@@ -0,0 +1,51 @@
++package com.quietbox.app.hooks;
++
++import com.quietbox.app.Feature;
++
++import org.junit.Test;
++
++import java.util.Arrays;
++import java.util.Collections;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertFalse;
++import static org.junit.Assert.assertNull;
++import static org.junit.Assert.assertSame;
++
++/**
++ * EX-03 双重防护单测：默认关闭，且点击拦截只认自造 TYPE_QB_QQ，不劫持国服原生 TYPE_SHARE_QQ。
++ */
++public class ShareQqHooksTest {
++
++    static final class FakeShareItem {
++        final String id;
++
++        FakeShareItem(String id) {
++            this.id = id;
++        }
++    }
++
++    @Test
++    public void featureDefaultsOffInExGroup() {
++        Feature f = Feature.SHARE_QQ_RESTORE;
++        assertFalse("EX-03 必须默认关闭（国服自带原生 QQ 分享）", f.defaultEnabled);
++        assertEquals(Feature.Group.EX, f.group);
++        assertFalse(f.blocked());
++        assertEquals("ex_3_share_qq_restore", f.key);
++    }
++
++    @Test
++    public void clickMarkerMatchesOnlySyntheticQbQq() {
++        assertEquals("TYPE_QB_QQ",
++                ShareQqHooks.findMarker(Collections.singletonList("TYPE_QB_QQ")));
++        FakeShareItem synthetic = new FakeShareItem("TYPE_QB_QQ");
++        assertSame(synthetic,
++                ShareQqHooks.findMarker(Arrays.asList("other", synthetic)));
++
++        assertNull("不得劫持原生 TYPE_SHARE_QQ 字符串",
++                ShareQqHooks.findMarker(Collections.singletonList("TYPE_SHARE_QQ")));
++        assertNull("不得劫持原生 TYPE_SHARE_QQ 条目",
++                ShareQqHooks.findMarker(Collections.singletonList(new FakeShareItem("TYPE_SHARE_QQ"))));
++        assertNull(ShareQqHooks.findMarker(null));
++    }
++}
+diff --git a/gradle.properties b/gradle.properties
+index a5f6902..3b8e374 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -9,7 +9,7 @@ android.nonFinalResIds=false
+ # moduleVersion/moduleVersionCode -> versionName/versionCode；
+ # hostVersion/hostVersionCode -> BuildConfig.HOST_VERSION/HOST_VERSION_CODE。
+ # tools/{preflight,release,verify-apk}.sh 读同一组键，不再解析 app/build.gradle。
+-moduleVersion=0.9.16
+-moduleVersionCode=32
++moduleVersion=0.9.35
++moduleVersionCode=49
+ hostVersion=9.56.0
+ hostVersionCode=9560805

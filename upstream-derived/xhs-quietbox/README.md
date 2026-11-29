@@ -2,7 +2,27 @@
 
 > 仓库规则与设备红线见 [AGENTS.md](../../AGENTS.md)。
 
-更新日期：2026-11-25
+更新日期：2026-11-29
+
+## 上游升级至 v0.9.16 / main（0.9.35 / 49，已构包待装机）
+
+- **上游基线**：
+  - `forks/quietbox`：`origin/main` **`3a148a44dbb8e57bb2a982b1cb400dd9ff685c7c`**（包含 `v0.9.16` `d7811aed` 全部变更及后续 3 个 UI 提交：`620c5a3` blocked 功能保留置灰、`5d0304c` UI 字面量 baseline、`3a148a4` 接入 `core_ui_` 共享布局）；
+  - `forks/xposed-core`：`origin/main` **`59ef1865ead208bf4cad17608b11dc277013370c`**（含 `v0.8.1` `0bdf6766` + `core_ui_` 共享布局/设计令牌、`AnchorHealth`、`FailOpenScan`、`EmptyCatchScan`、`ProfileAvailability`）。
+- **多版本 Profile 架构（9.54.1 冻结 + 9.56.0 最新）与全部本地特性无损迁移**：
+  - **UI-07 冷启动恢复不刷新**（默认开）：迁移至多版本 profile（`cold_start_request_executor`：`9.54.1` 为 `djd.f#b(djd.k)`，`9.56.0` 为 `hrd.f#b(hrd.k)`），保留宿主 ClassLoader 反射 `Observable.just(emptyList())`（严禁返回 `Observable.empty()`）与 `ColdStartFeedRequestTest` 回归测试；
+  - **UI-08 后台回来不刷新**（默认开）：`background_silent_refresh`（`9.54.1` `zid.m0#G0` / `9.56.0` `drd.m0#I0`）+ `background_visible_refresh`（`9.54.1` `zid.m0#u0` / `9.56.0` `drd.m0#v0`），仅拦截 `SILENT_BACK_REFRESH` 与 `FEED_30MIN_HOT_LAUNCH_REFRESH`；
+  - **UI-06 系统返回刷新补漏**（默认开）：在 `hot_launch_mark_refresh` 之外复用 `background_visible_refresh` 拦截 `SYSTEM_BACK_REFRESH`，保留手动下拉与翻页；
+  - **EX-03 分享面板补回 QQ**（默认关，`ShareQqHooks`）：6 个 9.56.0 锚点全部纳入 `9.56.0` profile（`9.54.1` 按缺失锚点优雅降级），保留双重防护（检测到国服原生 `TYPE_SHARE_QQ` 即跳过注入；点击拦截仅认自造 `TYPE_QB_QQ`）并新增 `ShareQqHooksTest`；
+  - **国服 9.56.0 上游缺口修复（反编译实证）**：
+    - **EN-04 `force_save_function_type@9.56.0`**：上游 `anchors.json` 仍指 `FunctionSwitch#c()`（实为 `this.toast`），补 `@9.56.0` 变体修正为 `FunctionSwitch#d()`（`this.type`）；
+    - **EX-01 `note_unavailable_map_invoke@9.56.0`**：上游漏加 9.56.0 变体、错挂到无关 lambda `t1a.o#invoke`，补 `@9.56.0` 变体指向真身 `f9a.o#invoke`（`NoteDetailRepository` map lambda）；
+    - **PV-02 `contact_sync_coord_i@9.56.0`**：由仅覆盖默认参数的 `ContactsSyncCoordinator#i(...)` 升级为总收口 `ContactsSyncCoordinator#j(Context, gc9.l, Function0, ContactsSyncCoordinator$a)V`（同时兜住 `i`/`h` 与生命周期 `onStart` 直连，第 3 参仍为 `Function0` 续体）；三参 `requestContactsSync(Context, String, b3.b)` 与 `b3.b#onCompleted()V`、PV-03 剪贴板写入 `zib.e#b(ClipboardManager, ClipData)V` 均已逐项核验无回归。
+- **测试、门禁与验包**：
+  - `:app:testDebugUnitTest`：**83 套 / 627 项单测全绿**（含 `FailOpenScanTest`、`EmptyCatchGateTest`、`AnchorContractTest`、`VerifyApkAnchorGateTest`、`CheckMountsVersionGateTest`、`HookKitSourceScanTest`、`FeatureTest`、`FeatureMetaContractTest`、`PrefsFeatureConsistencyTest`、`ProfileAvailabilityTest`、`ColdStartFeedRequestTest`、`ShareQqHooksTest`）；`xposed-core/tools/check-ui-tokens.py` 通过（baseline 1 条无新增）、`anchor_schema.py` 通过；
+  - 锚点审计（对 `cache/hosts/device-xhs-9.56.0-9560805/base.apk`）：`tools/probe_anchors.py` 与 `tools/check-anchors.sh` 均 **73/73 方法锚点 + 4/4 类锚点 = 77/77 全命中**（审计报告 `cache/scratch/xhs-9.56.0-audit-0.9.35.json`；9.54.1 基线 profile 为 67 + 4 = 71）；
+  - 签名发布包：**`cache/scratch/quietbox-0.9.35-xhs9.56.0.apk`**（`versionCode 49`，`versionName 0.9.35`，3,034,083 B，SHA-256 `65ca46e93f48b9aa925046318a66ee4133703342aa8e3771137ff43705aa1896`）；`tools/verify-apk.sh` 18/18 PASS、`apksigner verify`（`dae30a0a…5f97f` 自有同签）、`zipalign -c -p 4`、包内 `anchors.json` 逐字节一致（33,167 B）、DEX 零探针落盘串（`ui78-diag.log` / `ex03-diag.log` / `UI-07 requestGate` 均为 0）；
+  - 补丁与构建脚本：更新 [patches/ui78-coldstart-restore.patch](patches/ui78-coldstart-restore.patch)（19 文件，不含由 Overlay 2 独立管理的 `release-trust.properties`，纯净 `3a148a44` 正反向 `git apply --check` 全过）；同步修复 [build-src.sh](build-src.sh)（读取 `gradle.properties` 单一版本源、OpenSSL fetch、转义 `local.properties`、`--max-workers=2`）与 [tools/probe_anchors.py](tools/probe_anchors.py)（支持多版本 `profiles` 展开）。
 
 ## 9.56.0 国服正式版全量适配（0.9.34 / 48，已装机待验收）
 

@@ -10,4 +10,10 @@ internal interface CleanScreen {
     // keepClickable hides by transparency, so the controls still take taps; otherwise they are made invisible.
     fun hide(plan: CleanPlan, keepClickable: Boolean)
     fun restore()
+    // True when a real centered video/photo surface is currently visible in the foreground window.
+    fun hasCenteredMediaSurface(): Boolean = true
+    // True when a comment sheet/panel is visibly open over the foreground feed.
+    fun isCommentPanelVisible(): Boolean = false
+    // Stable "pagerHash#currentItem" identity of the visible feed page, when available.
+    fun currentPageIdentity(): String? = null
 }

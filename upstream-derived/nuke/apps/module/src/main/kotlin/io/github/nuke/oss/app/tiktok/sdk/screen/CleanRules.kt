@@ -151,6 +151,45 @@ internal fun isDanmakuRenderView(view: CleanNode): Boolean {
 internal fun isSideLongPress(x: Float, width: Int): Boolean =
     width > 0 && (x < width * 0.25f || x > width * 0.75f)
 
+// Accepts standard portrait/3:4 centered surfaces (>= 20% screen area containing viewport center)
+// as well as Douyin 41.x upper-shifted 16:9 horizontal and 21:9 / 2.39:1 cinema widescreen video
+// surfaces when allowWidescreenBand is true, without loosening ImageView / banner filtering.
+internal fun isCenteredVideoBounds(
+    rootTop: Int,
+    rootWidth: Int,
+    rootHeight: Int,
+    centerX: Int,
+    centerY: Int,
+    left: Int,
+    top: Int,
+    right: Int,
+    bottom: Int,
+    allowWidescreenBand: Boolean,
+): Boolean {
+    val width = right - left
+    val height = bottom - top
+    if (width <= 0 || height <= 0 || rootWidth <= 0 || rootHeight <= 0) return false
+    val screenArea = rootWidth.toLong() * rootHeight.toLong()
+    val area = width.toLong() * height.toLong()
+    val containsCenter = centerX >= left && centerX < right && centerY >= top && centerY < bottom
+    if (containsCenter && area >= screenArea / 5L) return true
+    val viewCenterY = top + height / 2
+    return allowWidescreenBand &&
+        width >= rootWidth * 0.85f &&
+        height >= rootHeight * 0.14f &&
+        left <= centerX &&
+        right >= centerX &&
+        viewCenterY >= rootTop + Math.round(rootHeight * 0.20f) &&
+        viewCenterY <= rootTop + Math.round(rootHeight * 0.80f)
+}
+
+internal fun isCommentContainerClass(className: String?): Boolean {
+    if (className.isNullOrEmpty()) return false
+    if (className.startsWith(COMMENT_PACKAGE)) return true
+    val simple = className.substringAfterLast('.')
+    return simple == "CommentNestedLayout" || simple == "CommentListRecyclerView"
+}
+
 private val CONTAINER_NAMES = setOf(
     "FeedRightScaleView", "MainTitleBarContainer", "MeasureOnceFrameLayout", "AdHalfWebPageContainer", "ConsumeCommentStickerOldView",
     "MeasureOnceRelativeLayout2", "MeasureOnceRelativeLayout", "InterceptTouchRelativeLayout", "EnterBottomLayout",

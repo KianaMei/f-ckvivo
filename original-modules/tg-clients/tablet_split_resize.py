@@ -45,7 +45,7 @@ __description__ = (
     "支持圆角沟槽、磁吸、双击复位与宽度记忆（兼容 ExteraLess / NagramXF 等客户端）。"
 )
 __author__ = "ganvivo"
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 __min_version__ = "13.0.0"
 __app_version__ = ">=13.0.0"
 __sdk_version__ = ">=1.4.5.0"
@@ -298,6 +298,11 @@ class _SplitState:
         hit = View(ctx)
         hit.setClickable(True)
         hit.setOnTouchListener(self._create_touch_listener())
+        try:
+            PointerIcon = jclass("android.view.PointerIcon")
+            hit.setPointerIcon(PointerIcon.getSystemIcon(ctx, 1014))  # TYPE_HORIZONTAL_DOUBLE_ARROW
+        except Exception:
+            pass
         root.addView(hit, FLParams(self.plugin._dp(28.0), -1, GRAVITY_CENTER_HORIZONTAL))
 
         self.handle_root = root
@@ -500,6 +505,13 @@ class _SplitState:
             self.content_w = max(0, total_w - inset_l - inset_r)
 
             gutter_px, corner_px, hit_px = self.plugin._layout_metrics()
+            if not self.plugin._can_fit_two_panes(self.content_w, gutter_px):
+                try:
+                    if int(self.handle_root.getVisibility()) != VIEW_GONE:
+                        self.handle_root.setVisibility(VIEW_GONE)
+                except Exception:
+                    pass
+                return
             left_pane_w = self.plugin._calc_left_pane_width(self, total_w, inset_l, inset_r)
             self.left_pane_w = left_pane_w
             View = self.plugin._view_cls()
@@ -935,6 +947,12 @@ class TabletSplitResizePlugin(BasePlugin):
 
     # ---------------- 宽度计算（复刻 TabletSplitUiHelper） ----------------
 
+    def _can_fit_two_panes(self, content_w, gutter_px):
+        if content_w <= 0:
+            return False
+        min_left_dp = MIN_LEFT_OPTIONS_DP[self._min_left_idx_cached]
+        return content_w >= (self._dp(min_left_dp) + gutter_px + self._dp(MIN_RIGHT_DP))
+
     def _clamp_content_width(self, content_w, fraction):
         gutter_px, _, _ = self._layout_metrics()
         min_left_dp = MIN_LEFT_OPTIONS_DP[self._min_left_idx_cached]
@@ -1007,7 +1025,10 @@ class TabletSplitResizePlugin(BasePlugin):
                         f_fu.setBoolean(m, True)
                     except Exception:
                         pass
-            adapter.notifyDataSetChanged()
+            try:
+                adapter.notifyDataSetChanged(False)
+            except Exception:
+                adapter.notifyDataSetChanged()
         except Exception:
             pass
 
@@ -1080,6 +1101,9 @@ class TabletSplitResizePlugin(BasePlugin):
         if total_w <= 0:
             return
         gutter_px, _, _ = self._layout_metrics()
+        content_w = max(0, total_w - inset_l - inset_r)
+        if not self._can_fit_two_panes(content_w, gutter_px):
+            return
         left_pane_w = self._calc_left_pane_width(self._active_state, total_w, inset_l, inset_r)
         param.setResult(int(left_pane_w + gutter_px))
 
@@ -1113,6 +1137,7 @@ class TabletSplitResizePlugin(BasePlugin):
                 self._attach_activity(act)
             else:
                 self._active_state = st
+                st.apply_style_and_colors(force=False)
                 st.sync_visibility()
 
     def _after_theme_change(self, param):

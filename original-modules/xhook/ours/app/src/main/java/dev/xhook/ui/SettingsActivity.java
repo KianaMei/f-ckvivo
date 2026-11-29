@@ -68,7 +68,7 @@ public final class SettingsActivity extends Activity {
         scroll.addView(root);
 
         TextView title = new TextView(this);
-        title.setText("XHook 0.4.0");
+        title.setText("XHook 0.4.2");
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f);
         title.setTextColor(Color.BLACK);
         root.addView(title);
@@ -126,7 +126,7 @@ public final class SettingsActivity extends Activity {
                 "阻止点底栏 Home（<=12.43）或双击首页顶栏（12.45+）触发意外刷新跳顶。",
                 Config.KEY_BLOCK_HOME_RESELECT, true);
         blockRefresh = addSwitch(root, "阻止回前台自动刷新",
-                "从后台/锁屏回来且已有时间线时，拦截 VIEWPORT_AWARE 与无游标 AUTO_REFRESH；冷启放行。",
+                "源头拉长回前台超时阈值，并在已有时间线时拦截 VIEWPORT_AWARE 与无游标 AUTO_REFRESH；冷启放行。",
                 Config.KEY_BLOCK_REFRESH, false);
 
         addSection(root, "机器人 / 垃圾帖规则过滤");

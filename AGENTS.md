@@ -23,7 +23,7 @@
 fuckmyphone/
 ├── shared/                 # 共享构建库 / ADB只读库 / 统一签名 / 公共桩与库 / PLAYBOOK
 ├── originos/               # OriginOS 设备侧研究（root / 内存分析 / 侧边栏直捞 / 零重启换字体 / 内屏堆叠最近任务）
-├── original-modules/       # 原创模块：实现代码全部自研，无上游代码基线（dm-silencer / drag-all / fq-fold-pad / origin-tweaks / tg-clients / vivo-freeform-resize / vivo-ime / vivo-tws-popup / vivo-workbench / vivoportal / xhook）
+├── original-modules/       # 原创模块：实现代码全部自研，无上游代码基线（dm-silencer / drag-all / fq-fold-pad / origin-tweaks / tg-clients / vivo-freeform-resize / vivo-ime / vivo-power-insight / vivo-smartshot-clean / vivo-tws-popup / vivo-workbench / vivoportal / xhook）
 ├── upstream-derived/       # 上游二改：薄补丁、双入口合包与整树维护源码（xhs-quietbox / bili-innocent / coolapk-purifier / ding-vector / zhihu-zhiliao / qqmod / liquidtab-mine / nuke）
 ├── forks/                  # [主仓 .gitignore 屏蔽] 各 Fork 与上游参考（内部各自独立 .git，不入主仓）
 └── cache/                  # [主仓 .gitignore 屏蔽] 唯一 jadx 1.5.6 / 宿主 APK / 底座 APK / 分区镜像 / scratch
@@ -55,12 +55,13 @@ fuckmyphone/
 | `original-modules/vivo-freeform-resize/` | OriginOS 7 小窗无极自由调比例（纯 `com.android.systemui` WMShell，零 `system_server` Hook，支持实时开关，`build.sh`，libxposed 102） | 活跃 | [original-modules/vivo-freeform-resize/README.md](original-modules/vivo-freeform-resize/README.md) |
 | `original-modules/vivo-ime/` | vivo 输入法 Pro（`com.vivo.ai.ime.nex`）增强模块（`build.sh`，当前 `0.2.2` 双版本） | 活跃 | [original-modules/vivo-ime/README.md](original-modules/vivo-ime/README.md) |
 | `original-modules/vivo-power-insight/` | 耗电洞察：Root 只读直连 OriginOS 7 PIE 功耗库与内核 fuelsummary 节点，全维耗电/流量/充电协议/30秒温度采样展示、Material You 界面与多次历史快照对比归档（Gradle + Compose） | 活跃 | [original-modules/vivo-power-insight/README.md](original-modules/vivo-power-insight/README.md) |
-| `original-modules/vivo-tws-popup/` | OriginOS 7 原生蓝牙全系弹窗：纯 `com.android.vivo.tws.vivotws` 进程内监听（免 Hook 蓝牙服务、免重启）、AirPods 三电量 BLE 短扫与配置预览 App（`build.sh`，libxposed 102） | 活跃 | [original-modules/vivo-tws-popup/README.md](original-modules/vivo-tws-popup/README.md) |
+| `original-modules/vivo-smartshot-clean/` | OriginOS 7 纯净三指截屏：三指长按跳过 3dp 引导条直接唤醒无预设框区域截屏，杜绝 0 像素容差误截成一条线，保留原厂 9151 线性马达震动（纯 `com.vivo.smartshot`，零混淆、免重启，`build.sh`，libxposed 102） | 活跃 | [original-modules/vivo-smartshot-clean/README.md](original-modules/vivo-smartshot-clean/README.md) |
+| `original-modules/vivo-tws-popup/` | OriginOS 7 原生蓝牙全系弹窗（当前 `0.2.0`）：纯 `com.android.vivo.tws.vivotws` 进程内监听（免 Hook 蓝牙服务、免重启）、Android Metadata + OPPO Enco/一加有界 RFCOMM + AirPods BLE 四层分体电量栈、断连防竞态与 14 款样式预览 App（`build.sh`，libxposed 102） | 活跃 | [original-modules/vivo-tws-popup/README.md](original-modules/vivo-tws-popup/README.md) |
 | `original-modules/vivoportal/` | vivo 文件库动作栏扩展 VPortal Plus（`build.sh`） | 活跃 | [original-modules/vivoportal/README.md](original-modules/vivoportal/README.md) |
-| `original-modules/vivo-workbench/` | OriginOS 7 原子工作台、外屏四分屏与扇形最近任务增强：外屏工作台解锁（含外屏小窗顶栏弹出菜单）、进入只开当前应用、控制中心「打开工作台」磁贴、外屏四分屏（2→4 槽 + WMShell 3~4 窗放行）及内屏扇形最近任务左右滑删+过滤死进程+堆叠态启动动画修复（纯 SystemUI + Recents + Launcher，不含 `system`，当前 `0.3.5`，`build.sh`，libxposed 102） | 活跃 | [original-modules/vivo-workbench/README.md](original-modules/vivo-workbench/README.md) |
-| `original-modules/xhook/` | X/Twitter 去广告与抓视频（Gradle，libxposed 102） | 稳定维护 | [original-modules/xhook/README.md](original-modules/xhook/README.md) |
-| `upstream-derived/xhs-quietbox/` | 静盒×小红书源码补丁构建（驱动 `forks/quietbox`，当前 `0.9.34` 适配国服 9.56.0） | 活跃 | [upstream-derived/xhs-quietbox/README.md](upstream-derived/xhs-quietbox/README.md) |
-| `upstream-derived/bili-innocent/` | Bilibili-Innocent r9 源码底座与 r10 双入口合包 | 活跃 | [upstream-derived/bili-innocent/README.md](upstream-derived/bili-innocent/README.md) |
+| `original-modules/vivo-workbench/` | **OriginOS 交互工具箱（五合一套件，当前 `0.4.0`）**：融合原子工作台/外屏四分屏/扇形最近任务 + 小窗无极调比例 + 纯净三指截屏 + 文件库 VPortal Plus + vivo 输入法 Pro 增强（6 作用域：`systemui`/`recents`/`launcher2`/`smartshot`/`vportal`/`ai.ime.nex`，零 `system_server`，带统一子开关控制面板，`build.sh`，libxposed 102） | 活跃 | [original-modules/vivo-workbench/README.md](original-modules/vivo-workbench/README.md) |
+| `original-modules/xhook/` | X/Twitter 去广告与抓视频（Gradle，libxposed 102，当前 `0.4.2` 适配 X 12.46.1） | 稳定维护 | [original-modules/xhook/README.md](original-modules/xhook/README.md) |
+| `upstream-derived/xhs-quietbox/` | 静盒×小红书源码补丁构建（驱动 `forks/quietbox`，当前 `0.9.35` 基于上游 `v0.9.16`/`3a148a44` 适配国服 9.56.0） | 活跃 | [upstream-derived/xhs-quietbox/README.md](upstream-derived/xhs-quietbox/README.md) |
+| `upstream-derived/bili-innocent/` | Bilibili-Innocent `v1.2.3` (`55a98d2b`) r11 源码底座与双入口合包 | 活跃 | [upstream-derived/bili-innocent/README.md](upstream-derived/bili-innocent/README.md) |
 | `upstream-derived/coolapk-purifier/` | 酷安 16.7.3 逆向与净化双入口合包 | 稳定维护 | [upstream-derived/coolapk-purifier/README.md](upstream-derived/coolapk-purifier/README.md) |
 | `upstream-derived/ding-vector/` | 钉钉 Ding 1.18 上游全量保留 + Vector 放行补丁合体版 | 活跃 | [upstream-derived/ding-vector/README.md](upstream-derived/ding-vector/README.md) |
 | `upstream-derived/zhihu-zhiliao/` | 知了（Zhiliao）× 知乎 11.14.0 源码补丁构建（驱动 `forks/zhiliao`，当前 `26.02.03-adapt1` 全量 15 项修复） | 活跃 | [upstream-derived/zhihu-zhiliao/README.md](upstream-derived/zhihu-zhiliao/README.md) |
@@ -78,9 +79,9 @@ fuckmyphone/
 
 | 本地路径 | 上游 Git 地址 | 基准版本 / Commit | 许可 | 换机还原 / 本地状态说明 |
 |---|---|---|---|---|
-| `forks/quietbox/` | <https://codefloe.com/quiet-tools/quietbox.git> | tag `v0.9.13` (`1844b0040676`) | MIT | 直接运行 `sh upstream-derived/xhs-quietbox/build-src.sh` 自动克隆并叠加 `upstream-derived/xhs-quietbox/` 中的本地补丁 |
-| `forks/xposed-core/` | <https://codefloe.com/quiet-tools/xposed-core.git> | `c2a95fff8081` | MIT | 同上，`build-src.sh` 自动克隆（`quietbox` 复合构建依赖） |
-| `forks/innocent/` | <https://github.com/jichuo1/Bilibili_Innocent_Lab.git> | `main` `3418e18ed1c8` + `local/r8-main`（r9 源码恢复点 `42668c47`） | GPL-3.0 | 检出 `3418e18ed1c8` 后应用主仓 `upstream-derived/bili-innocent/source-main-3418e18-local-r9.patch` 与 `source-main-3418e18-r9-new-files/` 即可还原当前综合合并源码（分享双入口 + 折叠 + 直播间广告图 + 弹幕标记/跳转 + r9 标记安装/对齐修复）；r8 的 patch 与 new-files 以及 v1.2.2 的 r3/r5/r7 补丁保留作历史对照 |
+| `forks/quietbox/` | <https://codefloe.com/quiet-tools/quietbox.git> | `main` `3a148a44dbb8`（含 `v0.9.16`） | MIT | 直接运行 `sh upstream-derived/xhs-quietbox/build-src.sh` 自动克隆并叠加 `upstream-derived/xhs-quietbox/` 中的本地补丁 |
+| `forks/xposed-core/` | <https://codefloe.com/quiet-tools/xposed-core.git> | `main` `59ef1865ead2`（含 `v0.8.1`） | MIT | 同上，`build-src.sh` 自动克隆（`quietbox` 复合构建依赖） |
+| `forks/innocent/` | <https://github.com/jichuo1/Bilibili_Innocent_Lab.git> | `v1.2.3` `55a98d2b8418` + `local/r11-v1.2.3` (`2e5bbf7c`) | GPL-3.0 | 检出 `55a98d2b8418` 后应用主仓 `upstream-derived/bili-innocent/source-main-55a98d2b-local-r11.patch` 与 `source-main-55a98d2b-r11-new-files/` 即可还原当前 r11 合并源码（9.18/9.20 分享双入口 + 折叠 + 直播间广告图 + 弹幕标记/跳转）；历史 r3/r5/r7/r8/r9 补丁保留作对照 |
 | `forks/zhiliao/` | <https://github.com/shatyuka/Zhiliao.git> | `26.02.03` (`988eac3efb5d`) | GPL-3.0 | 直接运行 `sh upstream-derived/zhihu-zhiliao/build-src.sh` 自动套用 `upstream-derived/zhihu-zhiliao/patches/adapt-zhihu-11.14.0.patch` 与自有签名并构建 |
 | ~~`forks/DouAi/`~~（已迁移） | <https://github.com/yudigaga/DouAi.git> | 41.2 融合版参考 | — | 适配源码见 [Nuke 本地台账](upstream-derived/nuke/UPSTREAM.md) 与 `shared/tools/douyin/`。迁移文档可从主仓 Git 历史 `74680d2`、`b91b663` 查阅 |
 | `forks/Doula/` | <https://github.com/jhihhe/Doula-Douyin-LSPosed.git> | — | — | 只读参考（抖音模块功能与 UI 参考） |

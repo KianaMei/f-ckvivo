@@ -1,6 +1,6 @@
 id=nukeapp-oss
 name=NukeApp-OSS
-version=0.1.23
-versionCode=27
+version=0.1.24
+versionCode=28
 author=dartcv
 description=NukeApp-OSS Zygisk + LSPlant, scoped to com.ss.android.ugc.aweme

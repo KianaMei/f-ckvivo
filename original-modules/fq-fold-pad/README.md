@@ -5,7 +5,12 @@
 LSPosed / Vector 模块，目标包 `com.dragon.read`。
 **实测机：vivo X Fold6（V2545A / PD2545，内屏 2312×2504、外屏 1120×2528，Android 17），番茄 7.4.3.32。**
 
-成品：`dist/fq-fold-pad-1.4.0.apk`（已签名）。
+成品：`dist/fq-fold-pad-1.4.1.apk`（已签名，归档副本见 `cache/scratch/fq-fold-pad-1.4.1.apk`）。
+
+> **1.4.1 修复（2026-11-29）：内屏双列看书 → 合盖切外屏 → 退出阅读页后书架被强制横屏的死循环**
+> - **根因 1（后台 Activity 残留横屏锁）**：内屏打开书架（`MainActivity`）进入阅读页后，合盖切外屏时只有前台 `ReaderActivity` 收到 `onConfigurationChanged` 清掉了 `SENSOR_LANDSCAPE`，底层已停止的 `MainActivity` 仍带着 `SENSOR_LANDSCAPE`；退出阅读页瞬间 WMS 先把外屏拉横。
+> - **根因 2（`isInnerConfiguration` 误判死循环）**：旧版用 `smallestScreenWidthDp >= 600 || screenWidthDp >= 600` 判内屏；外屏一旦被拉成横屏（`2528×1120 @520dpi`，`screenWidthDp ≈ 778dp >= 600`，但 `smallestScreenWidthDp` 仍是 `345dp`），模块把横屏外屏误判成内屏并继续锁死横屏。
+> - **修法**：① 内外屏判定严格只认 `smallestScreenWidthDp >= 600`（缺失时用 `min(w, h)` 短边），优先读当前 Activity 的 `Configuration`；② 弱引用台账 `FORCED_ACTIVITIES` 记录每个内屏期间设过横屏的 Activity 及其原始方向，合盖切外屏（`onConfigurationChanged` / `onStart` / `onResume` / `finish`）时**立即批量还原所有存活 Activity（含底层书架）的原始方向**；③ 同步补齐 `L1` 布尔 `getConfig()` 外屏门控、`AndroidPadDoublePage` 构造器 `(false, true)` 参数对齐及 `S1 xm5.d2.a` 外屏复位。
 
 > **行为约定（1.4.0 起）**
 > - **内屏（展开）**：平板布局 + 阅读页双列 + 横屏判定，全套生效。

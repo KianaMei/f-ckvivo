@@ -22,7 +22,7 @@ clone_or_pull() {
     mkdir -p "$(dirname "$dir")"
     git -c http.sslBackend=openssl clone --depth 50 "$repo" "$dir"
   else
-    git -C "$dir" fetch --tags origin
+    git -C "$dir" -c http.sslBackend=openssl fetch --tags origin
     # 工作区带着本地补丁时不能 pull（会覆盖改动）；只在干净树上快进。
     if [ -z "$(git -C "$dir" status --porcelain)" ]; then
       git -C "$dir" merge --ff-only "origin/$(git -C "$dir" rev-parse --abbrev-ref HEAD)" || true
@@ -51,7 +51,7 @@ certificateSha256=$cert_sha256
 EOF
 
 # Overlay 3: SDK 路径同步到复合构建两端
-win_sdk=$(w "$android_sdk" | sed 's/\\/\\\\/g')
+win_sdk=$(w "$android_sdk" | sed 's/\\/\\\\/g; s/:/\\:/g')
 printf 'sdk.dir=%s\n' "$win_sdk" > "$src/local.properties"
 cp "$src/local.properties" "$core/local.properties"
 
@@ -72,8 +72,10 @@ fi
 
 # 构建
 cd "$src"
-XPOSED_CORE_PATH="$core" ./gradlew :app:assembleRelease --no-daemon
-apk="$src/app/build/outputs/apk/release/quietbox-$(sed -n 's/.*versionName "\([^"]*\)".*/\1/p' app/build.gradle | head -1).apk"
+XPOSED_CORE_PATH="$core" ./gradlew :app:assembleRelease --no-daemon --max-workers=2
+mod_ver=$(sed -n 's/^[[:space:]]*moduleVersion[[:space:]]*=[[:space:]]*//p' gradle.properties 2>/dev/null | tr -d '\r' | head -1)
+[ -n "$mod_ver" ] || mod_ver=$(sed -n 's/.*versionName "\([^"]*\)".*/\1/p' app/build.gradle | head -1)
+apk="$src/app/build/outputs/apk/release/quietbox-${mod_ver}.apk"
 [ -f "$apk" ] || { echo "release apk not found: $apk" >&2; exit 1; }
 
 # 验收：签名指纹、4K 对齐、打包 anchors.json 与源码一致

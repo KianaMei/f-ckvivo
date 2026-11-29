@@ -2,7 +2,12 @@
 
 > 仓库规则与设备红线见 [AGENTS.md](../../AGENTS.md)。
 
-> **最新进度（2026-11-27，XHook `0.4.1` / `versionCode 15`，已编译验签待授权装机）**：
+> **最新进度（2026-11-29，XHook `0.4.2` / `versionCode 16`，已编译验签待授权装机）**：
+> - **`0.4.2` 上游融合更新（零自有功能丢失）**：
+>   1. **X 12.46.1 Media3 `ExoPlayer` 兼容**（融合 `x-video-save@3f3759c2` 思路）：`PlayerTracker.findExoPlayerImpl()` 优先探测 `j0`/`i0`，以「非抽象 `ExoPlayer` 子类 + `isPlaying()` + 唯一 `MediaItem/LocalConfiguration` getter」为主判据（`TextureView` 降为旧版加分项与可选兜底，搭配 `Looper` 唯一字段精准消歧），彻底修复 X `12.46.1` 移除 `ExoPlayerImpl` 独立 `TextureView` 字段并迁至 `i0` 后失效的问题；
+>   2. **回前台自动刷新源头超时拉长**（融合 `piko@2ea758ba` 思路）：`FeatureSwitchHook` 新增 Hook `getInt`/`peekInt`/`getLong`/`peekLong`，在开启 `block_refresh`（阻止回前台自动刷新）时将 `timeline_auto_refresh_on_foreground_timeout_millis` 从源头拉长至 `Integer.MAX_VALUE / 2`（约 12.4 天，防毫秒加法溢出），与 `RefreshGuard` 协同阻断；继续刻意不触碰 `android_webview_grok_tab_enabled` 以完整兼容 LiquidTab 5 槽底栏；
+>   3. 设置页标题与提示同步至 `XHook 0.4.2`，产物落至 `cache/scratch/XHook-0.4.2-debug.apk`（`zipalign -c -p 4` + `apksigner verify` 同签 `1990df77…7212fb` 通过）。
+> - **历史进展（2026-11-27，XHook `0.4.1` / `versionCode 15`）**：
 > - **机上现状**：设备运行 `com.twitter.android` **`12.45.1-prod.01`** (`312451001`) + `dev.xhook` **`0.4.0` (`14`，SHA-256 `ad744ffc…252ab`)** + `io.github.offlineglass` (`LiquidTab 2.1.2-mine9` / `289`)，LSPosed 2.2.1 均启用。
 > - **`0.4.1` 实测热修（修复 `0.4.0` 装机后下载按钮不见的问题）**：
 >   1. `PlayerButtons.DragController` 在按钮 `View.GONE` 时读 `button.getWidth()==0` 算出 `leftMargin = screenWidth - 12dp` 把按钮推出右边界外，且 `GONE -> VISIBLE` 未重算位置；现改为 `lp.width` 兜底 + 布局变更/显隐切换自动钳制并置顶（默认 `sidePad=16dp`、`bottomSafe=156dp`、`x=1.0, y=0.62`）；

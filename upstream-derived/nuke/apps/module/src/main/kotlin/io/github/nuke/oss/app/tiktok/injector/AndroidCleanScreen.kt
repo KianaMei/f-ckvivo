@@ -1,21 +1,28 @@
 package io.github.nuke.oss.app.tiktok.injector
 
+import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.view.MotionEvent
+import android.view.SurfaceView
+import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RelativeLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import io.github.nuke.oss.app.shared.activity.ResumedActivity
+import io.github.nuke.oss.app.tiktok.sdk.feed.FeedPanelTracker
 import io.github.nuke.oss.app.tiktok.sdk.screen.CleanNode
 import io.github.nuke.oss.app.tiktok.sdk.screen.CleanPlan
 import io.github.nuke.oss.app.tiktok.sdk.screen.CleanScreen
+import io.github.nuke.oss.app.tiktok.sdk.screen.isCenteredVideoBounds
+import io.github.nuke.oss.app.tiktok.sdk.screen.isCommentContainerClass
 import io.github.nuke.oss.hook.api.HookCapability
 import io.github.nuke.oss.hook.api.HookSpec
 import io.github.nuke.oss.runtime.FeatureScope
@@ -73,6 +80,17 @@ internal class AndroidCleanScreen : CleanScreen {
     }
 
     override fun restore() { main.post { restoreNow() } }
+
+    override fun hasCenteredMediaSurface(): Boolean {
+        val decor = activities.get()?.window?.decorView?.rootView ?: return false
+        return hasCenteredMediaSurfaceIn(decor)
+    }
+
+    override fun isCommentPanelVisible(): Boolean =
+        isCommentOverlayVisible(activities.get()?.window?.decorView?.rootView)
+
+    override fun currentPageIdentity(): String? =
+        FeedPanelTracker.currentPageIdentity(activities.get()?.window?.decorView?.rootView)
 
     private fun enforceHiddenNow() {
         for (entry in faded) {
@@ -157,6 +175,88 @@ internal class AndroidCleanScreen : CleanScreen {
         return false
     }
 
+}
+
+internal fun isCommentOverlayVisible(root: View?): Boolean {
+    if (root == null || !root.isAttachedToWindow) return false
+    val rect = Rect()
+    fun walk(node: View): Boolean {
+        if (!node.isAttachedToWindow || node.visibility != View.VISIBLE || node.alpha <= 0.05f || !node.isShown) {
+            return false
+        }
+        if (isCommentContainerClass(node.javaClass.name) && node.width > 0 && node.height > 0) {
+            if (node.getGlobalVisibleRect(rect) && rect.width() > 0 && rect.height() > 0) {
+                return true
+            }
+        }
+        if (node is ViewGroup) {
+            for (index in 0 until node.childCount) {
+                if (walk(node.getChildAt(index))) return true
+            }
+        }
+        return false
+    }
+    return walk(root)
+}
+
+internal fun hasCenteredMediaSurfaceIn(root: View): Boolean {
+    val rootVisible = Rect()
+    if (!root.getGlobalVisibleRect(rootVisible)) return false
+    val rootWidth = rootVisible.width().coerceAtLeast(1)
+    val rootHeight = rootVisible.height().coerceAtLeast(1)
+    val centerX = rootVisible.centerX()
+    val centerY = rootVisible.centerY()
+
+    val videoSurfaces = ArrayList<View>()
+    val photoSurfaces = ArrayList<View>()
+
+    fun collect(view: View) {
+        if (!view.isAttachedToWindow || view.visibility != View.VISIBLE || !view.isShown || view.alpha <= 0.05f) return
+        when {
+            view is SurfaceView -> {
+                if (runCatching { view.holder?.surface?.isValid != false }.getOrDefault(true)) {
+                    videoSurfaces += view
+                }
+            }
+            view is TextureView -> {
+                if (runCatching { view.isAvailable }.getOrDefault(true)) {
+                    videoSurfaces += view
+                }
+            }
+            view is ImageView || view.javaClass.simpleName.contains("Skity", ignoreCase = true) -> {
+                photoSurfaces += view
+            }
+        }
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) collect(view.getChildAt(index))
+        }
+    }
+
+    collect(root)
+    val rect = Rect()
+    for (surface in videoSurfaces) {
+        if (!surface.getGlobalVisibleRect(rect)) continue
+        if (isCenteredVideoBounds(
+                rootVisible.top, rootWidth, rootHeight, centerX, centerY,
+                rect.left, rect.top, rect.right, rect.bottom, allowWidescreenBand = true,
+            )
+        ) {
+            return true
+        }
+    }
+    if (FeedPanelTracker.hasVisibleVerticalViewPager(root)) {
+        for (photo in photoSurfaces) {
+            if (!photo.getGlobalVisibleRect(rect)) continue
+            if (isCenteredVideoBounds(
+                    rootVisible.top, rootWidth, rootHeight, centerX, centerY,
+                    rect.left, rect.top, rect.right, rect.bottom, allowWidescreenBand = false,
+                )
+            ) {
+                return true
+            }
+        }
+    }
+    return false
 }
 
 private fun idNameOf(view: View): String? =

@@ -1,12 +1,21 @@
 package io.github.nuke.oss.app.tiktok.sdk.media
 
 import io.github.nuke.oss.app.shared.media.DownloadCancelled
+import io.github.nuke.oss.app.shared.media.MediaNaming
 import java.io.File
 import java.util.Base64
+import java.util.Locale
+import java.util.UUID
 
 // What a downloaded file turned out to be, from its first bytes.
 internal data class MediaFileType(val mime: String, val extension: String) {
     companion object {
+        private val STATIC_TRANSCODE_MIMES = setOf("image/avif", "image/heic", "image/heif", "image/webp")
+        private val KNOWN_MEDIA_EXTENSIONS = setOf(
+            "jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "avif", "vvic",
+            "mp4", "m4a", "mp3", "aac", "ogg", "wav", "flac",
+        )
+
         // Throws IllegalStateException for a format that is not recognized, so an unknown file is never saved as one.
         fun detect(header: ByteArray, audio: Boolean = false): MediaFileType {
             fun text(offset: Int, length: Int) = if (header.size >= offset + length) String(header, offset, length, Charsets.US_ASCII) else ""
@@ -29,11 +38,97 @@ internal data class MediaFileType(val mime: String, val extension: String) {
                     // msf1 is a HEIF image sequence: an animated sticker, coded as HEVC frames. It is named apart so
                     // the saver can turn it into a GIF instead of storing a still the gallery shows one frame of.
                     "msf1" -> MediaFileType("image/heif-sequence", "heif")
-                    "avif", "avis" -> MediaFileType("image/avif", "avif")
+                    "avif" -> MediaFileType("image/avif", "avif")
+                    "avis" -> MediaFileType("image/avif-sequence", "avif")
                     "M4A ", "M4B ", "mp4a" -> MediaFileType("audio/mp4", "m4a")
                     else -> if (audio) MediaFileType("audio/mp4", "m4a") else MediaFileType("video/mp4", "mp4")
                 }
                 else -> error("Unsupported media format")
+            }
+        }
+
+        // Extended WebP (VP8X) sets bit 0x02 at byte 20 for animation, or carries an ANIM chunk.
+        fun isAnimatedWebp(header: ByteArray): Boolean {
+            if (header.size < 16) return false
+            if (String(header, 0, 4, Charsets.US_ASCII) != "RIFF" ||
+                String(header, 8, 4, Charsets.US_ASCII) != "WEBP"
+            ) return false
+            if (header.size >= 21 && String(header, 12, 4, Charsets.US_ASCII) == "VP8X") {
+                if ((header[20].toInt() and 0x02) != 0) return true
+            }
+            for (offset in 12..header.size - 4) {
+                if (header[offset] == 'A'.code.toByte() &&
+                    header[offset + 1] == 'N'.code.toByte() &&
+                    header[offset + 2] == 'I'.code.toByte() &&
+                    header[offset + 3] == 'M'.code.toByte()
+                ) {
+                    return true
+                }
+            }
+            return false
+        }
+
+        // Preserves native GIFs, animated WebPs and animated sequences untouched (never flattens them to static JPEG).
+        fun shouldTranscodeToJpeg(type: MediaFileType, header: ByteArray): Boolean {
+            if (type.mime == "image/gif") return false
+            if (type.mime == "image/webp" && isAnimatedWebp(header)) return false
+            return type.mime in STATIC_TRANSCODE_MIMES
+        }
+
+        // Ensures the saved filename always matches the detected extension without doubling mismatched extensions
+        // (e.g. a template carrying ".png" saved as an actual ".gif" becomes "<stem>.gif", not "<stem>.png.gif").
+        fun resolveFileName(name: String?, prefix: String, extension: String): String {
+            val trimmed = name?.trim()?.takeIf { it.isNotEmpty() }?.take(MediaNaming.MAX_BYTES)
+                ?: return "${prefix}_${UUID.randomUUID()}.$extension"
+            val dot = trimmed.lastIndexOf('.')
+            if (dot > 0 && dot < trimmed.length - 1) {
+                val tail = trimmed.substring(dot + 1).lowercase(Locale.ROOT)
+                if (tail == extension.lowercase(Locale.ROOT) || tail in KNOWN_MEDIA_EXTENSIONS) {
+                    return "${trimmed.substring(0, dot)}.$extension"
+                }
+            }
+            return "$trimmed.$extension"
+        }
+    }
+}
+
+// Storage budget checks for downloads: replaces a fixed 128 MiB video ceiling with free-space verification
+// plus safe hard bounds so long HD videos download reliably without ever exhausting device storage.
+internal object DownloadStoragePolicy {
+    const val MAX_VIDEO_BYTES = 2L * 1024 * 1024 * 1024 // 2 GiB
+    const val MAX_AUDIO_BYTES = 256L * 1024 * 1024      // 256 MiB
+    const val MAX_IMAGE_BYTES = 128L * 1024 * 1024      // 128 MiB
+    const val MIN_FREE_RESERVE_BYTES = 64L * 1024 * 1024 // 64 MiB headroom
+
+    fun maxAllowedBytes(audio: Boolean, isVideo: Boolean): Long = when {
+        audio -> MAX_AUDIO_BYTES
+        isVideo -> MAX_VIDEO_BYTES
+        else -> MAX_IMAGE_BYTES
+    }
+
+    fun checkExpectedSize(expectedBytes: Long, usableBytes: Long?, audio: Boolean, isVideo: Boolean) {
+        val limit = maxAllowedBytes(audio, isVideo)
+        if (expectedBytes > 0L) {
+            require(expectedBytes <= limit) {
+                "Media size ($expectedBytes bytes) exceeds limit (${limit / (1024 * 1024)} MiB)"
+            }
+        }
+        if (usableBytes != null) {
+            val required = if (expectedBytes > 0L) expectedBytes + MIN_FREE_RESERVE_BYTES else MIN_FREE_RESERVE_BYTES
+            check(usableBytes >= required) {
+                "Insufficient storage space (available=${usableBytes / (1024 * 1024)} MiB, required=${required / (1024 * 1024)} MiB)"
+            }
+        }
+    }
+
+    fun checkDownloadedSize(downloadedBytes: Long, usableBytes: Long?, audio: Boolean, isVideo: Boolean) {
+        val limit = maxAllowedBytes(audio, isVideo)
+        require(downloadedBytes <= limit) {
+            "Media exceeds ${limit / (1024 * 1024)} MiB"
+        }
+        if (usableBytes != null) {
+            check(usableBytes >= MIN_FREE_RESERVE_BYTES) {
+                "Insufficient storage space remaining (${usableBytes / (1024 * 1024)} MiB)"
             }
         }
     }

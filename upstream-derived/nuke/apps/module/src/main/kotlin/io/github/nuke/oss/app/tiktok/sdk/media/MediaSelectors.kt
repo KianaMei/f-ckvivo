@@ -33,7 +33,8 @@ internal object MediaSelectors {
     private val awemeTypeAlias = NamedFieldAlias("awemeType", "aweme_type")
     private val imagesField = SerializedField("images")
     private val imageInfosField = SerializedField("image_infos")
-    private val imagesAlias = NamedFieldAlias("images", "imageInfos", "image_infos")
+    private val imagesOnlyAlias = NamedFieldAlias("images")
+    private val imageInfosAlias = NamedFieldAlias("imageInfos", "image_infos")
     private val videoField = NamedFieldAlias("video")
 
     private val bitRateField = SerializedField("bit_rate")
@@ -72,6 +73,7 @@ internal object MediaSelectors {
     private val downloadUrlListSerialized = SerializedField("download_url_list")
 
     private val PHOTO_AWEME_TYPES = setOf(2, 68, 163)
+    private val EXPLICIT_VIDEO_AWEME_TYPES = setOf(0, 4, 51, 55, 58, 61, 107, 109, 117, 135, 155)
     private val GEAR_HEIGHT_REGEX = Regex("(?<!\\d)(\\d{3,4})(?!\\d)")
 
     private data class VideoCandidate(
@@ -107,9 +109,12 @@ internal object MediaSelectors {
             path.endsWith(".flac")
     }
 
-    // Photo posts often carry a dummy BGM video object. Detecting photo posts first ensures
-    // they save their pictures / live photos instead of downloading the background music track.
+    // Photo posts often carry a dummy BGM video object, whereas newer Douyin builds can attach
+    // cover/preview entries under image_infos (or placeholder images) on normal videos. Guard
+    // explicit video types and playable videos against being misclassified as image posts.
     internal fun isPhotoPost(aweme: Any): Boolean {
+        val type = readInt(aweme, awemeTypeField, awemeTypeAlias)
+        if (type != null && type in PHOTO_AWEME_TYPES) return true
         if (callBool(isMultiImageCall, aweme) ||
             callBool(isImageCall, aweme) ||
             callBool(isSlidesCall, aweme) ||
@@ -117,16 +122,40 @@ internal object MediaSelectors {
         ) {
             return true
         }
-        val type = readInt(aweme, awemeTypeField, awemeTypeAlias)
-        if (type != null && type in PHOTO_AWEME_TYPES) return true
-        return extractImageList(aweme).isNotEmpty()
+        val hasPlayableVideo = hasPlayableVideo(aweme)
+        if (type != null && type in EXPLICIT_VIDEO_AWEME_TYPES && hasPlayableVideo) {
+            return false
+        }
+        val primaryImages = extractPrimaryImageList(aweme)
+        if (hasPlayableVideo) {
+            // When aweme_type is absent/unknown and a real video exists, never trust auxiliary
+            // image_infos thumbnails; require non-empty primary images with actual image URLs.
+            return primaryImages.any { extractImageUrls(it).isNotEmpty() }
+        }
+        return primaryImages.isNotEmpty() || extractImageInfosList(aweme).isNotEmpty()
     }
 
-    internal fun extractImageList(aweme: Any): List<Any> {
+    private fun hasPlayableVideo(aweme: Any): Boolean {
+        val video = runCatching { getVideoCall.of(aweme)?.invoke(aweme) }.getOrNull()
+            ?: runCatching { videoField.of(aweme)?.get(aweme) }.getOrNull()
+            ?: return false
+        return selectVideoUrls(video).isNotEmpty()
+    }
+
+    internal fun extractImageList(aweme: Any): List<Any> =
+        extractPrimaryImageList(aweme).ifEmpty { extractImageInfosList(aweme) }
+
+    private fun extractPrimaryImageList(aweme: Any): List<Any> {
         val raw = runCatching { imagesField.of(aweme)?.get(aweme) as? List<*> }.getOrNull()?.takeIf { it.isNotEmpty() }
-            ?: runCatching { imageInfosField.of(aweme)?.get(aweme) as? List<*> }.getOrNull()?.takeIf { it.isNotEmpty() }
-            ?: runCatching { imagesAlias.of(aweme)?.get(aweme) as? List<*> }.getOrNull()?.takeIf { it.isNotEmpty() }
+            ?: runCatching { imagesOnlyAlias.of(aweme)?.get(aweme) as? List<*> }.getOrNull()?.takeIf { it.isNotEmpty() }
             ?: runCatching { getImagesCall.of(aweme)?.invoke(aweme) as? List<*> }.getOrNull()?.takeIf { it.isNotEmpty() }
+            ?: return emptyList()
+        return raw.filterNotNull()
+    }
+
+    private fun extractImageInfosList(aweme: Any): List<Any> {
+        val raw = runCatching { imageInfosField.of(aweme)?.get(aweme) as? List<*> }.getOrNull()?.takeIf { it.isNotEmpty() }
+            ?: runCatching { imageInfosAlias.of(aweme)?.get(aweme) as? List<*> }.getOrNull()?.takeIf { it.isNotEmpty() }
             ?: runCatching { getImageInfosCall.of(aweme)?.invoke(aweme) as? List<*> }.getOrNull()?.takeIf { it.isNotEmpty() }
             ?: return emptyList()
         return raw.filterNotNull()

@@ -14,14 +14,17 @@ import dev.xhook.Runtime;
  * 源头 FeatureSwitch 净化（零混淆类名依赖）。
  *
  * <p>Hook {@code com.x.featureswitches.FeatureSwitchesRepositoryImpl} 的
- * {@code getBoolean} 与 {@code peekBoolean}，按模块设置动态关闭三类开关：</p>
+ * {@code getBoolean} / {@code peekBoolean} 与 {@code getInt} / {@code peekInt} /
+ * {@code getLong} / {@code peekLong}，按模块设置动态控制五类开关：</p>
  * <ul>
  *   <li>Google SSP 程序化广告开关（随 {@link Config#KEY_AD_FILTER}）；</li>
  *   <li>Premium 升级/付费墙/认证推销开关（随 {@link Config#KEY_HIDE_UPSELLS}）；</li>
  *   <li>帖子内 Grok 提示/分析/Imagine 开关（随 {@link Config#KEY_HIDE_GROK_PROMPTS}）
  *       —— <b>刻意不触碰 {@code android_webview_grok_tab_enabled}</b>，
  *       避免破坏 LiquidTab 对 X 底部 5 槽导航栏的槽位契约；</li>
- *   <li>12.45+ 首页顶栏双击刷新开关（随 {@link Config#KEY_BLOCK_HOME_RESELECT}）。</li>
+ *   <li>12.45+ 首页顶栏双击刷新开关（随 {@link Config#KEY_BLOCK_HOME_RESELECT}）；</li>
+ *   <li>回前台自动刷新超时阈值 {@code timeline_auto_refresh_on_foreground_timeout_millis}
+ *       （随 {@link Config#KEY_BLOCK_REFRESH}，源头拉长至约 12.4 天，与 {@link RefreshGuard} 协同）。</li>
  * </ul>
  */
 public final class FeatureSwitchHook {
@@ -30,6 +33,12 @@ public final class FeatureSwitchHook {
 
     private static final String TITLE_TAP_REFRESH_SWITCH =
             "home_timeline_navigation_tap_to_refresh_at_top_enabled";
+
+    public static final String FOREGROUND_REFRESH_TIMEOUT_SWITCH =
+            "timeline_auto_refresh_on_foreground_timeout_millis";
+
+    /** 约 12.4 天（Integer.MAX_VALUE / 2），避免在毫秒时间戳加法中触发 int 溢出。 */
+    public static final int FOREGROUND_REFRESH_TIMEOUT_MS = Integer.MAX_VALUE / 2;
 
     private static final Set<String> SSP_AD_SWITCHES = Collections.unmodifiableSet(
             new HashSet<>(Arrays.asList(
@@ -100,43 +109,88 @@ public final class FeatureSwitchHook {
             return;
         }
         installed = true;
-        int hooked = 0;
+        int boolHooked = 0;
+        int timeoutHooked = 0;
         try {
             Class<?> repo = Class.forName(REPO_CLASS, false, classLoader);
             for (Method method : repo.getDeclaredMethods()) {
                 String name = method.getName();
-                if (!"getBoolean".equals(name) && !"peekBoolean".equals(name)) {
-                    continue;
-                }
                 Class<?>[] params = method.getParameterTypes();
-                if (params.length < 1 || params[0] != String.class
-                        || method.getReturnType() != boolean.class) {
+                if (params.length < 1 || params[0] != String.class) {
                     continue;
                 }
-                method.setAccessible(true);
-                if (Runtime.hook(method, chain -> {
-                    try {
-                        Object arg0 = chain.getArg(0);
-                        if (arg0 instanceof String) {
-                            String key = (String) arg0;
-                            if (shouldForceFalse(key)) {
-                                if (LOGGED.add(key)) {
-                                    Runtime.log("FeatureSwitch forced false: " + key);
+                Class<?> ret = method.getReturnType();
+                if (("getBoolean".equals(name) || "peekBoolean".equals(name))
+                        && ret == boolean.class) {
+                    method.setAccessible(true);
+                    if (Runtime.hook(method, chain -> {
+                        try {
+                            Object arg0 = chain.getArg(0);
+                            if (arg0 instanceof String) {
+                                String key = (String) arg0;
+                                if (shouldForceFalse(key)) {
+                                    if (LOGGED.add(key)) {
+                                        Runtime.log("FeatureSwitch forced false: " + key);
+                                    }
+                                    return Boolean.FALSE;
                                 }
-                                return Boolean.FALSE;
                             }
+                        } catch (Throwable ignored) {
                         }
-                    } catch (Throwable ignored) {
+                        return chain.proceed();
+                    }) != null) {
+                        boolHooked++;
                     }
-                    return chain.proceed();
-                }) != null) {
-                    hooked++;
+                } else if (("getInt".equals(name) || "peekInt".equals(name))
+                        && (ret == int.class || ret == Integer.class)) {
+                    method.setAccessible(true);
+                    if (Runtime.hook(method, chain -> {
+                        try {
+                            Object arg0 = chain.getArg(0);
+                            if (arg0 instanceof String && shouldExtendRefreshTimeout((String) arg0)) {
+                                if (LOGGED.add(arg0 + "#int")) {
+                                    Runtime.log("FeatureSwitch extended refresh timeout(int): "
+                                            + arg0 + " -> " + FOREGROUND_REFRESH_TIMEOUT_MS);
+                                }
+                                return Integer.valueOf(FOREGROUND_REFRESH_TIMEOUT_MS);
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                        return chain.proceed();
+                    }) != null) {
+                        timeoutHooked++;
+                    }
+                } else if (("getLong".equals(name) || "peekLong".equals(name))
+                        && (ret == long.class || ret == Long.class)) {
+                    method.setAccessible(true);
+                    if (Runtime.hook(method, chain -> {
+                        try {
+                            Object arg0 = chain.getArg(0);
+                            if (arg0 instanceof String && shouldExtendRefreshTimeout((String) arg0)) {
+                                if (LOGGED.add(arg0 + "#long")) {
+                                    Runtime.log("FeatureSwitch extended refresh timeout(long): "
+                                            + arg0 + " -> " + FOREGROUND_REFRESH_TIMEOUT_MS);
+                                }
+                                return Long.valueOf(FOREGROUND_REFRESH_TIMEOUT_MS);
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                        return chain.proceed();
+                    }) != null) {
+                        timeoutHooked++;
+                    }
                 }
             }
-            Runtime.log("FeatureSwitchHook installed, hooked=" + hooked);
+            Runtime.log("FeatureSwitchHook installed, bool=" + boolHooked
+                    + " timeout=" + timeoutHooked);
         } catch (Throwable throwable) {
             Runtime.error("FeatureSwitchHook unavailable", throwable);
         }
+    }
+
+    public static boolean shouldExtendRefreshTimeout(String key) {
+        return FOREGROUND_REFRESH_TIMEOUT_SWITCH.equals(key)
+                && Runtime.bool(Config.KEY_BLOCK_REFRESH, false);
     }
 
     public static boolean shouldForceFalse(String key) {

@@ -95,9 +95,19 @@ class RecordingBars : SystemBars {
     override fun setNavigationBarTransparent() { transparentNavigation++ }
 }
 
-class FakeForeground(var name: String? = null) : Foreground {
+class FakeForeground(var name: String? = null, var focused: Boolean = true) : Foreground {
+    private val listeners = ArrayList<(String?, Boolean) -> Unit>()
     override fun install(scope: FeatureScope, featureId: String) {}
     override fun activityName() = name
+    override fun hasWindowFocus() = focused
+    override fun observe(listener: (activityName: String?, hasWindowFocus: Boolean) -> Unit) {
+        listeners += listener
+    }
+    fun transition(newName: String? = name, hasFocus: Boolean = focused) {
+        name = newName
+        focused = hasFocus
+        listeners.forEach { it(newName, hasFocus) }
+    }
 }
 
 class RecordingExit : HostExit {
@@ -163,10 +173,16 @@ internal class RecordingCleanScreen : io.github.nuke.oss.app.tiktok.sdk.screen.C
     var root: io.github.nuke.oss.app.tiktok.sdk.screen.CleanNode? = null
     val hidden = ArrayList<Pair<io.github.nuke.oss.app.tiktok.sdk.screen.CleanPlan, Boolean>>()
     var restores = 0
+    var hasMediaSurface = true
+    var commentVisible = false
+    var pageIdentity: String? = null
     override fun install(scope: FeatureScope, featureId: String) {}
     override fun snapshot() = root
     override fun hide(plan: io.github.nuke.oss.app.tiktok.sdk.screen.CleanPlan, keepClickable: Boolean) { hidden += plan to keepClickable }
     override fun restore() { restores++ }
+    override fun hasCenteredMediaSurface() = hasMediaSurface
+    override fun isCommentPanelVisible() = commentVisible
+    override fun currentPageIdentity() = pageIdentity
 }
 
 internal class RecordingOpacityScreen : io.github.nuke.oss.app.tiktok.feature.screen.OpacityScreen {

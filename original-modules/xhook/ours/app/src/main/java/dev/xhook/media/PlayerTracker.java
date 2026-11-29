@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Looper;
 import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
@@ -16,8 +17,10 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 
 import dev.xhook.Runtime;
@@ -116,7 +119,8 @@ public final class PlayerTracker {
                     + " getter=" + mediaItemGetter.getName()
                     + " cfg=" + localConfigField.getType().getSimpleName()
                     + " ctors=" + ctors
-                    + " playerView=" + (playerViewGetPlayer != null));
+                    + " playerView=" + (playerViewGetPlayer != null)
+                    + " textureField=" + (videoTextureField != null));
         } catch (Throwable throwable) {
             Runtime.error("PlayerTracker install failed", throwable);
         }
@@ -287,6 +291,9 @@ public final class PlayerTracker {
     }
 
     private static long visibleAreaByTexture(Object player, View decor, Rect rect) {
+        if (videoTextureField == null) {
+            return 0L;
+        }
         try {
             View view = (View) videoTextureField.get(player);
             if (view == null || !view.isShown()) {
@@ -348,9 +355,79 @@ public final class PlayerTracker {
         return matcher.find() ? matcher.group(1) : null;
     }
 
-    private static Class<?> findExoPlayerImpl(ClassLoader loader) {
-        List<String> names = new ArrayList<>();
+    private static final class MediaItemAccess {
+        final Method getter;
+        final Field configField;
+        final Field uriField;
+
+        MediaItemAccess(Method getter, Field configField, Field uriField) {
+            this.getter = getter;
+            this.configField = configField;
+            this.uriField = uriField;
+        }
+    }
+
+    /**
+     * 发现 Media3 ExoPlayer 实现类（兼容 X 12.41–12.45.1 的 {@code j0} 与 12.46.1 的 {@code i0}）。
+     *
+     * <p>X 12.46.1 中 {@code ExoPlayerImpl} 迁至 {@code i0} 且移除了独立 {@code TextureView} 字段，
+     * 因此以 {@code ExoPlayer} 接口继承关系 + 非抽象类 + {@code isPlaying()} +
+     * 唯一 {@code MediaItem/LocalConfiguration} getter 为主判据，{@code TextureView} 仅作旧版加分项与可选兜底。</p>
+     */
+    static Class<?> findExoPlayerImpl(ClassLoader loader) {
+        Class<?> exoPlayer = null;
+        try {
+            exoPlayer = Class.forName("androidx.media3.exoplayer.ExoPlayer", false, loader);
+        } catch (Throwable ignored) {
+        }
+        Class<?> looperFallback = null;
+        Class<?> anyExoFallback = null;
+        for (String name : candidateExoPlayerNames()) {
+            try {
+                Class<?> c = Class.forName("androidx.media3.exoplayer." + name, false, loader);
+                if (!isConcreteExoPlayerCandidate(c, exoPlayer)) {
+                    continue;
+                }
+                if (findMediaItemAccess(c) == null) {
+                    continue;
+                }
+                if (findUniqueFieldByType(c, TextureView.class) != null) {
+                    return c;
+                }
+                if (exoPlayer != null) {
+                    if (findUniqueFieldByType(c, Looper.class) != null) {
+                        if (looperFallback == null) {
+                            looperFallback = c;
+                        }
+                        if ("i0".equals(name) || "j0".equals(name)) {
+                            return c;
+                        }
+                    } else if (anyExoFallback == null) {
+                        anyExoFallback = c;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return looperFallback != null ? looperFallback : anyExoFallback;
+    }
+
+    static boolean isConcreteExoPlayerCandidate(Class<?> candidate, Class<?> exoPlayerInterface) {
+        if (candidate == null
+                || candidate.isInterface()
+                || Modifier.isAbstract(candidate.getModifiers())) {
+            return false;
+        }
+        if (exoPlayerInterface != null && !exoPlayerInterface.isAssignableFrom(candidate)) {
+            return false;
+        }
+        return findIsPlaying(candidate) != null;
+    }
+
+    private static List<String> candidateExoPlayerNames() {
+        Set<String> names = new LinkedHashSet<>();
         names.add("j0");
+        names.add("i0");
         for (char a = 'a'; a <= 'z'; a++) {
             names.add(String.valueOf(a));
         }
@@ -362,21 +439,23 @@ public final class PlayerTracker {
                 names.add("" + a + d);
             }
         }
-        for (String name : names) {
-            try {
-                Class<?> c = Class.forName("androidx.media3.exoplayer." + name, false, loader);
-                if (findUniqueFieldByType(c, TextureView.class) != null
-                        && findIsPlaying(c) != null) {
-                    return c;
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-        return null;
+        return new ArrayList<>(names);
     }
 
     private static boolean resolvePlayerAccess(Class<?> impl) {
         videoTextureField = findUniqueFieldByType(impl, TextureView.class);
+        MediaItemAccess access = findMediaItemAccess(impl);
+        if (access == null) {
+            return false;
+        }
+        access.getter.setAccessible(true);
+        mediaItemGetter = access.getter;
+        localConfigField = access.configField;
+        localConfigUriField = access.uriField;
+        return true;
+    }
+
+    private static MediaItemAccess findMediaItemAccess(Class<?> impl) {
         Method foundGetter = null;
         Field foundConfig = null;
         Field foundUri = null;
@@ -393,20 +472,16 @@ public final class PlayerTracker {
                 continue;
             }
             if (foundGetter != null) {
-                return false; // 存在歧义，安全放弃
+                return null; // 存在歧义，安全放弃
             }
             foundGetter = m;
             foundConfig = pair[0];
             foundUri = pair[1];
         }
         if (foundGetter == null) {
-            return false;
+            return null;
         }
-        foundGetter.setAccessible(true);
-        mediaItemGetter = foundGetter;
-        localConfigField = foundConfig;
-        localConfigUriField = foundUri;
-        return true;
+        return new MediaItemAccess(foundGetter, foundConfig, foundUri);
     }
 
     /**

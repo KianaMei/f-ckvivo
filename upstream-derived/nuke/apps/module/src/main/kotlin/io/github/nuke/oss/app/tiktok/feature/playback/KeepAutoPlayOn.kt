@@ -7,6 +7,7 @@ import io.github.nuke.oss.app.shared.activity.TaskScheduler
 import io.github.nuke.oss.app.shared.activity.Timers
 import io.github.nuke.oss.app.shared.dex.UsesDexQueries
 import io.github.nuke.oss.app.shared.reflect.NamedField
+import io.github.nuke.oss.app.shared.reflect.NamedFieldAlias
 import io.github.nuke.oss.app.shared.registry.HookEntry
 import io.github.nuke.oss.app.shared.settings.ChoiceOption
 import io.github.nuke.oss.app.shared.settings.NumberOption
@@ -14,8 +15,10 @@ import io.github.nuke.oss.app.shared.settings.OptionValues
 import io.github.nuke.oss.app.shared.settings.ToggleOption
 import io.github.nuke.oss.app.tiktok.feature.TikTokFeature
 import io.github.nuke.oss.app.tiktok.feature.TikTokFeatureServices
+import io.github.nuke.oss.app.tiktok.feature.comment.PauseOnCommentOpen
 import io.github.nuke.oss.app.tiktok.feature.feed.HideFeedComponents
 import io.github.nuke.oss.app.tiktok.sdk.feed.FeedEvents
+import io.github.nuke.oss.app.tiktok.sdk.media.MediaSelectors
 import io.github.nuke.oss.hook.api.CallOutcome
 import io.github.nuke.oss.hook.api.HookCapability
 import io.github.nuke.oss.hook.api.HookSpec
@@ -23,6 +26,7 @@ import io.github.nuke.oss.runtime.FeatureScope
 import io.github.nuke.oss.runtime.RuntimeFeature
 import java.lang.ref.WeakReference
 import java.lang.reflect.Method
+import java.lang.reflect.Modifier
 import java.util.concurrent.atomic.AtomicBoolean
 
 // Floats a draggable autoplay switch over the feed's window. The feed's right-hand bar, which the host has just built,
@@ -31,6 +35,18 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal interface AutoPlayButton {
     fun attach(bar: Any, active: () -> Boolean, onClick: () -> Unit)
     fun update(active: Boolean)
+}
+
+// Checks whether a comment sheet/panel is currently visible over the feed, so autoplay does not swipe behind it.
+internal interface CommentOverlayGuard {
+    fun install(scope: FeatureScope, featureId: String) {}
+    fun isCommentVisible(): Boolean
+
+    companion object {
+        val NONE = object : CommentOverlayGuard {
+            override fun isCommentVisible(): Boolean = false
+        }
+    }
 }
 
 // Autoplay, in one of two schemes. Douyin's scheme turns the host's own autoplay on every time its view model is
@@ -47,6 +63,8 @@ internal class KeepAutoPlayOn(
     private val viewModelName: String = VIEW_MODEL,
     private val liveDataName: String = LIVE_DATA,
     private val rightBarName: String = HideFeedComponents.RIGHT_BAR,
+    private val commentPresenterName: String = PauseOnCommentOpen.PRESENTER,
+    private val commentOverlay: () -> CommentOverlayGuard = { CommentOverlayGuard.NONE },
 ) : RuntimeFeature, UsesDexQueries {
     override val id = ID
     override val dexQueries = FeedEvents.VIDEO_CHANGED + FeedEvents.PAGER + FeedEvents.PLAYBACK + FeedEvents.PROGRESS
@@ -54,12 +72,14 @@ internal class KeepAutoPlayOn(
     private val showButton = options.toggle(BUTTON)
     private val liveMillis = options.number(LIVE_SECONDS) * 1000
     private val imagesMillis = options.number(IMAGES_SECONDS) * 1000
-    private val awemeId = NamedField("aweme_id")
+    private val awemeId = NamedFieldAlias("aid", "aweme_id")
     private val awemeType = NamedField("aweme_type")
     private val images = NamedField("images")
     @Volatile private var current: String? = null
     @Volatile private var playing = false
     @Volatile private var queuedFor: String? = null
+    @Volatile private var commentDialogOpen = false
+    @Volatile private var pendingWaitMillis = -1L
     // The switch the button flips; autoplay starts on, as it does without the button.
     @Volatile private var switchedOn = true
     @Volatile private var hostSwitch: WeakReference<Any>? = null
@@ -142,36 +162,94 @@ internal class KeepAutoPlayOn(
         }
     }
 
-    // Only one move is ever queued, for the video it was queued for; a video change or a pause before it fires stops it.
+    // Only one move is ever queued, for the video it was queued for; a video change, a pause or an open comment
+    // panel stops it so autoplay never swipes behind the user's back while reading or writing comments.
     private fun installModuleScheme(scope: FeatureScope) {
         val timers = scope.own(Timers(scheduler))
         val pager = events.pager(scope, ID)
+        val overlayGuard = commentOverlay().also { it.install(scope, ID) }
         current = null
         playing = false
         queuedFor = null
+        commentDialogOpen = false
+        pendingWaitMillis = -1L
+        scope.own(AutoCloseable {
+            commentDialogOpen = false
+            pendingWaitMillis = -1L
+        })
+        val isCommentBlocking = { commentDialogOpen || overlayGuard.isCommentVisible() }
         val moveOn = { videoId: String?, delay: Long, needsPlaying: Boolean ->
             queuedFor = videoId
             timers.replace(NEXT, delay) {
-                if (switchedOn && current == videoId && (!needsPlaying || playing)) pager.next()
+                if (isCommentBlocking()) {
+                    queuedFor = null
+                } else if (switchedOn && current == videoId && (!needsPlaying || playing)) {
+                    pager.next()
+                }
             }
         }
+        installCommentDialogGuard(scope, timers, isCommentBlocking, moveOn)
         events.onVideoChanged(scope, ID) { aweme ->
             val videoId = awemeId.of(aweme)?.get(aweme) as? String
             current = videoId
             queuedFor = null
+            commentDialogOpen = false
             timers.cancel(NEXT)
             val wait = when {
                 awemeType.of(aweme)?.get(aweme) == LIVE_TYPE -> liveMillis
-                (images.of(aweme)?.get(aweme) as? List<*>)?.isNotEmpty() == true -> imagesMillis
+                MediaSelectors.isPhotoPost(aweme) || (images.of(aweme)?.get(aweme) as? List<*>)?.isNotEmpty() == true -> imagesMillis
                 else -> -1L
             }
-            if (wait > 0 && switchedOn) moveOn(videoId, wait, false)
+            pendingWaitMillis = wait
+            if (wait > 0 && switchedOn && !isCommentBlocking()) moveOn(videoId, wait, false)
         }
         events.onPlayback(scope, ID, onPlay = { playing = true }, onPause = { playing = false })
         events.onProgress(scope, ID) { videoId, position, duration ->
+            if (isCommentBlocking()) {
+                queuedFor = null
+                timers.cancel(NEXT)
+                return@onProgress
+            }
             val left = duration - position
             val id = videoId ?: current
             if (switchedOn && duration > 0 && left in 0 until END_WINDOW_MS && queuedFor != id) moveOn(id, left, true)
+        }
+    }
+
+    // Fail-open observation of FeedCommentPresenter.onCommentDialogEvent so opening comments immediately cancels
+    // any scheduled auto-advance and closing comments lets live/image timers resume cleanly.
+    private fun installCommentDialogGuard(
+        scope: FeatureScope,
+        timers: Timers,
+        isCommentBlocking: () -> Boolean,
+        moveOn: (videoId: String?, delay: Long, needsPlaying: Boolean) -> Unit,
+    ) {
+        runCatching {
+            val presenter = Class.forName(commentPresenterName, false, hostClassLoader)
+            val events = presenter.resolve().optional(silent = true).method {
+                name = "onCommentDialogEvent"
+                parameterCount = 1
+                isSynthetic = false
+            }.map { it.self }
+            val dialogEvent = events.singleOrNull()?.apply { isAccessible = true } ?: return
+            val stateField = dialogEvent.parameterTypes[0].declaredFields.singleOrNull {
+                !Modifier.isStatic(it.modifiers) && Modifier.isFinal(it.modifiers) && it.type == Int::class.javaPrimitiveType
+            }?.apply { isAccessible = true } ?: return
+            scope.hooks.install(dialogEvent, HookSpec(id = "AutoPlayCommentGuard", after = { call ->
+                if (call.outcome !is CallOutcome.Returned) return@HookSpec
+                val event = call.argument(0) ?: return@HookSpec
+                val opened = stateField.getInt(event) == COMMENT_OPENED
+                commentDialogOpen = opened
+                if (opened) {
+                    queuedFor = null
+                    timers.cancel(NEXT)
+                } else {
+                    val wait = pendingWaitMillis
+                    if (wait > 0 && switchedOn && !isCommentBlocking()) {
+                        moveOn(current, wait, false)
+                    }
+                }
+            }))
         }
     }
 
@@ -193,6 +271,7 @@ internal class KeepAutoPlayOn(
         private const val NEXT = "next"
         private const val LIVE_TYPE = 101
         private const val END_WINDOW_MS = 5000L
+        private const val COMMENT_OPENED = 1
         val OPTIONS = listOf(
             ChoiceOption(SCHEME, listOf(HOST, MODULE)),
             ToggleOption(BUTTON),
@@ -201,7 +280,7 @@ internal class KeepAutoPlayOn(
         )
 
         override fun create(services: TikTokFeatureServices) = with(services) {
-            listOf(KeepAutoPlayOn(hostClassLoader, events, scheduler, autoPlayButton, options(ID, OPTIONS)))
+            listOf(KeepAutoPlayOn(hostClassLoader, events, scheduler, autoPlayButton, options(ID, OPTIONS), commentOverlay = commentOverlay))
         }
     }
 }

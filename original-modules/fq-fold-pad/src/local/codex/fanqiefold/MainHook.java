@@ -24,7 +24,9 @@ import java.util.Collections;
 import java.util.Enumeration;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -93,6 +95,9 @@ public final class MainHook implements IXposedHookLoadPackage {
     private static final int MAX_LOG_KEYS = 400;
     private static volatile Context APP_CONTEXT;
     private static volatile String LAST_SCREEN_STATE = "";
+    private static volatile Class<?> SPLIT_CONFIG_CLASS;
+    private static final Map<Activity, Integer> FORCED_ACTIVITIES = new WeakHashMap<Activity, Integer>();
+    private static final ThreadLocal<Boolean> INTERNAL_ORIENTATION_UPDATE = new ThreadLocal<Boolean>();
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lp) {
@@ -155,12 +160,21 @@ public final class MainHook implements IXposedHookLoadPackage {
 
     /** 折叠屏是否处于展开（内屏）状态。外屏一律返回 false，模块啥也不干。 */
     private static boolean isInnerScreen() {
-        Context context = appContext();
+        return isInnerScreen(null);
+    }
+
+    /** 优先用当前 Activity 的 Configuration/DisplayMetrics 判定，避免折叠瞬间 Application 配置滞后。 */
+    private static boolean isInnerScreen(Context preferred) {
+        Context context = preferred != null ? preferred : appContext();
         if (context == null) {
             return false;
         }
         try {
-            return isInnerConfiguration(context.getResources().getConfiguration())
+            Configuration config = context.getResources().getConfiguration();
+            if (config != null && config.smallestScreenWidthDp > 0) {
+                return config.smallestScreenWidthDp >= INNER_MIN_SMALLEST_WIDTH_DP;
+            }
+            return isInnerConfiguration(config)
                 || isInnerMetrics(context.getResources().getDisplayMetrics());
         } catch (Throwable t) {
             logLimited("gate error: " + t, "gate:" + t);
@@ -168,12 +182,23 @@ public final class MainHook implements IXposedHookLoadPackage {
         }
     }
 
+    /**
+     * 严禁用 screenWidthDp 单独判断内屏：外屏一旦旋转到横屏（2528x1120 @520dpi），
+     * screenWidthDp 会高达 ~778dp >= 600，而 smallestScreenWidthDp 始终是 345dp。
+     * 只认 smallestScreenWidthDp（或短边 min(w, h)）才能杜绝外屏横屏误判成内屏的死循环。
+     */
     private static boolean isInnerConfiguration(Configuration configuration) {
         if (configuration == null) {
             return false;
         }
-        return configuration.smallestScreenWidthDp >= INNER_MIN_SMALLEST_WIDTH_DP
-            || configuration.screenWidthDp >= INNER_MIN_SMALLEST_WIDTH_DP;
+        if (configuration.smallestScreenWidthDp > 0) {
+            return configuration.smallestScreenWidthDp >= INNER_MIN_SMALLEST_WIDTH_DP;
+        }
+        if (configuration.screenWidthDp > 0 && configuration.screenHeightDp > 0) {
+            int shorterDp = Math.min(configuration.screenWidthDp, configuration.screenHeightDp);
+            return shorterDp >= INNER_MIN_SMALLEST_WIDTH_DP;
+        }
+        return false;
     }
 
     private static boolean isInnerMetrics(DisplayMetrics metrics) {
@@ -186,14 +211,14 @@ public final class MainHook implements IXposedHookLoadPackage {
     }
 
     /** 屏幕状态变化时打一条日志（每次切换只打一次），便于排查内/外屏行为。 */
-    private static void logScreenState(String where) {
-        Context context = appContext();
+    private static void logScreenState(Context preferred, String where) {
+        Context context = preferred != null ? preferred : appContext();
         if (context == null) {
             return;
         }
         try {
             Configuration configuration = context.getResources().getConfiguration();
-            boolean inner = isInnerScreen();
+            boolean inner = isInnerScreen(context);
             String state = (inner ? "INNER " : "OUTER ") + configuration.screenWidthDp
                 + "x" + configuration.screenHeightDp + "dp sw"
                 + configuration.smallestScreenWidthDp + "dp";
@@ -235,13 +260,15 @@ public final class MainHook implements IXposedHookLoadPackage {
 
             final Class<?> model = getConfig.getReturnType();
             if (model == boolean.class || model == Boolean.class) {
-                XposedHelpers.findAndHookMethod(provider, "getConfig", new XC_MethodReplacement() {
+                XposedHelpers.findAndHookMethod(provider, "getConfig", new XC_MethodHook() {
                     @Override
-                    protected Object replaceHookedMethod(MethodHookParam param) {
-                        return Boolean.TRUE;
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        if (isInnerScreen()) {
+                            param.setResult(Boolean.TRUE);
+                        }
                     }
                 });
-                log("L1 hooked " + simple(label) + ".getConfig() -> true");
+                log("L1 hooked " + simple(label) + ".getConfig() -> true (inner only)");
                 return true;
             }
 
@@ -258,7 +285,7 @@ public final class MainHook implements IXposedHookLoadPackage {
                 trueArgs[0] = Boolean.FALSE;
             }
 
-            // 内部任何 new Model(...) 也强制 true
+            // 内部任何 new Model(...) 也按 trueArgs 赋值（保留 AndroidPadDoublePage 的 (false, true)）
             Object[] hookParams = new Object[types.length + 1];
             System.arraycopy(types, 0, hookParams, 0, types.length);
             hookParams[types.length] = new XC_MethodHook() {
@@ -267,8 +294,8 @@ public final class MainHook implements IXposedHookLoadPackage {
                     if (!isInnerScreen()) {
                         return;
                     }
-                    for (int i = 0; i < param.args.length; i++) {
-                        param.args[i] = Boolean.TRUE;
+                    for (int i = 0; i < param.args.length && i < trueArgs.length; i++) {
+                        param.args[i] = trueArgs[i];
                     }
                 }
             };
@@ -335,27 +362,22 @@ public final class MainHook implements IXposedHookLoadPackage {
             return;
         }
 
-        // reader_split_config_v733 -> xm5.d2.a（唯一字段），默认 false，强制 true
+        // reader_split_config_v733 -> xm5.d2.a（唯一字段），默认 false，内屏强制 true、外屏恢复 false
         try {
             final Class<?> splitConfig = XposedHelpers.findClass("xm5.d2", cl);
-            Object instance = XposedHelpers.getStaticObjectField(splitConfig, "b");
-            if (isInnerScreen()) {
-                XposedHelpers.setBooleanField(instance, "a", true);
-            }
+            SPLIT_CONFIG_CLASS = splitConfig;
+            syncSplitConfigFlag(isInnerScreen());
             // 构造也可能被 settings 框架重新 new 出来，一并钉住
             XposedBridge.hookAllConstructors(splitConfig, new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
-                    if (!isInnerScreen()) {
-                        return;
-                    }
                     try {
-                        XposedHelpers.setBooleanField(param.thisObject, "a", true);
+                        XposedHelpers.setBooleanField(param.thisObject, "a", isInnerScreen());
                     } catch (Throwable ignored) {
                     }
                 }
             });
-            log("S1 reader_split_config_v733 (xm5.d2.a) forced true");
+            log("S1 reader_split_config_v733 (xm5.d2.a) synced by inner screen");
         } catch (Throwable t) {
             log("S1 reader_split_config hook failed: " + t);
         }
@@ -440,6 +462,20 @@ public final class MainHook implements IXposedHookLoadPackage {
         }
     }
 
+    private static void syncSplitConfigFlag(boolean inner) {
+        Class<?> splitConfig = SPLIT_CONFIG_CLASS;
+        if (splitConfig == null) {
+            return;
+        }
+        try {
+            Object instance = XposedHelpers.getStaticObjectField(splitConfig, "b");
+            if (instance != null) {
+                XposedHelpers.setBooleanField(instance, "a", inner);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     // -------------------------------------------------------------- L2 横屏
 
     private static void installActivityHooks() {
@@ -450,10 +486,21 @@ public final class MainHook implements IXposedHookLoadPackage {
                     try {
                         Activity activity = (Activity) param.thisObject;
                         dumpEnvironmentOnce(activity);
-                        logScreenState("onCreate " + activity.getClass().getName());
-                        applyOrientation(activity);
+                        logScreenState(activity, "onCreate " + activity.getClass().getName());
+                        applyOrientation(activity, null);
                     } catch (Throwable t) {
                         log("onCreate hook: " + t);
+                    }
+                }
+            });
+            XposedBridge.hookAllMethods(Activity.class, "onStart", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        Activity activity = (Activity) param.thisObject;
+                        applyOrientation(activity, null);
+                    } catch (Throwable t) {
+                        log("onStart hook: " + t);
                     }
                 }
             });
@@ -461,22 +508,50 @@ public final class MainHook implements IXposedHookLoadPackage {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
                     try {
-                        applyOrientation((Activity) param.thisObject);
+                        Activity activity = (Activity) param.thisObject;
+                        logScreenState(activity, "onResume " + activity.getClass().getName());
+                        applyOrientation(activity, null);
                     } catch (Throwable t) {
                         log("onResume hook: " + t);
                     }
                 }
             });
-            // 折叠/展开时系统会派发配置变化：内屏锁横屏、外屏恢复原状
+            // 折叠/展开时系统会派发配置变化：内屏锁横屏、外屏立即恢复所有存活 Activity 的原始方向
             XposedBridge.hookAllMethods(Activity.class, "onConfigurationChanged", new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
                     try {
                         Activity activity = (Activity) param.thisObject;
-                        logScreenState("onConfigurationChanged " + activity.getClass().getName());
-                        applyOrientation(activity);
+                        Configuration newConfig = (param.args != null && param.args.length > 0
+                            && param.args[0] instanceof Configuration)
+                            ? (Configuration) param.args[0] : null;
+                        logScreenState(activity, "onConfigurationChanged " + activity.getClass().getName());
+                        applyOrientation(activity, newConfig);
                     } catch (Throwable t) {
                         log("onConfigurationChanged hook: " + t);
+                    }
+                }
+            });
+            // 外屏退出阅读页前兜底清理后台栈里所有曾被内屏锁过横屏的 Activity，防止切回书架瞬间被 WMS 拉横
+            XposedBridge.hookAllMethods(Activity.class, "finish", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        Activity activity = (Activity) param.thisObject;
+                        if (!isInnerScreen(activity)) {
+                            restoreAllForcedActivities("finish " + simple(activity.getClass().getName()));
+                        }
+                    } catch (Throwable t) {
+                        log("finish hook: " + t);
+                    }
+                }
+            });
+            XposedBridge.hookAllMethods(Activity.class, "onDestroy", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    Activity activity = (Activity) param.thisObject;
+                    synchronized (FORCED_ACTIVITIES) {
+                        FORCED_ACTIVITIES.remove(activity);
                     }
                 }
             });
@@ -484,17 +559,32 @@ public final class MainHook implements IXposedHookLoadPackage {
                 XposedBridge.hookAllMethods(Activity.class, "setRequestedOrientation", new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) {
+                        if (Boolean.TRUE.equals(INTERNAL_ORIENTATION_UPDATE.get())) {
+                            return;
+                        }
+                        Activity activity = (Activity) param.thisObject;
                         // 外屏：原样放行，绝不改 App 自己的方向请求
-                        if (!isInnerScreen()) {
+                        if (!isInnerScreen(activity)) {
                             return;
                         }
                         int original = param.args[0] instanceof Integer ? (Integer) param.args[0] : -1;
-                        // 只拦竖屏类请求；横屏/未指定等保持原样
-                        if (original == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                            || original == ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-                            || original == ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
-                            || original == ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT) {
+                        // 内屏态记录本 Activity 原本的方向（包括宿主自己在平板模式下下的横屏请求），
+                        // 确保合盖切外屏时能全部还原，不会把横屏带回外屏书架。
+                        if (isPortraitRequest(original)) {
+                            synchronized (FORCED_ACTIVITIES) {
+                                FORCED_ACTIVITIES.put(activity, original);
+                            }
                             param.args[0] = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
+                        } else if (isLandscapeRequest(original)) {
+                            synchronized (FORCED_ACTIVITIES) {
+                                if (!FORCED_ACTIVITIES.containsKey(activity)) {
+                                    int prev = activity.getRequestedOrientation();
+                                    FORCED_ACTIVITIES.put(activity,
+                                        isLandscapeRequest(prev)
+                                            ? ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                            : prev);
+                                }
+                            }
                         }
                     }
                 });
@@ -505,26 +595,94 @@ public final class MainHook implements IXposedHookLoadPackage {
         }
     }
 
-    /** 内屏：锁横屏；外屏：把模块自己下过的横屏请求撤销，恢复 App 原本行为。 */
-    private static void applyOrientation(Activity activity) {
+    private static boolean isPortraitRequest(int orientation) {
+        return orientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            || orientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            || orientation == ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
+            || orientation == ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT;
+    }
+
+    private static boolean isLandscapeRequest(int orientation) {
+        return orientation == ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            || orientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            || orientation == ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+            || orientation == ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE;
+    }
+
+    private static void setOrientationInternal(Activity activity, int orientation) {
+        Boolean prev = INTERNAL_ORIENTATION_UPDATE.get();
+        INTERNAL_ORIENTATION_UPDATE.set(Boolean.TRUE);
+        try {
+            activity.setRequestedOrientation(orientation);
+        } finally {
+            if (prev == null) {
+                INTERNAL_ORIENTATION_UPDATE.remove();
+            } else {
+                INTERNAL_ORIENTATION_UPDATE.set(prev);
+            }
+        }
+    }
+
+    /** 内屏：锁横屏并记住原始方向；外屏：立即把所有曾被锁横屏的存活 Activity 全部恢复原方向。 */
+    private static void applyOrientation(Activity activity, Configuration newConfig) {
         if (!FORCE_LANDSCAPE || activity == null) {
             return;
         }
         try {
-            boolean inner = isInnerScreen();
+            boolean inner = newConfig != null
+                ? isInnerConfiguration(newConfig)
+                : isInnerScreen(activity);
+            syncSplitConfigFlag(inner);
             int current = activity.getRequestedOrientation();
             if (inner) {
-                if (current != ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) {
-                    activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
-                    log("L2 " + activity.getClass().getName() + " -> SENSOR_LANDSCAPE (inner)");
+                synchronized (FORCED_ACTIVITIES) {
+                    if (!FORCED_ACTIVITIES.containsKey(activity)) {
+                        FORCED_ACTIVITIES.put(activity,
+                            isLandscapeRequest(current)
+                                ? ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                : current);
+                    }
                 }
-            } else if (current == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) {
-                activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
-                log("L2 " + activity.getClass().getName()
-                    + " -> UNSPECIFIED (outer, restore manifest value)");
+                if (current != ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) {
+                    setOrientationInternal(activity, ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                    log("L2 " + activity.getClass().getName()
+                        + " -> SENSOR_LANDSCAPE (inner, saved orig=" + current + ")");
+                }
+            } else {
+                restoreAllForcedActivities("outer " + simple(activity.getClass().getName()));
             }
         } catch (Throwable t) {
             log("L2 applyOrientation: " + t);
+        }
+    }
+
+    private static void restoreAllForcedActivities(String reason) {
+        List<Map.Entry<Activity, Integer>> snapshot;
+        synchronized (FORCED_ACTIVITIES) {
+            if (FORCED_ACTIVITIES.isEmpty()) {
+                return;
+            }
+            snapshot = new ArrayList<Map.Entry<Activity, Integer>>(FORCED_ACTIVITIES.entrySet());
+            FORCED_ACTIVITIES.clear();
+        }
+        for (Map.Entry<Activity, Integer> entry : snapshot) {
+            Activity act = entry.getKey();
+            Integer saved = entry.getValue();
+            if (act == null || act.isDestroyed()) {
+                continue;
+            }
+            try {
+                int target = (saved != null && !isLandscapeRequest(saved))
+                    ? saved
+                    : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+                if (act.getRequestedOrientation() != target) {
+                    setOrientationInternal(act, target);
+                    log("L2 restore " + act.getClass().getName()
+                        + " -> " + target + " (" + reason + ")");
+                }
+            } catch (Throwable t) {
+                log("L2 restore failed for " + act.getClass().getName() + ": " + t);
+            }
         }
     }
 
