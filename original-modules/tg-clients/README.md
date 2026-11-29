@@ -184,7 +184,7 @@ ExteraLess 是一个在 Telegram / Neko / exteraGram 基础上重构的客户端
 - **双向兼容矩阵**：
   - `side_panel.py (v3.2.1)`、`ToolCollection (v2.0.9)`、`shortcuts (v1.3.2)`、`add_to_folder (v1.0)`、`advanced_search (v3.55)`、`channel_inspector (v2.2.0)`、`non_member_marker (v1.4.0)` 均与 NagramXF SDK/DEX 完全兼容；`all_chats_loader (v2.0.5)` 存在与 ExteraLess 相同的 L302 上游小 bug。
 
-### 4.2 `liquid_glass_global.py`（v2.4.2 失效根因 → 本地双端适配版 `v2.6.0`）
+### 4.2 `liquid_glass_global.py`（v2.4.2 失效根因 → `v2.6.0` 子像素重构 → `v3.0.0` 原生 Java 零卡顿版）
 
 1. **原版 `v2.4.2` 在 ExteraLess 失效的 3 层根因**：
    - **加载即崩（`plugins.log` 实锤 3 次）**：原版 L144 `from base_plugin import BasePlugin, BaseHook, PyMethodHook, PluginsController, XposedBridge` 在 ExteraLess 直接抛 `ImportError`（ExteraLess `base_plugin` 只导出 `MethodHook`）。
@@ -201,6 +201,15 @@ ExteraLess 是一个在 Telegram / Neko / exteraGram 基础上重构的客户端
    - **父列表逐帧绘制**：before-hook `ChatMessageCell.drawBackgroundInParent()` 使所有非分组气泡由父列表 `drawChatBackgroundElements` 每帧实时绘制（动态沿继承链挂钩 2 参 `drawChatBackgroundElements(Canvas, RectF)`，不硬编码 `$22`），彻底消除 `RenderNode` 冻结跳变。
    - **精确重载 + GPU `BitmapShader` 子像素绘制**：按参数个数精确挂钩 2 参 `drawBackgroundInternal(Canvas, boolean)`、9 参分组 `drawBackground(...)` 与 2 参 `MessageDrawable.drawCached(Canvas, PathDrawParams)`；在 `drawCached` 前用 `BitmapShader(CLAMP)` + `Matrix(7.0, postTranslate)` 调 `drawable.draw(canvas, shaderPaint)`，绕开 NinePatch 分支、首帧实时生成精确轮廓、实现浮点子像素平滑采样与原生抗锯齿圆角。
    - **按 `SizeNotifierFrameLayout` 隔离缓存 & 零重入透明度**：每帧在列表层一次性读取壁纸/列表偏移，自动感知尺寸变化/换壁纸/主题渐隐与 `bottomClip`；`MessageDrawable.setAlpha` 改按比例缩放并直写字段零重入。
+4. **`v3.0.0` ExteraLess Watchdog「拖慢应用」根治与原生 Java DEX 引擎（2026-11-29）**：
+   - **根因实证**（`PluginsWatchdog` 主线程预算 250ms/s × 3 窗口，真机 `exteraless_plugins.xml` 已留有 `watchdog_muted_liquid_glass_global="true"`）：
+     - `v2.6.0` 在 120Hz 聊天滚动时存在约 **20,000+ 次/秒**主线程 Python/JNI 往返：`LiteMode.isEnabled`/`isEnabledSetting`（数千次/秒）、`SharedConfig.chatBlurEnabled`（数百次/秒）、`BlurredBackgroundDrawable*.draw`（`dexdump` 实证 `backgroundColor` 仅在 `updateColors()` 写入一次）、`ChatMessageCell.drawBackgroundInParent`/`drawBackgroundInternal`/`MessageDrawable.drawCached`/`setAlpha`（上万次/秒抢占 CPython GIL）。
+     - 且 `MessageDrawable.setAlpha` 的 `after` 钩子每气泡每帧触发 `160→255→160` 翻写与二次 `getBackgroundDrawable()`；`_before_md_draw_cached` 调 2 参 `draw(canvas, paint)` 绕过 `PathDrawParams` 缓存，导致每帧每气泡重建 `Path` 并击穿 HWUI GPU Path 缓存；`ChatActivity.onResume` 盲目全屏重糊壁纸。
+   - **架构改造**（源码 [liquid_glass_core/LiquidGlassCore.java](liquid_glass_core/LiquidGlassCore.java) + 构建脚本 [liquid_glass_core/build_dex.sh](liquid_glass_core/build_dex.sh)，内嵌 41KB / zlib 19.7KB 轻量 DEX 至 [liquid_glass_global.py](liquid_glass_global.py)）：
+     - **消除 ~10,000+/s 无效热钩**：`LiteMode` 改为直接置位 `value`/`PRESET_*` 并仅挂低频 `loadPreference`/`setAllFlags`（卸载/关开关按原值还原）；`SharedConfig.chatBlurEnabled` 检测到 `canBlurChat()==true` 后零 Hook 原生放行；`BlurredBackgroundDrawable` 移除全部 `draw()` 热钩仅挂 `updateColors()` 并用 `WeakHashMap` 支持开关实时切换；壁纸重建改为监听 `SizeNotifierFrameLayout.onUpdateBackgroundDrawable`/`setBackgroundImage`；`ActionBar.setBackgroundColor` 仅在 `getBackground()!=null` 时清底。
+     - **消除渲染重复工作**：`MessageDrawable.setAlpha` 改 `before` 缩放入参命中原生 early-return；气泡磨砂改调 3 参 `drawCached(canvas, pathParams, paint)` + 形状签名校验复用 `PathDrawParams.path`（滚动稳态 0 次 `generatePath`）。
+     - **零 Python/GIL 热路径**：通过 `InMemoryDexClassLoader`（无文件落盘、沿用已有 `["hooks"]` 最小权限，已通过 ExteraLess 真实 `capability_scan.pyc` 验证零混淆告警、无额外权限）在 ART 原生 Java 执行全部热回调，热路径零堆分配，并内置 1s 窗口主线程耗时与 Path 缓存命中率遥测（同时保留已完成上述策略优化的纯 Python 回退引擎）。
+   - **全机 5 端同步部署（2026-11-29，SHA-256 `acb461605f4d3e1d5b3e97f0b0f76e51d601f9af8b92a382ebb9b0c5420341bf`）**：已通过零临时文件管道同步至 `com.exteraless.app`、`fork.risin42.nagramx`、`com.exteragram.messenger`、`com.radolyn.ayugram`、`org.tele.alexgram.nightly` 全部 5 个带插件引擎的客户端。
 
 ---
 
