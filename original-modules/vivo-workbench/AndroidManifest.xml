@@ -1,18 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="dev.ganvivo.vivoworkbench"
-    android:versionCode="11"
-    android:versionName="0.3.5">
+    android:versionCode="12"
+    android:versionName="0.4.0">
 
     <uses-sdk
         android:minSdkVersion="30"
         android:targetSdkVersion="35" />
 
+    <!-- 可选：授权后可在工具箱内直接实时切换各项 Settings.Global 开关 -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:label="原子工作台增强"
+        android:label="OriginOS 交互工具箱"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 
         <meta-data
@@ -20,7 +23,7 @@
             android:value="true" />
         <meta-data
             android:name="xposeddescription"
-            android:value="OriginOS 7 外屏原子工作台 + 外屏四分屏 + 控制中心「打开工作台」磁贴（零 system_server 作用域）" />
+            android:value="OriginOS 7 五合一交互工具箱：原子工作台/外屏四分屏/扇形最近任务 + 小窗无极调比例 + 纯净三指截屏 + 文件库动作栏扩展 + vivo输入法Pro增强（零 system_server）" />
         <meta-data
             android:name="xposedminversion"
             android:value="102" />

@@ -2,7 +2,10 @@ package dev.ganvivo.vivoworkbench;
 
 import android.app.Activity;
 import android.app.StatusBarManager;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ComponentName;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.Icon;
@@ -12,41 +15,50 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.CompoundButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.function.Consumer;
 
 /**
- * 原子工作台与外屏四分屏增强状态页（无危险权限、不写任何外部文件）。
- * 提供一键添加控制中心「打开工作台」磁贴按钮（Android 13+ StatusBarManager.requestAddTileService）。
+ * OriginOS 交互工具箱控制面板（无危险权限、不写外部文件）。
+ * 1. 提供一键添加控制中心「打开工作台」磁贴按钮；
+ * 2. 展示 5 大合体模块的实时开关状态与作用域清单；授权 WRITE_SECURE_SETTINGS 后可直接点击切换。
  */
 public final class MainActivity extends Activity {
+
+    private boolean mUpdatingUi;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(Color.parseColor("#111418"));
+        scroll.setBackgroundColor(Color.parseColor("#0E1116"));
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(20);
-        root.setPadding(pad, dp(48), pad, dp(36));
+        int pad = dp(18);
+        root.setPadding(pad, dp(44), pad, dp(36));
 
         TextView title = new TextView(this);
-        title.setText("原子工作台增强 " + LibXposedEntry.VERSION);
-        title.setTextColor(Color.parseColor("#EEF2F6"));
+        title.setText("OriginOS 交互工具箱 " + LibXposedEntry.VERSION);
+        title.setTextColor(Color.parseColor("#F1F5F9"));
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
         root.addView(title);
 
+        boolean canWrite = checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS")
+                == PackageManager.PERMISSION_GRANTED;
+
         TextView sub = new TextView(this);
-        sub.setText("OriginOS 7 外屏原子工作台 + 外屏四分屏 + 控制中心磁贴（零 system_server 作用域）");
-        sub.setTextColor(Color.parseColor("#7FC8A9"));
-        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        sub.setText("五合一轻量 OriginOS 系统微调 · 零 system_server 作用域 · "
+                + (canWrite ? "应用内开关已就绪" : "只读状态（授权 WRITE_SECURE_SETTINGS 可直切）"));
+        sub.setTextColor(Color.parseColor(canWrite ? "#34D399" : "#93C5FD"));
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         sub.setPadding(0, dp(6), 0, dp(16));
         root.addView(sub);
 
@@ -62,8 +74,8 @@ public final class MainActivity extends Activity {
             bg.setCornerRadius(dp(12));
             addTileBtn.setBackground(bg);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
-            lp.bottomMargin = dp(20);
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(46));
+            lp.bottomMargin = dp(16);
             addTileBtn.setLayoutParams(lp);
             addTileBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -74,36 +86,137 @@ public final class MainActivity extends Activity {
             root.addView(addTileBtn);
         }
 
-        TextView body = new TextView(this);
-        body.setTextColor(Color.parseColor("#C7D0DC"));
-        body.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        body.setLineSpacing(dp(4), 1.0f);
-        body.setText(
-                "请在 Vector 管理器中：\n"
-                + "1. 启用本模块（dev.ganvivo.vivoworkbench）；\n"
-                + "2. 在作用域中勾选（不含 system）：\n"
-                + "   • 系统界面（com.android.systemui）\n"
-                + "   • 后台近期应用（com.vivo.recents）\n"
-                + "   • 系统桌面（com.bbk.launcher2）\n\n"
-                + "已解锁功能：\n"
-                + "【1. 原子工作台（外屏解锁 + 磁贴直达）】\n"
-                + "• 控制中心磁贴「打开工作台」：外屏进外屏直板工作台，内屏进原厂内屏工作台；已在工作台内再点即退出。\n"
-                + "• 仅打开当前应用：有前台/选中应用时只带入当前应用，不再自动拉回上次历史；无应用桌面进入时才恢复上次组合。\n"
-                + "• 后台最近任务卡片菜单、小窗/分屏顶部小白条菜单、桌面快捷组合图标均已外屏放行。\n\n"
-                + "【2. 外屏四分屏（3~4 窗，零 system_server）】\n"
-                + "• 桌面多分屏选择器外屏 2 槽 → 4 槽（选满 2 个可点启动，最多选 4 个）。\n"
-                + "• 外屏双/三分屏顶栏补开「添加分屏」（最多 4 窗），支持小窗拖入追加第 3~4 窗。\n"
-                + "• 内屏 3~4 窗分屏合盖切外屏时保持不断开，按外屏自动重排。\n"
-                + "• 说明：原厂 MultiStandardLayout 为双组 2×2 四格树，4 窗为布局引擎结构上限。\n\n"
-                + "【3. 折叠屏扇形最近任务增强（FanTaskView）】\n"
-                + "• 左右双向横向滑动删除卡片，带半圆法向跟手、纸牌倾角与剩余卡片弧形顺滑补位动画，同步真杀并移出最近任务。\n"
-                + "• 自动过滤进程已死或已关闭的僵尸历史任务，保留仍在后台/冻结存活的应用。\n\n"
-                + "日志标签：VivoWorkbench（仅输出 logcat，不写设备文件）。"
+        addFeatureCard(root,
+                "1. 原子工作台 · 外屏四分屏 · 扇形最近任务",
+                "作用域：systemui / recents / launcher2（改开关需重启对应进程生效）",
+                "外屏解锁工作台与小窗菜单入口、进入只开当前应用、外屏四分屏（2→4 槽与合盖保活）、底栏扇形卡片左右滑删 + 过滤僵尸任务 + 堆叠态启动动画修复。",
+                FeatureSwitches.KEY_WORKBENCH);
+
+        addFeatureCard(root,
+                "2. 小窗无极自由调比例",
+                "作用域：com.android.systemui（新开小窗免重启立即生效）",
+                "左右边单独调宽、底边单独调高、左下/右下角独立自由调任意宽高比，松手通过系统原生 TRANSIT 1510 真实重排，保留迷你挂起窗与下拉全屏。",
+                FeatureSwitches.KEY_FREEFORM_RESIZE);
+
+        addFeatureCard(root,
+                "3. 纯净三指截屏",
+                "作用域：com.vivo.smartshot（下次三指长按免重启立即生效）",
+                "三指长按 600ms 跳过 3dp 引导条窗口直接唤醒无预设框区域截屏，彻底杜绝 0 像素容差误截成一条线，保留原厂 9151 线性马达震动。",
+                FeatureSwitches.KEY_SMARTSHOT_CLEAN);
+
+        addFeatureCard(root,
+                "4. 文件库动作栏扩展（VPortal Plus）",
+                "作用域：com.vivo.vportal（下次选中文件免重启立即生效）",
+                "在 vivo 文件库选中动作栏保留原生「分享」，追加「在图库中打开」「在文件管理器中打开」与「删除…」。",
+                FeatureSwitches.KEY_VPORTAL);
+
+        addFeatureCard(root,
+                "5. vivo 输入法 Pro 增强",
+                "作用域：com.vivo.ai.ime.nex 仅主进程（支持 3.9.5 / 3.9.3 双版本）",
+                "英文 26 键长按 M 出 /、顶栏槽位 5→6 且常驻「文本编辑」不再置灰、第三方输入框触控板发送标准 DPAD 方向键与长按选字。",
+                FeatureSwitches.KEY_VIVO_IME);
+
+        TextView footer = new TextView(this);
+        footer.setTextColor(Color.parseColor("#94A3B8"));
+        footer.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        footer.setLineSpacing(dp(3), 1.0f);
+        footer.setPadding(dp(4), dp(8), dp(4), 0);
+        footer.setText(
+                "LSPosed 配置提示（包名 dev.ganvivo.vivoworkbench）：\n"
+                + "• 勾选以上 6 个作用域（绝不需要勾选 system / 系统框架）；\n"
+                + "• 启用并合并生效后，可卸载旧独立包：freeformresize / smartshotclean / vivoportal / vivoime。\n"
+                + "• 统一日志标签：VivoWorkbench（仅 logcat，不写设备文件）。"
         );
-        root.addView(body);
+        root.addView(footer);
 
         scroll.addView(root);
         setContentView(scroll);
+    }
+
+    private void addFeatureCard(LinearLayout parent, final String name, String scopeLine,
+            String desc, final String settingKey) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.parseColor("#161B22"));
+        bg.setStroke(dp(1), Color.parseColor("#263040"));
+        bg.setCornerRadius(dp(14));
+        card.setBackground(bg);
+        int p = dp(14);
+        card.setPadding(p, p, p, p);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        clp.bottomMargin = dp(12);
+        card.setLayoutParams(clp);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView tvTitle = new TextView(this);
+        tvTitle.setText(name);
+        tvTitle.setTextColor(Color.parseColor("#F1F5F9"));
+        tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f);
+        tvTitle.setLayoutParams(tlp);
+        header.addView(tvTitle);
+
+        final Switch sw = new Switch(this);
+        mUpdatingUi = true;
+        sw.setChecked(FeatureSwitches.isEnabled(this, settingKey));
+        mUpdatingUi = false;
+        sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                if (mUpdatingUi) {
+                    return;
+                }
+                if (FeatureSwitches.trySetEnabled(MainActivity.this, settingKey, isChecked)) {
+                    Toast.makeText(MainActivity.this,
+                            name + (isChecked ? "：已开启" : "：已关闭"),
+                            Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                // 无 WRITE_SECURE_SETTINGS 权限时还原视图并复制 shell 切换命令
+                mUpdatingUi = true;
+                sw.setChecked(!isChecked);
+                mUpdatingUi = false;
+                String cmd = "settings put global " + settingKey + " " + (isChecked ? "1" : "0");
+                copyToClipboard(cmd);
+                Toast.makeText(MainActivity.this,
+                        "未授予 WRITE_SECURE_SETTINGS，已复制命令：" + cmd,
+                        Toast.LENGTH_LONG).show();
+            }
+        });
+        header.addView(sw);
+        card.addView(header);
+
+        TextView tvScope = new TextView(this);
+        tvScope.setText(scopeLine);
+        tvScope.setTextColor(Color.parseColor("#7FC8A9"));
+        tvScope.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        tvScope.setPadding(0, dp(4), 0, dp(6));
+        card.addView(tvScope);
+
+        TextView tvDesc = new TextView(this);
+        tvDesc.setText(desc);
+        tvDesc.setTextColor(Color.parseColor("#CBD5E1"));
+        tvDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        tvDesc.setLineSpacing(dp(2), 1.0f);
+        card.addView(tvDesc);
+
+        parent.addView(card);
+    }
+
+    private void copyToClipboard(String text) {
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) {
+                cm.setPrimaryClip(ClipData.newPlainText("cmd", text));
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     private void requestAddWorkbenchTile() {

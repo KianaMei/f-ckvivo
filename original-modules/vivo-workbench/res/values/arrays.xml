@@ -4,5 +4,8 @@
         <item>com.android.systemui</item>
         <item>com.vivo.recents</item>
         <item>com.bbk.launcher2</item>
+        <item>com.vivo.smartshot</item>
+        <item>com.vivo.vportal</item>
+        <item>com.vivo.ai.ime.nex</item>
     </string-array>
 </resources>

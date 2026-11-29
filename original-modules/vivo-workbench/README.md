@@ -1,12 +1,21 @@
-# VivoWorkbench（原子工作台 + 外屏四分屏增强）
+# VivoWorkbench / OriginOS 交互工具箱（五合一增强套件）
 
 > 仓库规则与设备红线见 [AGENTS.md](../../AGENTS.md)。
 
-面向 **vivo X Fold6（PD2545D / OriginOS 7 / Android 17）** 的纯 **libxposed API 102** 模块（Vector / LSPosed 兼容）。
+面向 **vivo X Fold6（PD2545D / OriginOS 7 / Android 17）** 的纯 **libxposed API 102** 五合一交互工具箱（Vector / LSPosed 兼容）。
 
 > 仅做内存 runtime hook；不写 `/system`、`/vendor`，不向设备落盘任何日志或临时文件，**不请求、不 hook `system`（`system_server`）作用域**。
 
 ## 定位与版本演进
+
+- **`0.4.0`（2026-11-29 五合一合体版 · 「OriginOS 交互工具箱」）**：沿用 `dev.ganvivo.vivoworkbench` 包名与签名就地升级，将原本分散的 5 个轻量 `build.sh` OriginOS 系统微调模块合体为一个带统一开关面板的套件（共 6 个作用域，依然零 `system_server`，SystemUI 与小窗调比例共用一次进程注入）：
+  1. **原子工作台 + 外屏四分屏 + 扇形最近任务**（`com.android.systemui` / `com.vivo.recents` / `com.bbk.launcher2`，开关 `ganvivo_workbench_enabled`）；
+  2. **小窗无极自由调比例**（原 `vivo-freeform-resize`，`com.android.systemui`，开关 `ganvivo_freeform_resize_enabled`，新开小窗免重启生效）；
+  3. **纯净三指截屏**（原 `vivo-smartshot-clean`，`com.vivo.smartshot`，零混淆跳过 3dp 引导线 + 保留 9151 震动，开关 `ganvivo_smartshot_clean_wake`，下次触发免重启生效）；
+  4. **文件库动作栏扩展 VPortal Plus**（原 `vivoportal` 迁至 API 102，`com.vivo.vportal` 仅主进程，内置 3 枚矢量图标，开关 `ganvivo_vportal_enabled`，下次选中免重启生效）；
+  5. **vivo 输入法 Pro 增强**（原 `vivo-ime 0.2.2` 迁至 API 102，`com.vivo.ai.ime.nex` 仅主进程，完整保留 XF6 3.9.5 & XF3P 3.9.3 双版本 Profile，开关 `ganvivo_ime_enabled`）。
+  - 模块主界面升级为 **5 大功能卡片实时开关面板**；可选通过 `adb shell pm grant dev.ganvivo.vivoworkbench android.permission.WRITE_SECURE_SETTINGS` 授权后直接在 App 内点击开关实时生效（未授权时自动复制 `settings put global` 命令）。
+  - 独立业务/重工程模块（`vivo-power-insight`、`drag-all`、`dm-silencer`、`vivo-tws-popup`）继续保持独立，避免相互牵连。
 
 - **阶段一（`0.1.3` ~ `0.2.0`，2026-11-26 外屏实测通过）**：零 `system_server` 风险，解锁折叠屏**外屏**原子工作台，直接复用 OriginOS 7 WMShell 原生内置的直板机竖屏工作台布局（`VivoMultiTaskHelper.isPhoneState()`）。
 - **阶段 1.5（`0.3.0` ~ 当前 `0.3.5`，2026-11-28 ~ 2026-11-29）**：在保持**零 `system_server` 作用域**的前提下新增三大能力并完成真机修补：
@@ -30,10 +39,10 @@
 | 字段 | 值 |
 |---|---|
 | 包名 | `dev.ganvivo.vivoworkbench` |
-| 当前版本 | `0.3.5`（`versionCode=11`） |
+| 当前版本 | `0.4.0`（`versionCode=12`） |
 | 模块格式 | 纯 modern libxposed API 102（`minApiVersion=102`、`targetApiVersion=102`、`staticScope=true`，**无 `assets/xposed_init`**） |
 | 入口 | `dev.ganvivo.vivoworkbench.LibXposedEntry`（`META-INF/xposed/java_init.list`） |
-| 作用域 | `com.android.systemui`、`com.vivo.recents`、`com.bbk.launcher2`（**不含 `system`**） |
+| 作用域 | `com.android.systemui`、`com.vivo.recents`、`com.bbk.launcher2`、`com.vivo.smartshot`、`com.vivo.vportal`、`com.vivo.ai.ime.nex`（**不含 `system`**） |
 | 签名 | `shared/signing/vivoworkbench.keystore`（alias `vivoworkbench`） |
 
 > 说明：`com.bbk.launcher2` 同时承担两项职责：① 桌面自身进程内解锁外屏四分屏选应用（2 → 4 槽）；② 桌面进程内嵌动态加载了 `QuickstepPlugin.apk`（`com.vivo.recents`），需要靠 `PluginBridge` 拿到插件 ClassLoader 挂载最近任务菜单 Hook。

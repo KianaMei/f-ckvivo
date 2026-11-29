@@ -12,8 +12,8 @@ detect_toolchain 1
 
 build_dir="$project_dir/build"
 outputs_dir=${OUTPUT_DIR:-"$project_dir/dist"}
-version_code=${VERSION_CODE:-11}
-version_name=${VERSION_NAME:-0.3.5}
+version_code=${VERSION_CODE:-12}
+version_name=${VERSION_NAME:-0.4.0}
 
 keystore=${SIGNING_KEYSTORE:-"$SIGNING_DIR/vivoworkbench.keystore"}
 ks_pass=${SIGNING_STORE_PASSWORD:-vivoworkbench}

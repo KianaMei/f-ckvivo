@@ -1,5 +1,7 @@
 package dev.ganvivo.vivoworkbench;
 
+import android.app.Application;
+
 import java.util.Collections;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -8,26 +10,30 @@ import io.github.libxposed.api.XposedModule;
 import io.github.libxposed.api.XposedModuleInterface;
 
 /**
- * libxposed API 102 入口。
+ * OriginOS 交互工具箱（libxposed API 102 统一入口）。
  *
- * 仅作用于 com.android.systemui、com.vivo.recents 与 com.bbk.launcher2（用于其内嵌加载的 QuickstepPlugin）。
- * 绝不请求也不 hook system_server。
- *
- * 按 (packageName, ClassLoader 身份) 去重，且在 onPackageReady 使用最终 getClassLoader() 安装，
- * 确保宿主的自定义/插件 ClassLoader 都能准确挂载。
+ * 融合 5 项轻量 OriginOS 系统微调（零 system_server 作用域，6 个独立作用域按包隔离）：
+ *  1. 原子工作台 + 外屏四分屏 + 扇形最近任务（com.android.systemui / com.vivo.recents / com.bbk.launcher2）
+ *  2. 小窗无极自由调比例（com.android.systemui，共用一次注入）
+ *  3. 纯净三指截屏（com.vivo.smartshot）
+ *  4. 文件库动作栏扩展 VPortal Plus（com.vivo.vportal，仅主进程）
+ *  5. vivo 输入法 Pro 增强（com.vivo.ai.ime.nex，仅主进程）
  */
 public final class LibXposedEntry extends XposedModule {
 
-    static final String VERSION = "0.3.5";
+    static final String VERSION = "0.4.0";
+
+    private static volatile String sProcessName;
 
     private static final Set<String> INSTALLED_KEYS =
             Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
 
     @Override
     public void onModuleLoaded(XposedModuleInterface.ModuleLoadedParam param) {
-        String proc = param == null ? "null" : param.getProcessName();
+        String proc = param == null ? null : param.getProcessName();
+        sProcessName = proc;
         boolean isSys = param != null && param.isSystemServer();
-        Logx.i("VivoWorkbench " + VERSION + " loaded process=" + proc + " systemServer=" + isSys);
+        Logx.i("OriginToolbox " + VERSION + " loaded process=" + proc + " systemServer=" + isSys);
     }
 
     @Override
@@ -47,37 +53,67 @@ public final class LibXposedEntry extends XposedModule {
             return;
         }
 
+        String proc = currentProcessName();
         String key = pkg + "@" + System.identityHashCode(cl);
         if (INSTALLED_KEYS.contains(key)) {
             return;
         }
 
-        Logx.d("onPackageReady pkg=" + pkg + " cl=" + cl.getClass().getSimpleName());
+        Logx.d("onPackageReady pkg=" + pkg + " proc=" + proc + " cl=" + cl.getClass().getSimpleName());
 
         int installed = 0;
         if ("com.android.systemui".equals(pkg)) {
-            installed += SystemUiWorkbenchHooks.install(this, cl);
-            installed += SystemUiSplitHooks.install(this, cl);
+            if (FeatureSwitches.isEnabled(FeatureSwitches.KEY_WORKBENCH)) {
+                installed += SystemUiWorkbenchHooks.install(this, cl);
+                installed += SystemUiSplitHooks.install(this, cl);
+            }
+            installed += FreeformResizeHooks.install(this, cl);
         } else if ("com.vivo.recents".equals(pkg)) {
-            int recentsInstalled = RecentsWorkbenchHooks.install(this, cl);
-            if (recentsInstalled == 0) {
-                recentsInstalled = PluginBridge.install(this, cl);
+            if (FeatureSwitches.isEnabled(FeatureSwitches.KEY_WORKBENCH)) {
+                int recentsInstalled = RecentsWorkbenchHooks.install(this, cl);
+                if (recentsInstalled == 0) {
+                    recentsInstalled = PluginBridge.install(this, cl);
+                }
+                installed += recentsInstalled;
             }
-            installed += recentsInstalled;
         } else if ("com.bbk.launcher2".equals(pkg)) {
-            // 1) 桌面自身 dex：解锁外屏四分屏选应用（2 -> 4 槽）+ 扇形启动动画堆叠态兼容修复
-            installed += LauncherSplitHooks.install(this, cl);
-            installed += FanRecentsHooks.installLauncherSide(this, cl);
-            // 2) 桌面进程内嵌加载的 QuickstepPlugin（com.vivo.recents）：解锁外屏最近任务菜单 + 扇形增强
-            int recentsInstalled = RecentsWorkbenchHooks.install(this, cl);
-            if (recentsInstalled == 0) {
-                recentsInstalled = PluginBridge.install(this, cl);
+            if (FeatureSwitches.isEnabled(FeatureSwitches.KEY_WORKBENCH)) {
+                installed += LauncherSplitHooks.install(this, cl);
+                installed += FanRecentsHooks.installLauncherSide(this, cl);
+                int recentsInstalled = RecentsWorkbenchHooks.install(this, cl);
+                if (recentsInstalled == 0) {
+                    recentsInstalled = PluginBridge.install(this, cl);
+                }
+                installed += recentsInstalled;
             }
-            installed += recentsInstalled;
+        } else if ("com.vivo.smartshot".equals(pkg)) {
+            installed += SmartShotCleanHooks.install(this, cl);
+        } else if ("com.vivo.vportal".equals(pkg)) {
+            if (proc == null || "com.vivo.vportal".equals(proc)) {
+                installed += VPortalHooks.install(this, cl);
+            }
+        } else if ("com.vivo.ai.ime.nex".equals(pkg)) {
+            // 严格仅在主进程挂载，绝不触碰 :vivoasr / :webView / :crash
+            if ("com.vivo.ai.ime.nex".equals(proc)) {
+                installed += VivoImeHooks.install(this, cl);
+            }
         }
 
         if (installed > 0) {
             INSTALLED_KEYS.add(key);
+            Logx.i("OriginToolbox ready pkg=" + pkg + " proc=" + proc + " hooks=" + installed);
+        }
+    }
+
+    private static String currentProcessName() {
+        String p = sProcessName;
+        if (p != null && !p.isEmpty()) {
+            return p;
+        }
+        try {
+            return Application.getProcessName();
+        } catch (Throwable ignored) {
+            return null;
         }
     }
 }

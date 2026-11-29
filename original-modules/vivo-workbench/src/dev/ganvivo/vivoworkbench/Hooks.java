@@ -1,5 +1,6 @@
 package dev.ganvivo.vivoworkbench;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
@@ -65,6 +66,25 @@ final class Hooks {
         }
         if (matched == null) {
             throw new NoSuchMethodError(name + "/" + paramCount + " in " + clazz.getName());
+        }
+        matched.setAccessible(true);
+        return matched;
+    }
+
+    static Constructor<?> findCtorByParamCount(Class<?> clazz, int paramCount) {
+        Constructor<?> matched = null;
+        for (Constructor<?> c : clazz.getDeclaredConstructors()) {
+            if (c.getParameterTypes().length != paramCount) {
+                continue;
+            }
+            if (matched != null) {
+                throw new IllegalStateException("ambiguous <init>/" + paramCount
+                        + " in " + clazz.getName());
+            }
+            matched = c;
+        }
+        if (matched == null) {
+            throw new NoSuchMethodError("<init>/" + paramCount + " in " + clazz.getName());
         }
         matched.setAccessible(true);
         return matched;
@@ -158,6 +178,11 @@ final class Hooks {
     static Object call(Object target, String name, Class<?>[] types, Object... args) {
         Method m = findMethod(target.getClass(), name, types);
         return invoke(m, target, args);
+    }
+
+    static Object callNoArg(Object target, String name) {
+        Method m = findMethod(target.getClass(), name);
+        return invoke(m, target);
     }
 
     static Object callStatic(Class<?> clazz, String name, Class<?>[] types, Object... args) {
