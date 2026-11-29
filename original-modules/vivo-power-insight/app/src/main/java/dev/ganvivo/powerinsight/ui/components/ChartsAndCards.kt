@@ -1,8 +1,10 @@
 package dev.ganvivo.powerinsight.ui.components
 
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,12 +17,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,6 +39,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,32 +53,42 @@ import kotlin.math.max
 
 @Composable
 fun SectionTitle(
-    badge: String,
     title: String,
     subtitle: String? = null,
+    badge: String? = null,
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Surface(
-                color = MaterialTheme.colorScheme.primaryContainer,
-                shape = RoundedCornerShape(999.dp)
-            ) {
-                Text(
-                    text = badge,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                )
-            }
-            Spacer(Modifier.width(10.dp))
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(18.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+            Spacer(Modifier.width(9.dp))
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
             )
+            if (!badge.isNullOrBlank()) {
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = RoundedCornerShape(999.dp)
+                ) {
+                    Text(
+                        text = badge,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+            }
         }
         if (!subtitle.isNullOrBlank()) {
             Spacer(Modifier.height(4.dp))
@@ -89,21 +108,33 @@ fun MetricCard(
     supporting: String? = null,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     valueColor: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor)
-    ) {
+    val cardContent: @Composable () -> Unit = {
         Column(modifier = Modifier.padding(14.dp)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (onClick != null) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = "查看详情",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
             Spacer(Modifier.height(6.dp))
             Text(
                 text = value,
@@ -123,6 +154,25 @@ fun MetricCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+        }
+    }
+
+    if (onClick != null) {
+        Card(
+            onClick = onClick,
+            modifier = modifier,
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = containerColor)
+        ) {
+            cardContent()
+        }
+    } else {
+        Card(
+            modifier = modifier,
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = containerColor)
+        ) {
+            cardContent()
         }
     }
 }
@@ -203,8 +253,11 @@ fun HourlyPowerChart(
 ) {
     val dischargeColor = MaterialTheme.colorScheme.primary
     val chargeColor = MaterialTheme.colorScheme.tertiary
-    val selectedBg = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+    val selectedBg = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    val view = LocalView.current
+    val latestSelected by rememberUpdatedState(selectedHour)
+    val latestOnSelect by rememberUpdatedState(onSelectHour)
 
     if (items.isEmpty()) {
         EmptyNoticeCard("今日暂无按小时充放电记录")
@@ -215,6 +268,7 @@ fun HourlyPowerChart(
         10,
         items.maxOf { max(it.dischargePct, it.chargePct) }
     )
+    val selectedItem = selectedHour?.let { h -> items.firstOrNull { it.hour == h } }
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -238,11 +292,54 @@ fun HourlyPowerChart(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            if (selectedItem != null) {
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    onClick = { onSelectHour(null) },
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${selectedItem.label} · 放 -${selectedItem.dischargePct}% · 充 +${selectedItem.chargePct}% · 亮屏 ${UnitFormatter.formatDurationMs(selectedItem.screenOnMs)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "取消",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.height(14.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(148.dp)
+                    .pointerInput(items) {
+                        detectTapGestures { offset ->
+                            if (items.isEmpty() || size.width <= 0) return@detectTapGestures
+                            val idx = ((offset.x / size.width.toFloat()) * items.size)
+                                .toInt()
+                                .coerceIn(0, items.lastIndex)
+                            val tappedHour = items[idx].hour
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            latestOnSelect(if (latestSelected == tappedHour) null else tappedHour)
+                        }
+                    }
             ) {
                 Canvas(modifier = Modifier.matchParentSize()) {
                     val h = size.height - 8.dp.toPx()
@@ -263,7 +360,9 @@ fun HourlyPowerChart(
                     val barW = (slotW * 0.36f).coerceIn(3.dp.toPx(), 12.dp.toPx())
                     items.forEachIndexed { idx, item ->
                         val cx = slotW * idx + slotW / 2f
-                        if (selectedHour == item.hour) {
+                        val isSel = selectedHour == item.hour
+                        val dimAlpha = if (selectedHour != null && !isSel) 0.35f else 1f
+                        if (isSel) {
                             drawRoundRect(
                                 color = selectedBg,
                                 topLeft = Offset(slotW * idx + 1.dp.toPx(), 0f),
@@ -274,7 +373,7 @@ fun HourlyPowerChart(
                         if (item.dischargePct > 0) {
                             val bh = (item.dischargePct.toFloat() / maxPct) * h
                             drawRoundRect(
-                                color = dischargeColor,
+                                color = dischargeColor.copy(alpha = dimAlpha),
                                 topLeft = Offset(cx - barW - 1.dp.toPx(), h - bh),
                                 size = Size(barW, bh.coerceAtLeast(3.dp.toPx())),
                                 cornerRadius = CornerRadius(4.dp.toPx())
@@ -283,7 +382,7 @@ fun HourlyPowerChart(
                         if (item.chargePct > 0) {
                             val bh = (item.chargePct.toFloat() / maxPct) * h
                             drawRoundRect(
-                                color = chargeColor,
+                                color = chargeColor.copy(alpha = dimAlpha),
                                 topLeft = Offset(cx + 1.dp.toPx(), h - bh),
                                 size = Size(barW, bh.coerceAtLeast(3.dp.toPx())),
                                 cornerRadius = CornerRadius(4.dp.toPx())

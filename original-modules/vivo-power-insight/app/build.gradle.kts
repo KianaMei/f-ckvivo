@@ -13,8 +13,8 @@ android {
         applicationId = "dev.ganvivo.powerinsight"
         minSdk = 31
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 11
+        versionName = "2.1.2"
 
         vectorDrawables.useSupportLibrary = true
     }

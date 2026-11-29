@@ -8,8 +8,9 @@ import org.json.JSONObject
 
 /**
  * 本地持久化存储（应用私有内部库 power_insight.db）：
- * 1. snapshots：保存每一次采集的完整耗电/流量/充电/温度快照（支持同天多次、跨天长期留存、备注、对比、导出）
- * 2. daily_archive：沉淀每日趋势汇总（融合 PIE .bin 与每日采集），突破系统仅保留 9 天的限制，真正支撑近 7 天/30 天对比
+ * 1. snapshots：保存每一次手动存档的完整耗电/流量/充电/温度快照（支持同天多次、备注、回看、双快照对比、导出）
+ * 2. daily_archive：按自然日持久化归档全维统计（放电 / 充电 / 真实流量 / 温度极值与均值），
+ *    支撑四大板块独立的「日 / 周 / 月 / 年」统计分析。
  */
 class PowerHistoryStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, DB_VERSION) {
 
@@ -42,34 +43,74 @@ class PowerHistoryStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, n
             """
             CREATE TABLE daily_archive (
                 date_str TEXT PRIMARY KEY,
-                total_drain_pct INTEGER NOT NULL,
-                total_charge_pct INTEGER NOT NULL,
-                drain_duration_ms INTEGER NOT NULL,
-                drain_rate_pct_per_hour REAL NOT NULL,
-                screen_on_duration_ms INTEGER NOT NULL,
-                screen_on_drain_pct INTEGER NOT NULL,
-                screen_off_duration_ms INTEGER NOT NULL,
-                screen_off_drain_pct INTEGER NOT NULL,
-                source TEXT NOT NULL,
-                updated_at_ms INTEGER NOT NULL
+                total_drain_pct INTEGER NOT NULL DEFAULT 0,
+                total_charge_pct INTEGER NOT NULL DEFAULT 0,
+                drain_duration_ms INTEGER NOT NULL DEFAULT 0,
+                drain_rate_pct_per_hour REAL NOT NULL DEFAULT 0,
+                screen_on_duration_ms INTEGER NOT NULL DEFAULT 0,
+                screen_on_drain_pct INTEGER NOT NULL DEFAULT 0,
+                screen_off_duration_ms INTEGER NOT NULL DEFAULT 0,
+                screen_off_drain_pct INTEGER NOT NULL DEFAULT 0,
+                source TEXT NOT NULL DEFAULT '',
+                updated_at_ms INTEGER NOT NULL DEFAULT 0,
+                charge_session_count INTEGER NOT NULL DEFAULT 0,
+                charge_duration_ms INTEGER NOT NULL DEFAULT 0,
+                traffic_total_bytes INTEGER NOT NULL DEFAULT 0,
+                traffic_wifi_bytes INTEGER NOT NULL DEFAULT 0,
+                traffic_mobile_bytes INTEGER NOT NULL DEFAULT 0,
+                traffic_fg_bytes INTEGER NOT NULL DEFAULT 0,
+                traffic_bg_bytes INTEGER NOT NULL DEFAULT 0,
+                charge_temp_min REAL,
+                charge_temp_max REAL,
+                charge_temp_avg REAL,
+                discharge_temp_min REAL,
+                discharge_temp_max REAL,
+                discharge_temp_avg REAL,
+                temp_sample_count INTEGER NOT NULL DEFAULT 0,
+                hot_sample_count INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent()
         )
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // v1 initial schema
+        if (oldVersion < 2) {
+            val alters = listOf(
+                "ALTER TABLE daily_archive ADD COLUMN charge_session_count INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE daily_archive ADD COLUMN charge_duration_ms INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE daily_archive ADD COLUMN traffic_total_bytes INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE daily_archive ADD COLUMN traffic_wifi_bytes INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE daily_archive ADD COLUMN traffic_mobile_bytes INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE daily_archive ADD COLUMN traffic_fg_bytes INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE daily_archive ADD COLUMN traffic_bg_bytes INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE daily_archive ADD COLUMN charge_temp_min REAL",
+                "ALTER TABLE daily_archive ADD COLUMN charge_temp_max REAL",
+                "ALTER TABLE daily_archive ADD COLUMN charge_temp_avg REAL",
+                "ALTER TABLE daily_archive ADD COLUMN discharge_temp_min REAL",
+                "ALTER TABLE daily_archive ADD COLUMN discharge_temp_max REAL",
+                "ALTER TABLE daily_archive ADD COLUMN discharge_temp_avg REAL",
+                "ALTER TABLE daily_archive ADD COLUMN temp_sample_count INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE daily_archive ADD COLUMN hot_sample_count INTEGER NOT NULL DEFAULT 0"
+            )
+            for (sql in alters) {
+                runCatching { db.execSQL(sql) }
+            }
+        }
     }
 
     fun saveSnapshot(snapshot: PowerSnapshot): Long {
         val db = writableDatabase
+        val realTrafficTotal = snapshot.trafficSummary.apps
+            .filter { !it.isProxyApp }
+            .sumOf { it.totalBytes }
+            .takeIf { it > 0L } ?: snapshot.trafficSummary.totalBytes
         val cv = ContentValues().apply {
             put("captured_at_ms", snapshot.capturedAtMs)
             put("date_str", snapshot.dateStr)
             put("captured_time_label", snapshot.capturedTimeLabel)
             put("note", snapshot.note)
             put("total_drain_pct", snapshot.overview.totalDrainPct)
-            put("total_charge_pct", snapshot.overview.totalChargePct)
+            put("total_charge_pct", snapshot.chargingDetail.todayTotalChargePct)
             put("drain_rate_pct_per_hour", snapshot.overview.drainRatePctPerHour)
             put("screen_on_duration_ms", snapshot.overview.screenOnDurationMs)
             snapshot.chargingDetail.currentSoc?.let { put("current_soc", it) } ?: putNull("current_soc")
@@ -79,26 +120,11 @@ class PowerHistoryStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, n
                 ?: putNull("max_charge_temp_c")
             snapshot.temperatureSummary.dischargeBatteryRange.maxC?.let { put("max_discharge_temp_c", it) }
                 ?: putNull("max_discharge_temp_c")
-            put("total_traffic_bytes", snapshot.trafficSummary.totalBytes)
+            put("total_traffic_bytes", realTrafficTotal)
             put("payload_json", snapshot.toJson().toString())
         }
         val rowId = db.insert("snapshots", null, cv)
-
-        // 同步更新当日每日归档
-        upsertDailyTrend(
-            DailyTrendRecord(
-                dateStr = snapshot.dateStr,
-                totalDrainPct = snapshot.overview.totalDrainPct,
-                totalChargePct = snapshot.overview.totalChargePct,
-                drainDurationMs = snapshot.overview.drainDurationMs,
-                drainRatePctPerHour = snapshot.overview.drainRatePctPerHour,
-                screenOnDurationMs = snapshot.overview.screenOnDurationMs,
-                screenOnDrainPct = snapshot.overview.screenOnDrainPct,
-                screenOffDurationMs = snapshot.overview.screenOffDurationMs,
-                screenOffDrainPct = snapshot.overview.screenOffDrainPct,
-                source = "pie_db"
-            )
-        )
+        upsertDailyTrendInternal(db, snapshot.toDailyTrendRecord("snapshot"))
         return rowId
     }
 
@@ -120,21 +146,84 @@ class PowerHistoryStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, n
         upsertDailyTrendInternal(writableDatabase, record)
     }
 
+    /**
+     * 合并式归档：若同日已有部分维度（例如已存过温度或流量），新写入只有电量趋势的历史源（如 pie_bin / bs_daily）
+     * 不会把已沉淀的流量/温度/充电段数清零覆盖。
+     */
     private fun upsertDailyTrendInternal(db: SQLiteDatabase, r: DailyTrendRecord) {
+        val old = querySingleDaily(db, r.dateStr)
+        val merged = if (old == null) {
+            r
+        } else {
+            val useNewPower = r.drainDurationMs > 0L || r.totalDrainPct > 0 || r.totalChargePct > 0
+            val useNewChargeMeta = r.chargeSessionCount > 0 || r.chargeDurationMs > 0L
+            val useNewTraffic = r.trafficTotalBytes > 0L
+            val useNewTemp = r.tempSampleCount > 0 || r.chargeTempMaxC != null || r.dischargeTempMaxC != null
+            DailyTrendRecord(
+                dateStr = r.dateStr,
+                totalDrainPct = if (useNewPower) r.totalDrainPct else old.totalDrainPct,
+                totalChargePct = if (useNewPower) r.totalChargePct else old.totalChargePct,
+                drainDurationMs = if (useNewPower) r.drainDurationMs else old.drainDurationMs,
+                drainRatePctPerHour = if (useNewPower) r.drainRatePctPerHour else old.drainRatePctPerHour,
+                screenOnDurationMs = if (useNewPower) r.screenOnDurationMs else old.screenOnDurationMs,
+                screenOnDrainPct = if (useNewPower) r.screenOnDrainPct else old.screenOnDrainPct,
+                screenOffDurationMs = if (useNewPower) r.screenOffDurationMs else old.screenOffDurationMs,
+                screenOffDrainPct = if (useNewPower) r.screenOffDrainPct else old.screenOffDrainPct,
+                source = if (r.source.isNotBlank()) r.source else old.source,
+                chargeSessionCount = if (useNewChargeMeta) r.chargeSessionCount else old.chargeSessionCount,
+                chargeDurationMs = if (useNewChargeMeta) r.chargeDurationMs else old.chargeDurationMs,
+                trafficTotalBytes = if (useNewTraffic) r.trafficTotalBytes else old.trafficTotalBytes,
+                trafficWifiBytes = if (useNewTraffic) r.trafficWifiBytes else old.trafficWifiBytes,
+                trafficMobileBytes = if (useNewTraffic) r.trafficMobileBytes else old.trafficMobileBytes,
+                trafficFgBytes = if (useNewTraffic) r.trafficFgBytes else old.trafficFgBytes,
+                trafficBgBytes = if (useNewTraffic) r.trafficBgBytes else old.trafficBgBytes,
+                chargeTempMinC = if (useNewTemp && r.chargeTempMinC != null) r.chargeTempMinC else old.chargeTempMinC,
+                chargeTempMaxC = if (useNewTemp && r.chargeTempMaxC != null) r.chargeTempMaxC else old.chargeTempMaxC,
+                chargeTempAvgC = if (useNewTemp && r.chargeTempAvgC != null) r.chargeTempAvgC else old.chargeTempAvgC,
+                dischargeTempMinC = if (useNewTemp && r.dischargeTempMinC != null) r.dischargeTempMinC else old.dischargeTempMinC,
+                dischargeTempMaxC = if (useNewTemp && r.dischargeTempMaxC != null) r.dischargeTempMaxC else old.dischargeTempMaxC,
+                dischargeTempAvgC = if (useNewTemp && r.dischargeTempAvgC != null) r.dischargeTempAvgC else old.dischargeTempAvgC,
+                tempSampleCount = if (useNewTemp && r.tempSampleCount > 0) r.tempSampleCount else old.tempSampleCount,
+                hotSampleCount = if (useNewTemp && r.tempSampleCount > 0) r.hotSampleCount else old.hotSampleCount
+            )
+        }
+
         val cv = ContentValues().apply {
-            put("date_str", r.dateStr)
-            put("total_drain_pct", r.totalDrainPct)
-            put("total_charge_pct", r.totalChargePct)
-            put("drain_duration_ms", r.drainDurationMs)
-            put("drain_rate_pct_per_hour", r.drainRatePctPerHour)
-            put("screen_on_duration_ms", r.screenOnDurationMs)
-            put("screen_on_drain_pct", r.screenOnDrainPct)
-            put("screen_off_duration_ms", r.screenOffDurationMs)
-            put("screen_off_drain_pct", r.screenOffDrainPct)
-            put("source", r.source)
+            put("date_str", merged.dateStr)
+            put("total_drain_pct", merged.totalDrainPct)
+            put("total_charge_pct", merged.totalChargePct)
+            put("drain_duration_ms", merged.drainDurationMs)
+            put("drain_rate_pct_per_hour", merged.drainRatePctPerHour)
+            put("screen_on_duration_ms", merged.screenOnDurationMs)
+            put("screen_on_drain_pct", merged.screenOnDrainPct)
+            put("screen_off_duration_ms", merged.screenOffDurationMs)
+            put("screen_off_drain_pct", merged.screenOffDrainPct)
+            put("source", merged.source)
             put("updated_at_ms", System.currentTimeMillis())
+            put("charge_session_count", merged.chargeSessionCount)
+            put("charge_duration_ms", merged.chargeDurationMs)
+            put("traffic_total_bytes", merged.trafficTotalBytes)
+            put("traffic_wifi_bytes", merged.trafficWifiBytes)
+            put("traffic_mobile_bytes", merged.trafficMobileBytes)
+            put("traffic_fg_bytes", merged.trafficFgBytes)
+            put("traffic_bg_bytes", merged.trafficBgBytes)
+            merged.chargeTempMinC?.let { put("charge_temp_min", it) } ?: putNull("charge_temp_min")
+            merged.chargeTempMaxC?.let { put("charge_temp_max", it) } ?: putNull("charge_temp_max")
+            merged.chargeTempAvgC?.let { put("charge_temp_avg", it) } ?: putNull("charge_temp_avg")
+            merged.dischargeTempMinC?.let { put("discharge_temp_min", it) } ?: putNull("discharge_temp_min")
+            merged.dischargeTempMaxC?.let { put("discharge_temp_max", it) } ?: putNull("discharge_temp_max")
+            merged.dischargeTempAvgC?.let { put("discharge_temp_avg", it) } ?: putNull("discharge_temp_avg")
+            put("temp_sample_count", merged.tempSampleCount)
+            put("hot_sample_count", merged.hotSampleCount)
         }
         db.insertWithOnConflict("daily_archive", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    private fun querySingleDaily(db: SQLiteDatabase, dateStr: String): DailyTrendRecord? {
+        db.rawQuery("$SELECT_DAILY_COLS FROM daily_archive WHERE date_str = ?", arrayOf(dateStr)).use { c ->
+            if (!c.moveToFirst()) return null
+            return readDailyRow(c)
+        }
     }
 
     fun listSnapshotMetas(limit: Int = 200): List<SnapshotMeta> {
@@ -190,19 +279,6 @@ class PowerHistoryStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, n
         }
     }
 
-    fun loadLatestSnapshot(): PowerSnapshot? {
-        readableDatabase.rawQuery(
-            "SELECT id, note, payload_json FROM snapshots ORDER BY captured_at_ms DESC LIMIT 1",
-            null
-        ).use { c ->
-            if (!c.moveToFirst()) return null
-            val rowId = c.getLong(0)
-            val note = c.getString(1) ?: ""
-            val json = c.getString(2)
-            return PowerSnapshot.fromJson(JSONObject(json)).copy(id = rowId, note = note)
-        }
-    }
-
     fun updateSnapshotNote(id: Long, note: String) {
         val cv = ContentValues().apply { put("note", note) }
         writableDatabase.update("snapshots", cv, "id = ?", arrayOf(id.toString()))
@@ -212,41 +288,61 @@ class PowerHistoryStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, n
         writableDatabase.delete("snapshots", "id = ?", arrayOf(id.toString()))
     }
 
-    fun listDailyTrends(limit: Int = 60): List<DailyTrendRecord> {
+    fun listDailyTrends(limit: Int = 400): List<DailyTrendRecord> {
         val out = mutableListOf<DailyTrendRecord>()
         readableDatabase.rawQuery(
-            """
-            SELECT date_str, total_drain_pct, total_charge_pct, drain_duration_ms,
-                   drain_rate_pct_per_hour, screen_on_duration_ms, screen_on_drain_pct,
-                   screen_off_duration_ms, screen_off_drain_pct, source
-            FROM daily_archive
-            ORDER BY date_str DESC
-            LIMIT ?
-            """.trimIndent(),
+            "$SELECT_DAILY_COLS FROM daily_archive ORDER BY date_str DESC LIMIT ?",
             arrayOf(limit.toString())
         ).use { c ->
             while (c.moveToNext()) {
-                out.add(
-                    DailyTrendRecord(
-                        dateStr = c.getString(0),
-                        totalDrainPct = c.getInt(1),
-                        totalChargePct = c.getInt(2),
-                        drainDurationMs = c.getLong(3),
-                        drainRatePctPerHour = c.getDouble(4),
-                        screenOnDurationMs = c.getLong(5),
-                        screenOnDrainPct = c.getInt(6),
-                        screenOffDurationMs = c.getLong(7),
-                        screenOffDrainPct = c.getInt(8),
-                        source = c.getString(9)
-                    )
-                )
+                out.add(readDailyRow(c))
             }
         }
         return out
     }
 
+    private fun readDailyRow(c: android.database.Cursor): DailyTrendRecord = DailyTrendRecord(
+        dateStr = c.getString(0),
+        totalDrainPct = c.getInt(1),
+        totalChargePct = c.getInt(2),
+        drainDurationMs = c.getLong(3),
+        drainRatePctPerHour = c.getDouble(4),
+        screenOnDurationMs = c.getLong(5),
+        screenOnDrainPct = c.getInt(6),
+        screenOffDurationMs = c.getLong(7),
+        screenOffDrainPct = c.getInt(8),
+        source = c.getString(9) ?: "",
+        chargeSessionCount = c.getInt(10),
+        chargeDurationMs = c.getLong(11),
+        trafficTotalBytes = c.getLong(12),
+        trafficWifiBytes = c.getLong(13),
+        trafficMobileBytes = c.getLong(14),
+        trafficFgBytes = c.getLong(15),
+        trafficBgBytes = c.getLong(16),
+        chargeTempMinC = if (c.isNull(17)) null else c.getDouble(17),
+        chargeTempMaxC = if (c.isNull(18)) null else c.getDouble(18),
+        chargeTempAvgC = if (c.isNull(19)) null else c.getDouble(19),
+        dischargeTempMinC = if (c.isNull(20)) null else c.getDouble(20),
+        dischargeTempMaxC = if (c.isNull(21)) null else c.getDouble(21),
+        dischargeTempAvgC = if (c.isNull(22)) null else c.getDouble(22),
+        tempSampleCount = c.getInt(23),
+        hotSampleCount = c.getInt(24)
+    )
+
     companion object {
         private const val DB_NAME = "power_insight.db"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
+
+        private const val SELECT_DAILY_COLS = """
+            SELECT date_str, total_drain_pct, total_charge_pct, drain_duration_ms,
+                   drain_rate_pct_per_hour, screen_on_duration_ms, screen_on_drain_pct,
+                   screen_off_duration_ms, screen_off_drain_pct, source,
+                   charge_session_count, charge_duration_ms,
+                   traffic_total_bytes, traffic_wifi_bytes, traffic_mobile_bytes,
+                   traffic_fg_bytes, traffic_bg_bytes,
+                   charge_temp_min, charge_temp_max, charge_temp_avg,
+                   discharge_temp_min, discharge_temp_max, discharge_temp_avg,
+                   temp_sample_count, hot_sample_count
+        """
     }
 }

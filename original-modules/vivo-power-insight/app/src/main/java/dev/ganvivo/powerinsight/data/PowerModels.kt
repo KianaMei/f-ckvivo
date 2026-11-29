@@ -190,16 +190,71 @@ data class HourlyPowerItem(
 
 data class DailyTrendRecord(
     val dateStr: String,           // yyyy-MM-dd
-    val totalDrainPct: Int,
-    val totalChargePct: Int,
-    val drainDurationMs: Long,
-    val drainRatePctPerHour: Double,
-    val screenOnDurationMs: Long,
-    val screenOnDrainPct: Int,
-    val screenOffDurationMs: Long,
-    val screenOffDrainPct: Int,
-    val source: String             // "pie_db" | "pie_bin" | "snapshot"
+    val totalDrainPct: Int = 0,
+    val totalChargePct: Int = 0,
+    val drainDurationMs: Long = 0L,
+    val drainRatePctPerHour: Double = 0.0,
+    val screenOnDurationMs: Long = 0L,
+    val screenOnDrainPct: Int = 0,
+    val screenOffDurationMs: Long = 0L,
+    val screenOffDrainPct: Int = 0,
+    val source: String = "",       // "pie_db" | "pie_bin" | "bs_history" | "bs_daily" | "netstats"
+    // 充电扩展（日/周/月/年统计）
+    val chargeSessionCount: Int = 0,
+    val chargeDurationMs: Long = 0L,
+    // 真实流量扩展（剥离代理后，日/周/月/年统计）
+    val trafficTotalBytes: Long = 0L,
+    val trafficWifiBytes: Long = 0L,
+    val trafficMobileBytes: Long = 0L,
+    val trafficFgBytes: Long = 0L,
+    val trafficBgBytes: Long = 0L,
+    // 温度扩展（日/周/月/年统计）
+    val chargeTempMinC: Double? = null,
+    val chargeTempMaxC: Double? = null,
+    val chargeTempAvgC: Double? = null,
+    val dischargeTempMinC: Double? = null,
+    val dischargeTempMaxC: Double? = null,
+    val dischargeTempAvgC: Double? = null,
+    val tempSampleCount: Int = 0,
+    val hotSampleCount: Int = 0    // ≥38℃ 采样次数
 )
+
+fun PowerSnapshot.toDailyTrendRecord(source: String = "live"): DailyTrendRecord {
+    val realApps = trafficSummary.apps.filter { !it.isProxyApp }
+    val trBase = if (realApps.isNotEmpty()) realApps else trafficSummary.apps
+    val trWifi = trBase.sumOf { it.wifiFgBytes + it.wifiBgBytes }
+    val trMob = trBase.sumOf { it.mobileFgBytes + it.mobileBgBytes }
+    val trFg = trBase.sumOf { it.fgBytes }
+    val trBg = trBase.sumOf { it.bgBytes }
+    val hotCnt = temperatureSummary.samples.count { (it.batteryTempC ?: 0.0) >= 38.0 }
+    return DailyTrendRecord(
+        dateStr = dateStr,
+        totalDrainPct = overview.totalDrainPct,
+        totalChargePct = chargingDetail.todayTotalChargePct,
+        drainDurationMs = overview.drainDurationMs,
+        drainRatePctPerHour = overview.drainRatePctPerHour,
+        screenOnDurationMs = overview.screenOnDurationMs,
+        screenOnDrainPct = overview.screenOnDrainPct,
+        screenOffDurationMs = overview.screenOffDurationMs,
+        screenOffDrainPct = overview.screenOffDrainPct,
+        source = source,
+        chargeSessionCount = chargingDetail.sessions.size,
+        chargeDurationMs = chargingDetail.sessions.sumOf { it.durationMs },
+        trafficTotalBytes = trWifi + trMob,
+        trafficWifiBytes = trWifi,
+        trafficMobileBytes = trMob,
+        trafficFgBytes = trFg,
+        trafficBgBytes = trBg,
+        chargeTempMinC = temperatureSummary.chargeBatteryRange.minC,
+        chargeTempMaxC = temperatureSummary.chargeBatteryRange.maxC,
+        chargeTempAvgC = temperatureSummary.chargeBatteryRange.avgC,
+        dischargeTempMinC = temperatureSummary.dischargeBatteryRange.minC,
+        dischargeTempMaxC = temperatureSummary.dischargeBatteryRange.maxC,
+        dischargeTempAvgC = temperatureSummary.dischargeBatteryRange.avgC,
+        tempSampleCount = temperatureSummary.samples.size,
+        hotSampleCount = hotCnt
+    )
+}
 
 data class TrafficSummary(
     val totalBytes: Long,
@@ -207,7 +262,10 @@ data class TrafficSummary(
     val mobileTotalBytes: Long,
     val foregroundTotalBytes: Long,
     val backgroundTotalBytes: Long,
-    val apps: List<AppTrafficItem>
+    val apps: List<AppTrafficItem>,
+    val proxyRecoveredBytes: Long = 0L,
+    val proxyResidualBytes: Long = 0L,
+    val trafficSource: String = ""
 ) {
     val backgroundRatioPct: Double
         get() = if (totalBytes > 0L) backgroundTotalBytes * 100.0 / totalBytes else 0.0
@@ -219,6 +277,9 @@ data class TrafficSummary(
         put("foregroundTotalBytes", foregroundTotalBytes)
         put("backgroundTotalBytes", backgroundTotalBytes)
         put("apps", JSONArray().apply { apps.forEach { put(it.toJson()) } })
+        put("proxyRecoveredBytes", proxyRecoveredBytes)
+        put("proxyResidualBytes", proxyResidualBytes)
+        put("trafficSource", trafficSource)
     }
 
     companion object {
@@ -228,7 +289,10 @@ data class TrafficSummary(
             mobileTotalBytes = o.optLong("mobileTotalBytes"),
             foregroundTotalBytes = o.optLong("foregroundTotalBytes"),
             backgroundTotalBytes = o.optLong("backgroundTotalBytes"),
-            apps = o.optJSONArray("apps").toList { AppTrafficItem.fromJson(it) }
+            apps = o.optJSONArray("apps").toList { AppTrafficItem.fromJson(it) },
+            proxyRecoveredBytes = o.optLong("proxyRecoveredBytes", 0L),
+            proxyResidualBytes = o.optLong("proxyResidualBytes", 0L),
+            trafficSource = o.optString("trafficSource", "")
         )
     }
 }
@@ -239,7 +303,9 @@ data class AppTrafficItem(
     val wifiFgBytes: Long,
     val wifiBgBytes: Long,
     val mobileFgBytes: Long,
-    val mobileBgBytes: Long
+    val mobileBgBytes: Long,
+    val isProxyApp: Boolean = false,
+    val vpnTunnelBytes: Long = 0L
 ) {
     val fgBytes: Long get() = wifiFgBytes + mobileFgBytes
     val bgBytes: Long get() = wifiBgBytes + mobileBgBytes
@@ -253,6 +319,8 @@ data class AppTrafficItem(
         put("wifiBgBytes", wifiBgBytes)
         put("mobileFgBytes", mobileFgBytes)
         put("mobileBgBytes", mobileBgBytes)
+        put("isProxyApp", isProxyApp)
+        put("vpnTunnelBytes", vpnTunnelBytes)
     }
 
     companion object {
@@ -262,7 +330,9 @@ data class AppTrafficItem(
             wifiFgBytes = o.optLong("wifiFgBytes"),
             wifiBgBytes = o.optLong("wifiBgBytes"),
             mobileFgBytes = o.optLong("mobileFgBytes"),
-            mobileBgBytes = o.optLong("mobileBgBytes")
+            mobileBgBytes = o.optLong("mobileBgBytes"),
+            isProxyApp = o.optBoolean("isProxyApp", false),
+            vpnTunnelBytes = o.optLong("vpnTunnelBytes", 0L)
         )
     }
 }
@@ -275,7 +345,13 @@ data class BatteryHealthInfo(
     val fullCapacityMah: Int?,
     val designCapacityMah: Int?,
     val recordTime: String?,
-    val sourceLabel: String
+    val sourceLabel: String,
+    val qmaxMah: Int? = null,
+    val cellVendor: String? = null,
+    val manufactureDate: String? = null,
+    val firstUsageDate: String? = null,
+    val lifeMaxTempC: Double? = null,
+    val lifeMinTempC: Double? = null
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         putOpt("healthPct", healthPct)
@@ -286,6 +362,12 @@ data class BatteryHealthInfo(
         putOpt("designCapacityMah", designCapacityMah)
         putOpt("recordTime", recordTime)
         put("sourceLabel", sourceLabel)
+        putOpt("qmaxMah", qmaxMah)
+        putOpt("cellVendor", cellVendor)
+        putOpt("manufactureDate", manufactureDate)
+        putOpt("firstUsageDate", firstUsageDate)
+        putOpt("lifeMaxTempC", lifeMaxTempC)
+        putOpt("lifeMinTempC", lifeMinTempC)
     }
 
     companion object {
@@ -297,7 +379,13 @@ data class BatteryHealthInfo(
             fullCapacityMah = o.optNullableInt("fullCapacityMah"),
             designCapacityMah = o.optNullableInt("designCapacityMah"),
             recordTime = o.optString("recordTime").takeIf { it.isNotBlank() && it != "null" },
-            sourceLabel = o.optString("sourceLabel", "")
+            sourceLabel = o.optString("sourceLabel", ""),
+            qmaxMah = o.optNullableInt("qmaxMah"),
+            cellVendor = o.optString("cellVendor").takeIf { it.isNotBlank() && it != "null" },
+            manufactureDate = o.optString("manufactureDate").takeIf { it.isNotBlank() && it != "null" },
+            firstUsageDate = o.optString("firstUsageDate").takeIf { it.isNotBlank() && it != "null" },
+            lifeMaxTempC = o.optNullableDouble("lifeMaxTempC"),
+            lifeMinTempC = o.optNullableDouble("lifeMinTempC")
         )
     }
 }
@@ -367,6 +455,7 @@ data class ChargingDetail(
     val inputPowerW: Double? = null,
     val supportedProtocolsSummary: String? = null,
     val chargeVoterNote: String? = null,
+    val socDecimalPct: Double? = null,
     val sessions: List<ChargingSession>
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
@@ -390,6 +479,7 @@ data class ChargingDetail(
         putOpt("inputPowerW", inputPowerW)
         putOpt("supportedProtocolsSummary", supportedProtocolsSummary)
         putOpt("chargeVoterNote", chargeVoterNote)
+        putOpt("socDecimalPct", socDecimalPct)
         put("sessions", JSONArray().apply { sessions.forEach { put(it.toJson()) } })
     }
 
@@ -415,6 +505,7 @@ data class ChargingDetail(
             inputPowerW = o.optNullableDouble("inputPowerW"),
             supportedProtocolsSummary = o.optString("supportedProtocolsSummary").takeIf { it.isNotBlank() && it != "null" },
             chargeVoterNote = o.optString("chargeVoterNote").takeIf { it.isNotBlank() && it != "null" },
+            socDecimalPct = o.optNullableDouble("socDecimalPct"),
             sessions = o.optJSONArray("sessions").toList { ChargingSession.fromJson(it) }
         )
     }

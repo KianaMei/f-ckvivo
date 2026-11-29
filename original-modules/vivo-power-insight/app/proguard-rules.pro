@@ -1,3 +1,4 @@
 # Vivo Power Insight uses org.json directly (no reflection serialization).
-# Keep Android Activity entry point cleanly.
+# Keep Android entry points cleanly.
 -keep class dev.ganvivo.powerinsight.MainActivity { *; }
+-keep class dev.ganvivo.powerinsight.boost.ChargeBoostService { *; }

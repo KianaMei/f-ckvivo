@@ -24,7 +24,7 @@ data class CollectionBundle(
 // 1. /data/system/pie/YYYYMMDD-PIE-*.db（via /system/bin/sqlite3 -readonly -json）
 // 2. /data/user/0/com.vivo.pie/cache_databases/YYYY-MM-DD/overviewBatteryLife.bin（内存解码）
 // 3. /sys/class/power_supply/battery、/sys/class/fuelsummary、/sys/class/cms_class
-class PiePowerCollector(private val context: Context) {
+class PiePowerCollector(private val context: Context) : PowerCollector {
 
     private data class FgSpan(val pkg: String, val startMs: Long, val endMs: Long)
 
@@ -45,7 +45,7 @@ class PiePowerCollector(private val context: Context) {
     private val pm: PackageManager = context.packageManager
     private val appNameCache = HashMap<String, String>()
 
-    suspend fun collectToday(note: String = ""): Result<CollectionBundle> {
+    override suspend fun collectToday(note: String): Result<CollectionBundle> {
         val nowMs = System.currentTimeMillis()
         val nowDt = LocalDateTime.now()
         val todayYmd = nowDt.format(DateTimeFormatter.ofPattern("yyyyMMdd"))
@@ -335,56 +335,74 @@ class PiePowerCollector(private val context: Context) {
             totalGasGaugeMah = totalGasGaugeMah
         )
 
-        // 4. 解析 ④ 网络流量消耗
-        class TrafficAcc(val pkg: String) {
-            var wifiFg = 0L
-            var wifiBg = 0L
-            var modFg = 0L
-            var modBg = 0L
-        }
-        val trafficMap = LinkedHashMap<String, TrafficAcc>()
-        for (i in 0 until wifiTrafficRows.length()) {
-            val r = wifiTrafficRows.optJSONObject(i) ?: continue
-            val pkg = r.optString("name", "")
-            if (pkg.isBlank()) continue
-            val acc = trafficMap.getOrPut(pkg) { TrafficAcc(pkg) }
-            acc.wifiFg += max(0L, r.optLong("fg_bytes", 0L))
-            acc.wifiBg += max(0L, r.optLong("bg_bytes", 0L))
-        }
-        for (i in 0 until modemTrafficRows.length()) {
-            val r = modemTrafficRows.optJSONObject(i) ?: continue
-            val pkg = r.optString("name", "")
-            if (pkg.isBlank()) continue
-            val acc = trafficMap.getOrPut(pkg) { TrafficAcc(pkg) }
-            acc.modFg += max(0L, r.optLong("fg_bytes", 0L))
-            acc.modBg += max(0L, r.optLong("bg_bytes", 0L))
-        }
-        val trafficApps = trafficMap.values
-            .map {
-                AppTrafficItem(
-                    packageName = it.pkg,
-                    appName = resolveAppName(it.pkg),
-                    wifiFgBytes = it.wifiFg,
-                    wifiBgBytes = it.wifiBg,
-                    mobileFgBytes = it.modFg,
-                    mobileBgBytes = it.modBg
-                )
-            }
-            .filter { it.totalBytes > 0L }
-            .sortedByDescending { it.totalBytes }
+        // 4. 解析 ④ 网络流量消耗（优先走 netstats tun0 隧道穿透还原真实应用，剔除 FlClash 等代理转发占榜；兜底回退 PIE 流量表）
+        val zone = ZoneId.systemDefault()
+        val todayStartEpochSec = nowDt.toLocalDate().atStartOfDay(zone).toEpochSecond()
+        val todayEndEpochSec = todayStartEpochSec + 86_400L
+        val netstatsParser = NetstatsTrafficParser(context, todayStartEpochSec, todayEndEpochSec)
+        sections["VPN_OWNER"].orEmpty().lineSequence().forEach { netstatsParser.feedVpnOwnerLine(it) }
+        sections["NETSTATS"].orEmpty().lineSequence().forEach { netstatsParser.feedNetstatsLine(it) }
+        val netstatsTraffic = netstatsParser.buildSummary("Android netstats (tun0 穿透)")
 
-        val wifiTotal = trafficApps.sumOf { it.wifiFgBytes + it.wifiBgBytes }
-        val modTotal = trafficApps.sumOf { it.mobileFgBytes + it.mobileBgBytes }
-        val fgTotal = trafficApps.sumOf { it.fgBytes }
-        val bgTotal = trafficApps.sumOf { it.bgBytes }
-        val trafficSummary = TrafficSummary(
-            totalBytes = wifiTotal + modTotal,
-            wifiTotalBytes = wifiTotal,
-            mobileTotalBytes = modTotal,
-            foregroundTotalBytes = fgTotal,
-            backgroundTotalBytes = bgTotal,
-            apps = trafficApps
-        )
+        val trafficSummary = if (netstatsTraffic.totalBytes > 0L) {
+            netstatsTraffic
+        } else {
+            class TrafficAcc(val pkg: String) {
+                var wifiFg = 0L
+                var wifiBg = 0L
+                var modFg = 0L
+                var modBg = 0L
+            }
+            val trafficMap = LinkedHashMap<String, TrafficAcc>()
+            for (i in 0 until wifiTrafficRows.length()) {
+                val r = wifiTrafficRows.optJSONObject(i) ?: continue
+                val pkg = r.optString("name", "")
+                if (pkg.isBlank()) continue
+                val acc = trafficMap.getOrPut(pkg) { TrafficAcc(pkg) }
+                acc.wifiFg += max(0L, r.optLong("fg_bytes", 0L))
+                acc.wifiBg += max(0L, r.optLong("bg_bytes", 0L))
+            }
+            for (i in 0 until modemTrafficRows.length()) {
+                val r = modemTrafficRows.optJSONObject(i) ?: continue
+                val pkg = r.optString("name", "")
+                if (pkg.isBlank()) continue
+                val acc = trafficMap.getOrPut(pkg) { TrafficAcc(pkg) }
+                acc.modFg += max(0L, r.optLong("fg_bytes", 0L))
+                acc.modBg += max(0L, r.optLong("bg_bytes", 0L))
+            }
+            val trafficApps = trafficMap.values
+                .map {
+                    val label = resolveAppName(it.pkg)
+                    AppTrafficItem(
+                        packageName = it.pkg,
+                        appName = label,
+                        wifiFgBytes = it.wifiFg,
+                        wifiBgBytes = it.wifiBg,
+                        mobileFgBytes = it.modFg,
+                        mobileBgBytes = it.modBg,
+                        isProxyApp = netstatsParser.isProxyApp(null, it.pkg, label)
+                    )
+                }
+                .filter { it.totalBytes > 0L }
+                .sortedByDescending { it.totalBytes }
+
+            val wifiTotal = trafficApps.sumOf { it.wifiFgBytes + it.wifiBgBytes }
+            val modTotal = trafficApps.sumOf { it.mobileFgBytes + it.mobileBgBytes }
+            val fgTotal = trafficApps.sumOf { it.fgBytes }
+            val bgTotal = trafficApps.sumOf { it.bgBytes }
+            val proxyResidual = trafficApps.filter { it.isProxyApp }.sumOf { it.totalBytes }
+            TrafficSummary(
+                totalBytes = wifiTotal + modTotal,
+                wifiTotalBytes = wifiTotal,
+                mobileTotalBytes = modTotal,
+                foregroundTotalBytes = fgTotal,
+                backgroundTotalBytes = bgTotal,
+                apps = trafficApps,
+                proxyRecoveredBytes = 0L,
+                proxyResidualBytes = proxyResidual,
+                trafficSource = "PIE 流量表（已标记代理项）"
+            )
+        }
 
         // 5. 解析 ⑤ 电池健康度 & 循环次数（PIE daily_battery_info + 实时 sysfs + fuelsummary 对齐项三保险）
         val pieHealthObj = dailyHealthRows.optJSONObject(0)
@@ -531,8 +549,9 @@ class PiePowerCollector(private val context: Context) {
         // 8. 解析待机与唤醒摘要
         val standbySummary = buildStandbySummary(standbyRows, netWakeupRows, wakeupTotalRows)
 
-        // 9. 解析历史 overviewBatteryLife.bin（提供近 7~9 天开箱即用趋势）
-        val binTrends = parseHistoricalBins(sections["PIE_HIST_BINS"].orEmpty())
+        // 9. 解析历史 overviewBatteryLife.bin + netstats 历史日流量（提供近 7~30 天开箱即用趋势）
+        val binTrends = parseHistoricalBins(sections["PIE_HIST_BINS"].orEmpty()) +
+            netstatsParser.buildHistoricalDailyTraffic()
 
         val snapshot = PowerSnapshot(
             capturedAtMs = nowMs,
@@ -673,6 +692,12 @@ class PiePowerCollector(private val context: Context) {
             fi
           fi
         done
+
+        echo "<<<SECTION:VPN_OWNER>>>"
+        dumpsys connectivity 2>/dev/null | grep -E "VpnInfo|ownerUid=|VPN" | head -n 25
+
+        echo "<<<SECTION:NETSTATS>>>"
+        dumpsys netstats detail 2>/dev/null
     """.trimIndent()
 
     private fun parseSections(raw: String): Map<String, String> {

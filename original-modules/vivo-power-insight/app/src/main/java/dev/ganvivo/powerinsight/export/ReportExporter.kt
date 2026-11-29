@@ -126,17 +126,38 @@ object ReportExporter {
             sb.append("</tbody></table></div>")
         }
 
-        // ④ 网络流量消耗
-        sb.append("<h2><span>④</span>网络流量消耗</h2>")
+        // ④ 网络流量消耗（默认剥离代理转发项，仅排行真实应用并备注经代理字节）
+        val realTraffic = tr.apps.filter { !it.isProxyApp }
+        val proxyTraffic = tr.apps.filter { it.isProxyApp }
+        val exportTraffic = if (realTraffic.isNotEmpty()) realTraffic else tr.apps
+        val expWifi = exportTraffic.sumOf { it.wifiFgBytes + it.wifiBgBytes }
+        val expMob = exportTraffic.sumOf { it.mobileFgBytes + it.mobileBgBytes }
+        val expFg = exportTraffic.sumOf { it.fgBytes }
+        val expBg = exportTraffic.sumOf { it.bgBytes }
+        val expTot = expWifi + expMob
+        val expBgRatio = if (expTot > 0L) expBg * 100.0 / expTot else 0.0
+
+        sb.append("<h2><span>④</span>真实应用网络流量消耗</h2>")
         sb.append("<div class='grid'>")
-        sb.append("<div class='card'><div class='k'>今日总流量</div><div class='v'>${UnitFormatter.formatBytes(tr.totalBytes)}</div><div class='m'>WiFi ${UnitFormatter.formatBytes(tr.wifiTotalBytes)} · 移动 ${UnitFormatter.formatBytes(tr.mobileTotalBytes)}</div></div>")
-        sb.append("<div class='card'><div class='k'>前台流量</div><div class='v'>${UnitFormatter.formatBytes(tr.foregroundTotalBytes)}</div></div>")
-        sb.append("<div class='card'><div class='k'>后台流量</div><div class='v'>${UnitFormatter.formatBytes(tr.backgroundTotalBytes)}</div><div class='m'>占比 ${String.format(Locale.US, "%.2f%%", tr.backgroundRatioPct)}</div></div>")
+        sb.append("<div class='card'><div class='k'>真实应用总流量</div><div class='v'>${UnitFormatter.formatBytes(expTot)}</div><div class='m'>WiFi ${UnitFormatter.formatBytes(expWifi)} · 移动 ${UnitFormatter.formatBytes(expMob)}</div></div>")
+        sb.append("<div class='card'><div class='k'>前台流量</div><div class='v'>${UnitFormatter.formatBytes(expFg)}</div></div>")
+        sb.append("<div class='card'><div class='k'>后台流量</div><div class='v'>${UnitFormatter.formatBytes(expBg)}</div><div class='m'>占比 ${String.format(Locale.US, "%.2f%%", expBgRatio)}</div></div>")
         sb.append("</div>")
-        if (tr.apps.isNotEmpty()) {
+        if (proxyTraffic.isNotEmpty() || tr.proxyRecoveredBytes > 0L) {
+            val pNote = buildString {
+                if (tr.proxyRecoveredBytes > 0L) append("已穿透 tun0 还原 ${UnitFormatter.formatBytes(tr.proxyRecoveredBytes)} 到真实应用；")
+                if (proxyTraffic.isNotEmpty()) {
+                    append("已剥离代理转发项：")
+                    append(proxyTraffic.joinToString("、") { "${it.appName} (${UnitFormatter.formatBytes(it.totalBytes)})" })
+                }
+            }
+            sb.append("<div class='card' style='margin-top:10px;font-size:12px;color:var(--t2)'>${esc(pNote)}</div>")
+        }
+        if (exportTraffic.isNotEmpty()) {
             sb.append("<div class='tbl-wrap' style='margin-top:10px'><table><thead><tr><th>应用</th><th>总流量</th><th>前台流量</th><th>后台流量</th><th>WiFi(前/后)</th><th>移动(前/后)</th></tr></thead><tbody>")
-            for (a in tr.apps) {
-                sb.append("<tr><td>${esc(a.appName)}</td><td>${UnitFormatter.formatBytes(a.totalBytes)}</td>")
+            for (a in exportTraffic) {
+                val vpnTag = if (a.vpnTunnelBytes >= 102_400L) " <span class='pill dis'>经代理 ${UnitFormatter.formatBytes(a.vpnTunnelBytes)}</span>" else ""
+                sb.append("<tr><td>${esc(a.appName)}$vpnTag</td><td>${UnitFormatter.formatBytes(a.totalBytes)}</td>")
                 sb.append("<td>${UnitFormatter.formatBytes(a.fgBytes)}</td><td>${UnitFormatter.formatBytes(a.bgBytes)}</td>")
                 sb.append("<td>${UnitFormatter.formatBytes(a.wifiFgBytes)} / ${UnitFormatter.formatBytes(a.wifiBgBytes)}</td>")
                 sb.append("<td>${UnitFormatter.formatBytes(a.mobileFgBytes)} / ${UnitFormatter.formatBytes(a.mobileBgBytes)}</td></tr>")
@@ -149,7 +170,15 @@ object ReportExporter {
         sb.append("<div class='grid'>")
         sb.append("<div class='card'><div class='k'>电池健康度 SOH</div><div class='v'>${bh.healthPct?.let { String.format(Locale.US, "%.1f%%", it) } ?: UnitFormatter.NO_RECORD}</div></div>")
         sb.append("<div class='card'><div class='k'>累计充电循环</div><div class='v'>${bh.cycleCount?.let { "$it 次" } ?: UnitFormatter.NO_RECORD}</div></div>")
-        sb.append("<div class='card'><div class='k'>估算满充容量</div><div class='v'>${bh.fullCapacityMah?.let { "$it mAh" } ?: UnitFormatter.NO_RECORD}</div></div>")
+        sb.append("<div class='card'><div class='k'>估算满充 / 设计容量</div><div class='v' style='font-size:18px'>${bh.fullCapacityMah?.let { "$it mAh" } ?: UnitFormatter.NO_RECORD}</div><div class='m'>设计 ${bh.designCapacityMah?.let { "$it mAh" } ?: UnitFormatter.NO_RECORD}${bh.qmaxMah?.let { " · Qmax $it mAh" } ?: ""}</div></div>")
+        if (bh.cellVendor != null || bh.manufactureDate != null || bh.firstUsageDate != null) {
+            val dateLine = listOfNotNull(
+                bh.manufactureDate?.let { "出厂 $it" },
+                bh.firstUsageDate?.let { "启用 $it" },
+                if (bh.lifeMinTempC != null && bh.lifeMaxTempC != null) String.format(Locale.US, "极温 %.0f~%.0f℃", bh.lifeMinTempC, bh.lifeMaxTempC) else null
+            ).joinToString(" · ")
+            sb.append("<div class='card'><div class='k'>电芯与生涯信息</div><div class='v' style='font-size:16px'>${esc(bh.cellVendor ?: UnitFormatter.NO_RECORD)}</div><div class='m'>${esc(dateLine)}</div></div>")
+        }
         sb.append("</div>")
 
         // ⑥ 详细充电数据

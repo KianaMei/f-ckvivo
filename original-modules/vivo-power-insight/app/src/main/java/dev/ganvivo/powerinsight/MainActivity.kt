@@ -1,5 +1,6 @@
 package dev.ganvivo.powerinsight
 
+import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.widget.Toast
@@ -9,13 +10,22 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,21 +37,20 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.DeviceThermostat
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Button
@@ -51,15 +60,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -92,21 +96,30 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.ganvivo.powerinsight.data.AdaptivePowerCollector
 import dev.ganvivo.powerinsight.data.DailyTrendRecord
-import dev.ganvivo.powerinsight.data.PiePowerCollector
 import dev.ganvivo.powerinsight.data.PowerHistoryStore
 import dev.ganvivo.powerinsight.data.PowerSnapshot
 import dev.ganvivo.powerinsight.data.SnapshotMeta
+import dev.ganvivo.powerinsight.data.toDailyTrendRecord
 import dev.ganvivo.powerinsight.export.ReportExporter
-import dev.ganvivo.powerinsight.ui.screens.AppsAndTrafficScreen
+import dev.ganvivo.powerinsight.ui.components.ChargeBoostFloatingMenu
+import dev.ganvivo.powerinsight.ui.components.LiquidDockItem
+import dev.ganvivo.powerinsight.ui.components.LiquidGlassFloatingDock
+import dev.ganvivo.powerinsight.ui.components.StatsPeriod
+import dev.ganvivo.powerinsight.ui.screens.AppPowerScreen
 import dev.ganvivo.powerinsight.ui.screens.ChargeAndHealthScreen
+import dev.ganvivo.powerinsight.ui.screens.HistorySnapshotsBottomSheet
+import dev.ganvivo.powerinsight.ui.screens.NetworkTrafficScreen
+import dev.ganvivo.powerinsight.ui.screens.OverviewCardTopic
+import dev.ganvivo.powerinsight.ui.screens.OverviewDetailBottomSheet
 import dev.ganvivo.powerinsight.ui.screens.OverviewScreen
 import dev.ganvivo.powerinsight.ui.screens.TemperatureScreen
-import dev.ganvivo.powerinsight.ui.screens.TrendAndHistoryScreen
 import dev.ganvivo.powerinsight.ui.theme.PowerInsightTheme
 import dev.ganvivo.powerinsight.ui.theme.ThemeMode
 import kotlinx.coroutines.Dispatchers
@@ -117,8 +130,27 @@ import kotlin.math.hypot
 import kotlin.math.max
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_OPEN_TAB = "extra_open_tab"
+    }
+
+    private val requestedTabState = mutableIntStateOf(-1)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val tab = intent.getIntExtra(EXTRA_OPEN_TAB, -1)
+        if (tab in MainTab.entries.indices) {
+            requestedTabState.intValue = tab
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val initTab = intent?.getIntExtra(EXTRA_OPEN_TAB, -1) ?: -1
+        if (initTab in MainTab.entries.indices) {
+            requestedTabState.intValue = initTab
+        }
         enableEdgeToEdge()
         setContent {
             var themeMode by remember { mutableStateOf(ThemeMode.SYSTEM) }
@@ -202,6 +234,8 @@ class MainActivity : ComponentActivity() {
                         PowerInsightApp(
                             effectiveDark = effectiveDark,
                             themeMode = themeMode,
+                            requestedTab = requestedTabState.intValue,
+                            onConsumeRequestedTab = { requestedTabState.intValue = -1 },
                             onToggleDayNight = { iconCenter ->
                                 val next = if (effectiveDark) ThemeMode.LIGHT else ThemeMode.DARK
                                 triggerCircularThemeSwitch(next, iconCenter)
@@ -268,10 +302,10 @@ class MainActivity : ComponentActivity() {
 
 private enum class MainTab(val label: String, val icon: ImageVector) {
     OVERVIEW("总览", Icons.Rounded.Speed),
-    APPS("应用流量", Icons.Rounded.Apps),
-    CHARGE("充电健康", Icons.Rounded.BatteryChargingFull),
-    TEMP("温度采样", Icons.Rounded.DeviceThermostat),
-    HISTORY("趋势历史", Icons.Rounded.History)
+    APP_POWER("耗电", Icons.Rounded.Bolt),
+    CHARGE("充电", Icons.Rounded.BatteryChargingFull),
+    TRAFFIC("流量", Icons.Rounded.DataUsage),
+    TEMP("温度", Icons.Rounded.DeviceThermostat)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -279,16 +313,32 @@ private enum class MainTab(val label: String, val icon: ImageVector) {
 private fun PowerInsightApp(
     effectiveDark: Boolean,
     themeMode: ThemeMode,
+    requestedTab: Int,
+    onConsumeRequestedTab: () -> Unit,
     onToggleDayNight: (Offset) -> Unit,
     onFollowSystemTheme: (Offset) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember { PowerHistoryStore(context.applicationContext) }
-    val collector = remember { PiePowerCollector(context.applicationContext) }
+    val collector = remember { AdaptivePowerCollector(context.applicationContext) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     var selectedTab by remember { mutableIntStateOf(0) }
+    LaunchedEffect(requestedTab) {
+        if (requestedTab in MainTab.entries.indices) {
+            selectedTab = requestedTab
+            onConsumeRequestedTab()
+        }
+    }
+    var activeOverviewTopic by remember { mutableStateOf<OverviewCardTopic?>(null) }
+    var appPowerSortByDuration by remember { mutableStateOf(false) }
+    var appPowerInitialPeriod by remember { mutableStateOf(StatsPeriod.DAY) }
+    var showHistorySheet by remember { mutableStateOf(false) }
+
+    // 供底部悬浮液态玻璃菜单实时采样下方滚动内容的背景图层
+    val backdropLayer = rememberGraphicsLayer()
+    var backdropOrigin by remember { mutableStateOf(Offset.Zero) }
 
     // 明确分离「实时数据」与「历史快照回看」两个独立状态，避免混淆
     var liveSnapshot by remember { mutableStateOf<PowerSnapshot?>(null) }
@@ -353,20 +403,7 @@ private fun PowerInsightApp(
             result.onSuccess { bundle ->
                 withContext(Dispatchers.IO) {
                     store.upsertDailyTrends(bundle.historicalDailyTrends)
-                    store.upsertDailyTrend(
-                        DailyTrendRecord(
-                            dateStr = bundle.snapshot.dateStr,
-                            totalDrainPct = bundle.snapshot.overview.totalDrainPct,
-                            totalChargePct = bundle.snapshot.chargingDetail.todayTotalChargePct,
-                            drainDurationMs = bundle.snapshot.overview.drainDurationMs,
-                            drainRatePctPerHour = bundle.snapshot.overview.drainRatePctPerHour,
-                            screenOnDurationMs = bundle.snapshot.overview.screenOnDurationMs,
-                            screenOnDrainPct = bundle.snapshot.overview.screenOnDrainPct,
-                            screenOffDurationMs = bundle.snapshot.overview.screenOffDurationMs,
-                            screenOffDrainPct = bundle.snapshot.overview.screenOffDrainPct,
-                            source = "pie_db"
-                        )
-                    )
+                    store.upsertDailyTrend(bundle.snapshot.toDailyTrendRecord("live"))
                 }
                 liveSnapshot = bundle.snapshot
                 reloadHistoryLists()
@@ -467,6 +504,25 @@ private fun PowerInsightApp(
                                 }
                             }
 
+                            // 历史快照抽屉按钮（支持存档、回看、备注与双快照 Δ 对比，解放底部液态玻璃导航栏）
+                            IconButton(
+                                enabled = displayedSnapshot != null || historyMetas.isNotEmpty(),
+                                onClick = { showHistorySheet = true }
+                            ) {
+                                if (isSavingSnapshot) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.History,
+                                        contentDescription = "历史快照存档",
+                                        tint = if (!isLiveMode) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+
                             // 日间 / 夜间模式切换按钮（记录全局圆心坐标，点击触发图标中心四处晕染特效）
                             IconButton(
                                 modifier = Modifier.onGloballyPositioned { coords ->
@@ -491,6 +547,13 @@ private fun PowerInsightApp(
                                     expanded = showExportMenu,
                                     onDismissRequest = { showExportMenu = false }
                                 ) {
+                                    DropdownMenuItem(
+                                        text = { Text("将当前实时存为历史快照") },
+                                        onClick = {
+                                            showExportMenu = false
+                                            captureAndArchiveSnapshot()
+                                        }
+                                    )
                                     DropdownMenuItem(
                                         text = { Text("导出完整 HTML 可视化报告") },
                                         onClick = {
@@ -575,137 +638,191 @@ private fun PowerInsightApp(
                     }
                 }
             },
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            bottomBar = {
-                if (!isWide) {
-                    NavigationBar {
-                        MainTab.entries.forEachIndexed { idx, tab ->
-                            NavigationBarItem(
-                                selected = selectedTab == idx,
-                                onClick = { selectedTab = idx },
-                                icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                label = { Text(tab.label, maxLines = 1) }
-                            )
-                        }
-                    }
-                }
-            },
-            floatingActionButton = {
-                if (isLiveMode) {
-                    ExtendedFloatingActionButton(
-                        onClick = { captureAndArchiveSnapshot() },
-                        icon = {
-                            if (isSavingSnapshot) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp
-                                )
-                            } else {
-                                Icon(Icons.Rounded.BookmarkAdd, contentDescription = null)
-                            }
-                        },
-                        text = { Text(if (isSavingSnapshot) "存档中..." else "存为历史快照") }
-                    )
-                } else {
-                    ExtendedFloatingActionButton(
-                        onClick = {
-                            viewingHistorySnapshot = null
-                            refreshLiveData(silent = false)
-                        },
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        icon = { Icon(Icons.Rounded.RadioButtonChecked, contentDescription = null) },
-                        text = { Text("返回实时数据") }
-                    )
-                }
+            snackbarHost = {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.padding(bottom = 98.dp)
+                )
             }
         ) { innerPadding ->
-            Row(modifier = Modifier.fillMaxSize()) {
-                if (isWide) {
-                    NavigationRail(
-                        modifier = Modifier.padding(top = innerPadding.calculateTopPadding())
-                    ) {
-                        MainTab.entries.forEachIndexed { idx, tab ->
-                            NavigationRailItem(
-                                selected = selectedTab == idx,
-                                onClick = { selectedTab = idx },
-                                icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                label = { Text(tab.label) }
-                            )
+            Box(modifier = Modifier.fillMaxSize()) {
+                // 底层可滚动内容：显式铺底色并实时记录到 backdropLayer，保证液态玻璃折射采样 100% 不透明无穿帮
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onGloballyPositioned { coords ->
+                            backdropOrigin = coords.positionInRoot()
+                        }
+                        .drawWithContent {
+                            backdropLayer.record {
+                                this@drawWithContent.drawContent()
+                            }
+                            drawLayer(backdropLayer)
+                        }
+                        .background(MaterialTheme.colorScheme.background)
+                ) {
+                    val snap = displayedSnapshot
+                    if (snap == null) {
+                        EmptyOnboardingView(
+                            isLoading = isRefreshingLive || isSavingSnapshot,
+                            errorMessage = errorMessage,
+                            onRetry = { refreshLiveData(silent = false) },
+                            contentPadding = innerPadding
+                        )
+                    } else {
+                        // 方向性 Tab 切换转场（与底部液态玻璃水滴滑动方向完全同步）
+                        AnimatedContent(
+                            targetState = selectedTab,
+                            transitionSpec = {
+                                val forward = targetState > initialState
+                                val inMotion = slideInHorizontally(
+                                    animationSpec = tween(260, easing = FastOutSlowInEasing)
+                                ) { w -> if (forward) (w * 0.055f).toInt() else -(w * 0.055f).toInt() } +
+                                    fadeIn(tween(210)) +
+                                    scaleIn(initialScale = 0.986f, animationSpec = tween(250, easing = FastOutSlowInEasing))
+                                val outMotion = slideOutHorizontally(
+                                    animationSpec = tween(200, easing = FastOutSlowInEasing)
+                                ) { w -> if (forward) -(w * 0.04f).toInt() else (w * 0.04f).toInt() } +
+                                    fadeOut(tween(150))
+                                inMotion togetherWith outMotion
+                            },
+                            label = "tab_content_transition"
+                        ) { tabIdx ->
+                            when (tabIdx) {
+                                0 -> OverviewScreen(
+                                    snapshot = snap,
+                                    trends = trends,
+                                    isWide = isWide,
+                                    isLiveMode = isLiveMode,
+                                    onOpenCardTopic = { topic -> activeOverviewTopic = topic },
+                                    onOpenTemperature = { selectedTab = MainTab.TEMP.ordinal },
+                                    contentPadding = innerPadding
+                                )
+                                1 -> AppPowerScreen(
+                                    snapshot = snap,
+                                    trends = trends,
+                                    initialSortByDuration = appPowerSortByDuration,
+                                    initialPeriod = appPowerInitialPeriod,
+                                    contentPadding = innerPadding
+                                )
+                                2 -> ChargeAndHealthScreen(
+                                    snapshot = snap,
+                                    trends = trends,
+                                    isLiveMode = isLiveMode,
+                                    contentPadding = innerPadding
+                                )
+                                3 -> NetworkTrafficScreen(
+                                    snapshot = snap,
+                                    trends = trends,
+                                    contentPadding = innerPadding
+                                )
+                                4 -> TemperatureScreen(
+                                    snapshot = snap,
+                                    trends = trends,
+                                    contentPadding = innerPadding
+                                )
+                            }
                         }
                     }
                 }
 
-                val snap = displayedSnapshot
-                if (snap == null) {
-                    EmptyOnboardingView(
-                        isLoading = isRefreshingLive || isSavingSnapshot,
-                        errorMessage = errorMessage,
-                        onRetry = { refreshLiveData(silent = false) },
-                        contentPadding = innerPadding
+                // 顶层：底部纯净 5 Tab 悬浮液态玻璃导航栏（总览 · 耗电 · 充电 · 流量 · 温度）
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    LiquidGlassFloatingDock(
+                        items = remember { MainTab.entries.map { LiquidDockItem(it.label, it.icon) } },
+                        selectedIndex = selectedTab,
+                        onSelect = { idx ->
+                            if (idx != MainTab.APP_POWER.ordinal) {
+                                appPowerSortByDuration = false
+                                appPowerInitialPeriod = StatsPeriod.DAY
+                            }
+                            selectedTab = idx
+                        },
+                        backdropLayer = backdropLayer,
+                        backdropOrigin = backdropOrigin,
+                        isDark = effectiveDark
                     )
-                } else {
-                    when (selectedTab) {
-                        0 -> OverviewScreen(
-                            snapshot = snap,
-                            trends = trends,
-                            isWide = isWide,
-                            isLiveMode = isLiveMode,
-                            contentPadding = innerPadding
-                        )
-                        1 -> AppsAndTrafficScreen(
-                            snapshot = snap,
-                            contentPadding = innerPadding
-                        )
-                        2 -> ChargeAndHealthScreen(
-                            snapshot = snap,
-                            contentPadding = innerPadding
-                        )
-                        3 -> TemperatureScreen(
-                            snapshot = snap,
-                            contentPadding = innerPadding
-                        )
-                        4 -> TrendAndHistoryScreen(
-                            currentSnapshot = snap,
-                            viewingHistoryId = viewingHistorySnapshot?.id,
-                            trends = trends,
-                            historyMetas = historyMetas,
-                            onSelectSnapshot = { id ->
-                                scope.launch {
-                                    val loaded = withContext(Dispatchers.IO) { store.loadSnapshot(id) }
-                                    if (loaded != null) {
-                                        viewingHistorySnapshot = loaded
-                                        selectedTab = 0
-                                        snackbarHostState.showSnackbar("已切换到历史快照（可随时点顶部「切回实时」）")
-                                    }
+                }
+
+                // 应用内 Material You Expressive 亮屏充电控温悬浮菜单（仅 vivo VFCS 机型可见；默认无需桌面悬浮窗权限）
+                ChargeBoostFloatingMenu(
+                    isChargeTab = selectedTab == MainTab.CHARGE.ordinal
+                )
+
+                // 总览 6 大卡片深度详情底栏弹窗
+                val topic = activeOverviewTopic
+                val snapForSheet = displayedSnapshot
+                if (topic != null && snapForSheet != null) {
+                    OverviewDetailBottomSheet(
+                        topic = topic,
+                        snapshot = snapForSheet,
+                        trends = trends,
+                        onDismiss = { activeOverviewTopic = null },
+                        onJumpToAppPower = { byDuration ->
+                            appPowerSortByDuration = byDuration
+                            appPowerInitialPeriod = StatsPeriod.DAY
+                            selectedTab = MainTab.APP_POWER.ordinal
+                        },
+                        onJumpToTraffic = { selectedTab = MainTab.TRAFFIC.ordinal },
+                        onJumpToCharge = { selectedTab = MainTab.CHARGE.ordinal },
+                        onJumpToDrainWeek = {
+                            appPowerSortByDuration = false
+                            appPowerInitialPeriod = StatsPeriod.WEEK
+                            selectedTab = MainTab.APP_POWER.ordinal
+                        }
+                    )
+                }
+
+                // 历史快照管理与双快照 Δ 对比底部抽屉
+                if (showHistorySheet) {
+                    HistorySnapshotsBottomSheet(
+                        viewingHistoryId = viewingHistorySnapshot?.id,
+                        historyMetas = historyMetas,
+                        isLiveMode = isLiveMode,
+                        isSavingSnapshot = isSavingSnapshot,
+                        onDismiss = { showHistorySheet = false },
+                        onCaptureAndArchive = { captureAndArchiveSnapshot() },
+                        onSelectSnapshot = { id ->
+                            scope.launch {
+                                val loaded = withContext(Dispatchers.IO) { store.loadSnapshot(id) }
+                                if (loaded != null) {
+                                    viewingHistorySnapshot = loaded
+                                    selectedTab = MainTab.OVERVIEW.ordinal
+                                    snackbarHostState.showSnackbar("已切换到历史快照（可随时点顶部「切回实时」）")
                                 }
-                            },
-                            onReturnToLive = {
-                                viewingHistorySnapshot = null
-                                refreshLiveData(silent = false)
-                            },
-                            onDeleteSnapshot = { id ->
-                                scope.launch {
-                                    withContext(Dispatchers.IO) { store.deleteSnapshot(id) }
-                                    if (viewingHistorySnapshot?.id == id) {
-                                        viewingHistorySnapshot = null
-                                    }
-                                    reloadHistoryLists()
-                                    snackbarHostState.showSnackbar("已删除该历史快照")
+                            }
+                        },
+                        onReturnToLive = {
+                            viewingHistorySnapshot = null
+                            refreshLiveData(silent = false)
+                        },
+                        onDeleteSnapshot = { id ->
+                            scope.launch {
+                                withContext(Dispatchers.IO) { store.deleteSnapshot(id) }
+                                if (viewingHistorySnapshot?.id == id) {
+                                    viewingHistorySnapshot = null
                                 }
-                            },
-                            onRenameSnapshot = { id, note ->
-                                scope.launch {
-                                    withContext(Dispatchers.IO) { store.updateSnapshotNote(id, note) }
-                                    if (viewingHistorySnapshot?.id == id) {
-                                        viewingHistorySnapshot = viewingHistorySnapshot?.copy(note = note)
-                                    }
-                                    reloadHistoryLists()
+                                reloadHistoryLists()
+                                snackbarHostState.showSnackbar("已删除该历史快照")
+                            }
+                        },
+                        onRenameSnapshot = { id, note ->
+                            scope.launch {
+                                withContext(Dispatchers.IO) { store.updateSnapshotNote(id, note) }
+                                if (viewingHistorySnapshot?.id == id) {
+                                    viewingHistorySnapshot = viewingHistorySnapshot?.copy(note = note)
                                 }
-                            },
-                            contentPadding = innerPadding
-                        )
-                    }
+                                reloadHistoryLists()
+                            }
+                        }
+                    )
                 }
             }
         }
@@ -754,7 +871,7 @@ private fun EmptyOnboardingView(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "授予 Root 权限后，将直接只读解析系统 PIE 功耗数据库（/data/system/pie/）与内核充电节点（/sys/class/fuelsummary/），完整呈现应用电流亮度、每小时充放、7/30天趋势、前后台流量、电池健康、充电协议电压及 30 秒级温度采样，并本地永久保存历史快照。",
+                    text = "授予 Root 权限后，将自动识别本机架构（OriginOS PIE + fuelsummary / HyperOS xm_power + batterystats + netstats），全程只读采集应用电流与耗电、每小时充放、7/30天趋势、前后台流量、电池健康、充电协议电压及温度采样，并在本地永久保存历史快照。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

@@ -16,6 +16,14 @@ data class RootExecResult(
     val isSuccess: Boolean get() = exitCode == 0
 }
 
+data class RootStreamResult(
+    val exitCode: Int,
+    val lineCount: Int,
+    val stderr: String
+) {
+    val isSuccess: Boolean get() = exitCode == 0
+}
+
 object RootShell {
     suspend fun checkRoot(): Boolean = withContext(Dispatchers.IO) {
         val res = runScript("id")
@@ -77,4 +85,69 @@ object RootShell {
                 RootExecResult(-1, "", e.message ?: "无法拉起 su 进程，请检查 Root 授权")
             }
         }
+
+    /**
+     * 流式按行读取 su 只读脚本输出（避免将数十 MB 的 dumpsys batterystats --history 整块缓存在内存中）。
+     */
+    suspend fun runScriptStreaming(
+        script: String,
+        timeoutSec: Long = 35L,
+        onLine: (String) -> Unit
+    ): RootStreamResult = withContext(Dispatchers.IO) {
+        try {
+            val proc = ProcessBuilder("su", "-c", "sh -s")
+                .redirectErrorStream(false)
+                .start()
+
+            OutputStreamWriter(proc.outputStream, StandardCharsets.UTF_8).use { writer ->
+                writer.write(script)
+                writer.write("\nexit\n")
+                writer.flush()
+            }
+
+            var lineCount = 0
+            val stderrBuilder = StringBuilder(4096)
+            var callbackError: Throwable? = null
+
+            val outThread = Thread {
+                try {
+                    BufferedReader(InputStreamReader(proc.inputStream, StandardCharsets.UTF_8), 32768).use { br ->
+                        while (true) {
+                            val line = br.readLine() ?: break
+                            lineCount++
+                            onLine(line)
+                        }
+                    }
+                } catch (t: Throwable) {
+                    callbackError = t
+                }
+            }
+            val errThread = Thread {
+                BufferedReader(InputStreamReader(proc.errorStream, StandardCharsets.UTF_8)).use { br ->
+                    val buf = CharArray(2048)
+                    while (true) {
+                        val n = br.read(buf)
+                        if (n <= 0) break
+                        stderrBuilder.append(buf, 0, n)
+                    }
+                }
+            }
+            outThread.start()
+            errThread.start()
+
+            val finished = proc.waitFor(timeoutSec, TimeUnit.SECONDS)
+            if (!finished) {
+                proc.destroyForcibly()
+                return@withContext RootStreamResult(-1, lineCount, "Root 命令执行超时（${timeoutSec}s）")
+            }
+            outThread.join(3000)
+            errThread.join(2000)
+            callbackError?.let { err ->
+                return@withContext RootStreamResult(-1, lineCount, "流式解析异常：${err.message}")
+            }
+            RootStreamResult(proc.exitValue(), lineCount, stderrBuilder.toString())
+        } catch (e: Exception) {
+            RootStreamResult(-1, 0, e.message ?: "无法拉起 su 进程，请检查 Root 授权")
+        }
+    }
 }
