@@ -55,6 +55,29 @@ public final class FeatureSwitchHook {
     public static final String GLASS_BOTTOM_NAV_SWITCH =
             "android_x_lite_glass_bottom_nav_enabled";
 
+    public static final String PERSISTENT_BOTTOM_NAV_SWITCH =
+            "android_x_lite_persistent_bottom_nav_enabled";
+
+    public static final String PERSISTENT_BOTTOM_NAV_DM_SWITCH =
+            "android_x_lite_persistent_bottom_nav_dm_enabled";
+
+    public static final String SETTINGS_REDESIGN_SWITCH =
+            "android_settings_redesign_enabled";
+
+    public static final String HOME_BACK_FOR_YOU_SWITCH =
+            "android_home_back_open_for_you_on_app_restart_enabled";
+
+    public static final String HIDDEN_TABS_RELEASE_SWITCH =
+            "x_android_navigation_hidden_tabs_release_on_hide_enabled";
+
+    /**
+     * X 12.46+ 原厂默认开启的「历史（书签+喜欢合并）」开关；开启时会把侧边栏与抽屉里的
+     * 「书签」入口劫持成名为「历史」的书签+喜欢合并页。强制关闭以保持原生「书签」纯净独立，
+     * 绝不与本模块的独立「浏览历史」入口混淆。
+     */
+    public static final String NATIVE_HISTORY_TAB_SWITCH =
+            "android_history_enabled";
+
     /** 约 12.4 天（Integer.MAX_VALUE / 2），避免在毫秒时间戳加法中触发 int 溢出。 */
     public static final int FOREGROUND_REFRESH_TIMEOUT_MS = Integer.MAX_VALUE / 2;
 
@@ -116,7 +139,6 @@ public final class FeatureSwitchHook {
                     "grok_android_tab_badge_enabled"
             )));
 
-    private static final Set<String> LOGGED = ConcurrentHashMap.newKeySet();
     private static volatile boolean installed;
 
     private FeatureSwitchHook() {
@@ -147,15 +169,9 @@ public final class FeatureSwitchHook {
                             if (arg0 instanceof String) {
                                 String key = (String) arg0;
                                 if (shouldForceFalse(key)) {
-                                    if (LOGGED.add(key + "#false")) {
-                                        Runtime.log("FeatureSwitch forced false: " + key);
-                                    }
                                     return Boolean.FALSE;
                                 }
                                 if (shouldForceTrue(key)) {
-                                    if (LOGGED.add(key + "#true")) {
-                                        Runtime.log("FeatureSwitch forced true: " + key);
-                                    }
                                     return Boolean.TRUE;
                                 }
                             }
@@ -172,10 +188,6 @@ public final class FeatureSwitchHook {
                         try {
                             Object arg0 = chain.getArg(0);
                             if (arg0 instanceof String && shouldExtendRefreshTimeout((String) arg0)) {
-                                if (LOGGED.add(arg0 + "#int")) {
-                                    Runtime.log("FeatureSwitch extended refresh timeout(int): "
-                                            + arg0 + " -> " + FOREGROUND_REFRESH_TIMEOUT_MS);
-                                }
                                 return Integer.valueOf(FOREGROUND_REFRESH_TIMEOUT_MS);
                             }
                         } catch (Throwable ignored) {
@@ -191,10 +203,6 @@ public final class FeatureSwitchHook {
                         try {
                             Object arg0 = chain.getArg(0);
                             if (arg0 instanceof String && shouldExtendRefreshTimeout((String) arg0)) {
-                                if (LOGGED.add(arg0 + "#long")) {
-                                    Runtime.log("FeatureSwitch extended refresh timeout(long): "
-                                            + arg0 + " -> " + FOREGROUND_REFRESH_TIMEOUT_MS);
-                                }
                                 return Long.valueOf(FOREGROUND_REFRESH_TIMEOUT_MS);
                             }
                         } catch (Throwable ignored) {
@@ -233,6 +241,13 @@ public final class FeatureSwitchHook {
         if (TITLE_TAP_REFRESH_SWITCH.equals(key)) {
             return Runtime.bool(Config.KEY_BLOCK_HOME_RESELECT, true);
         }
+        if (HOME_BACK_FOR_YOU_SWITCH.equals(key)
+                || HIDDEN_TABS_RELEASE_SWITCH.equals(key)) {
+            return Runtime.bool(Config.KEY_PREVENT_JUMP_HOME, true);
+        }
+        if (NATIVE_HISTORY_TAB_SWITCH.equals(key)) {
+            return Runtime.bool(Config.KEY_BROWSING_HISTORY, true);
+        }
         return false;
     }
 
@@ -248,10 +263,16 @@ public final class FeatureSwitchHook {
         }
         if (LARGE_SCREEN_HORIZONTAL_INSET_SWITCH.equals(key)) {
             return Runtime.bool(Config.KEY_LARGE_SCREEN_SIDEBARS, true)
-                    || Runtime.bool(Config.KEY_LARGE_SCREEN_DM_SPLIT, true);
+                    || Runtime.bool(Config.KEY_LARGE_SCREEN_DM_SPLIT, true)
+                    || Runtime.bool(Config.KEY_PERSISTENT_NAV, true);
         }
         if (GLASS_BOTTOM_NAV_SWITCH.equals(key)) {
             return Runtime.bool(Config.KEY_GLASS_BOTTOM_NAV, true);
+        }
+        if (PERSISTENT_BOTTOM_NAV_SWITCH.equals(key)
+                || PERSISTENT_BOTTOM_NAV_DM_SWITCH.equals(key)
+                || SETTINGS_REDESIGN_SWITCH.equals(key)) {
+            return Runtime.bool(Config.KEY_PERSISTENT_NAV, true);
         }
         return false;
     }

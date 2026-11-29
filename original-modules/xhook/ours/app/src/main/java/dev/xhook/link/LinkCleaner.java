@@ -271,7 +271,6 @@ public final class LinkCleaner {
                     String cleaned = stripTrackingParams(resolved, false);
                     TCO_CACHE.put(source, cleaned);
                     launch.setData(Uri.parse(cleaned));
-                    Runtime.log("t.co resolved: " + hostOf(cleaned));
                 }
                 app.startActivity(launch);
             } catch (Throwable throwable) {

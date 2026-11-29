@@ -47,8 +47,12 @@ public final class SettingsActivity extends Activity {
     private Switch hideUpsells;
     private Switch hideGrokPrompts;
     private Switch largeScreenSidebars;
+    private Switch largeScreenFullWidth;
     private Switch largeScreenDmSplit;
     private Switch glassBottomNav;
+    private Switch persistentNav;
+    private Switch preventJumpHome;
+    private Switch browsingHistory;
     private Switch cleanShareLinks;
     private Button shareDomainButton;
     private Switch expandTco;
@@ -71,7 +75,7 @@ public final class SettingsActivity extends Activity {
         scroll.addView(root);
 
         TextView title = new TextView(this);
-        title.setText("XHook 0.4.3");
+        title.setText("XHook 0.5.2");
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f);
         title.setTextColor(Color.BLACK);
         root.addView(title);
@@ -105,12 +109,26 @@ public final class SettingsActivity extends Activity {
         largeScreenSidebars = addSwitch(root, "内屏新版 72dp 窄侧边栏（更多按钮）",
                 "强制开启 android_large_screens_sidebars_enabled，锁定 72dp 紧凑左栏、个人主页/书签/更多弹窗与独立发帖键。",
                 Config.KEY_LARGE_SCREEN_SIDEBARS, true);
+        largeScreenFullWidth = addSwitch(root, "内屏内容区全宽铺满（去除 601dp 留白）",
+                "强制内屏页面采用 FullWidth 布局，内容紧贴左侧 72dp 导航栏并铺满右侧全屏，彻底消除左侧空隙与右侧空白竖条。",
+                Config.KEY_LARGE_SCREEN_FULL_WIDTH, true);
         largeScreenDmSplit = addSwitch(root, "内屏私信左右双栏（DM Split）",
                 "强制开启 android_large_screens_dm_split_enabled，折叠屏内屏私信会话列表与聊天页左右并排显示。",
                 Config.KEY_LARGE_SCREEN_DM_SPLIT, true);
         glassBottomNav = addSwitch(root, "外屏原厂液态玻璃底栏（X Native Glass）",
                 "强制开启 android_x_lite_glass_bottom_nav_enabled（<600dp 小屏生效，与 LiquidTab 底栏互斥，开启时建议关掉 LiquidTab 的 X 作用域）。",
                 Config.KEY_GLASS_BOTTOM_NAV, true);
+        persistentNav = addSwitch(root, "二级页右侧嵌套渲染 + 常驻导航栏",
+                "强制开启 android_x_lite_persistent_bottom_nav_enabled（含 DM）并放行未订阅 Premium 等侧栏页：内屏点书签/主页/设置/Premium 等留在右半边渲染不盖住左栏，外屏底栏常驻。",
+                Config.KEY_PERSISTENT_NAV, true);
+
+        addSection(root, "防弹回首页与永久浏览历史（重启 X 生效）");
+        preventJumpHome = addSwitch(root, "禁止后台 / 锁屏后自动弹回首页",
+                "拦截 X 硬编码 5 分钟超时 JUMP_HOME（热返回与冷恢复均生效），关闭重开切回「为你推荐」与后台释放隐藏 Tab（建议同时在「vivo后台保护计划」保护 X 防系统强杀）。",
+                Config.KEY_PREVENT_JUMP_HOME, true);
+        browsingHistory = addSwitch(root, "永久浏览历史（内屏左栏 + 外屏左滑抽屉）",
+                "自动永久保存浏览过的帖子（作者/正文摘要）与用户主页至本地 SQLite（无条数上限，支持检索与一键清空），并在内屏左栏与外屏左滑抽屉注入「浏览历史」入口。",
+                Config.KEY_BROWSING_HISTORY, true);
 
         addSection(root, "视频下载与媒体");
         videoButton = addSwitch(root, "视频悬浮下载按钮（精准跟踪 + 可拖拽）",
@@ -299,8 +317,12 @@ public final class SettingsActivity extends Activity {
         editor.putBoolean(Config.KEY_HIDE_UPSELLS, local.getBoolean(Config.KEY_HIDE_UPSELLS, true));
         editor.putBoolean(Config.KEY_HIDE_GROK_PROMPTS, local.getBoolean(Config.KEY_HIDE_GROK_PROMPTS, false));
         editor.putBoolean(Config.KEY_LARGE_SCREEN_SIDEBARS, local.getBoolean(Config.KEY_LARGE_SCREEN_SIDEBARS, true));
+        editor.putBoolean(Config.KEY_LARGE_SCREEN_FULL_WIDTH, local.getBoolean(Config.KEY_LARGE_SCREEN_FULL_WIDTH, true));
         editor.putBoolean(Config.KEY_LARGE_SCREEN_DM_SPLIT, local.getBoolean(Config.KEY_LARGE_SCREEN_DM_SPLIT, true));
         editor.putBoolean(Config.KEY_GLASS_BOTTOM_NAV, local.getBoolean(Config.KEY_GLASS_BOTTOM_NAV, true));
+        editor.putBoolean(Config.KEY_PERSISTENT_NAV, local.getBoolean(Config.KEY_PERSISTENT_NAV, true));
+        editor.putBoolean(Config.KEY_PREVENT_JUMP_HOME, local.getBoolean(Config.KEY_PREVENT_JUMP_HOME, true));
+        editor.putBoolean(Config.KEY_BROWSING_HISTORY, local.getBoolean(Config.KEY_BROWSING_HISTORY, true));
         editor.putBoolean(Config.KEY_CLEAN_SHARE_LINKS, local.getBoolean(Config.KEY_CLEAN_SHARE_LINKS, true));
         editor.putString(Config.KEY_SHARE_DOMAIN, local.getString(Config.KEY_SHARE_DOMAIN, ""));
         editor.putBoolean(Config.KEY_EXPAND_TCO, local.getBoolean(Config.KEY_EXPAND_TCO, true));
@@ -320,8 +342,12 @@ public final class SettingsActivity extends Activity {
             hideUpsells.setChecked(preferences.getBoolean(Config.KEY_HIDE_UPSELLS, true));
             hideGrokPrompts.setChecked(preferences.getBoolean(Config.KEY_HIDE_GROK_PROMPTS, false));
             largeScreenSidebars.setChecked(preferences.getBoolean(Config.KEY_LARGE_SCREEN_SIDEBARS, true));
+            largeScreenFullWidth.setChecked(preferences.getBoolean(Config.KEY_LARGE_SCREEN_FULL_WIDTH, true));
             largeScreenDmSplit.setChecked(preferences.getBoolean(Config.KEY_LARGE_SCREEN_DM_SPLIT, true));
             glassBottomNav.setChecked(preferences.getBoolean(Config.KEY_GLASS_BOTTOM_NAV, true));
+            persistentNav.setChecked(preferences.getBoolean(Config.KEY_PERSISTENT_NAV, true));
+            preventJumpHome.setChecked(preferences.getBoolean(Config.KEY_PREVENT_JUMP_HOME, true));
+            browsingHistory.setChecked(preferences.getBoolean(Config.KEY_BROWSING_HISTORY, true));
             cleanShareLinks.setChecked(preferences.getBoolean(Config.KEY_CLEAN_SHARE_LINKS, true));
             updateDomainButtonText(preferences.getString(Config.KEY_SHARE_DOMAIN, ""));
             expandTco.setChecked(preferences.getBoolean(Config.KEY_EXPAND_TCO, true));

@@ -13,6 +13,8 @@ import dev.xhook.link.LinkCleaner;
 import dev.xhook.media.MediaCapture;
 import dev.xhook.media.PlayerButtons;
 import dev.xhook.media.PlayerTracker;
+import dev.xhook.nav.HistoryHook;
+import dev.xhook.nav.NavGuardHook;
 import dev.xhook.timeline.FeatureSwitchHook;
 import dev.xhook.timeline.RefreshGuard;
 
@@ -75,8 +77,12 @@ public final class Bootstrap {
                 + " hideUpsells=" + Runtime.bool(Config.KEY_HIDE_UPSELLS, true)
                 + " hideGrok=" + Runtime.bool(Config.KEY_HIDE_GROK_PROMPTS, false)
                 + " largeSidebars=" + Runtime.bool(Config.KEY_LARGE_SCREEN_SIDEBARS, true)
+                + " fullWidth=" + Runtime.bool(Config.KEY_LARGE_SCREEN_FULL_WIDTH, true)
                 + " dmSplit=" + Runtime.bool(Config.KEY_LARGE_SCREEN_DM_SPLIT, true)
                 + " glassNav=" + Runtime.bool(Config.KEY_GLASS_BOTTOM_NAV, true)
+                + " persistentNav=" + Runtime.bool(Config.KEY_PERSISTENT_NAV, true)
+                + " preventJumpHome=" + Runtime.bool(Config.KEY_PREVENT_JUMP_HOME, true)
+                + " history=" + Runtime.bool(Config.KEY_BROWSING_HISTORY, true)
                 + " spamFilter=" + Runtime.bool(Config.KEY_SPAM_FILTER, false)
                 + " cleanShare=" + Runtime.bool(Config.KEY_CLEAN_SHARE_LINKS, true)
                 + " expandTco=" + Runtime.bool(Config.KEY_EXPAND_TCO, true));
@@ -127,6 +133,16 @@ public final class Bootstrap {
             RefreshGuard.install(app, targets);
         } catch (Throwable throwable) {
             Runtime.error("RefreshGuard install failed", throwable);
+        }
+        try {
+            NavGuardHook.install(classLoader, targets);
+        } catch (Throwable throwable) {
+            Runtime.error("NavGuardHook install failed", throwable);
+        }
+        try {
+            HistoryHook.install(app, classLoader, targets);
+        } catch (Throwable throwable) {
+            Runtime.error("HistoryHook install failed", throwable);
         }
 
         Runtime.log("feature install finished in " + (System.currentTimeMillis() - startedAt)

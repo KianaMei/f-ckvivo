@@ -99,10 +99,7 @@ public final class RenderAdFilter {
                                 Field flag = resolveAskGrokField(model);
                                 if (flag != null && flag.getBoolean(post)) {
                                     flag.setBoolean(post, false);
-                                    if (GROK_HIDDEN.incrementAndGet() == 1) {
-                                        Runtime.log("RenderAdFilter: hid showAskGrokButton on "
-                                                + model.getName() + "#" + flag.getName());
-                                    }
+                                    GROK_HIDDEN.incrementAndGet();
                                 }
                             }
                         } catch (Throwable ignored) {
@@ -203,15 +200,8 @@ public final class RenderAdFilter {
 
         try {
             boolean promoted = isPromoted(self) || isPromoted(arg0);
-            probe(chain, self, arg0, promoted);
             if (promoted) {
-                long total = SKIPPED.incrementAndGet();
-                long now = System.currentTimeMillis();
-                long last = LAST_LOG.get();
-                if (total == 1 || (now - last > 5000L && LAST_LOG.compareAndSet(last, now))) {
-                    Runtime.log("RenderAdFilter: skipped promoted item total=" + total
-                            + " self=" + className(self) + " arg0=" + className(arg0));
-                }
+                SKIPPED.incrementAndGet();
                 return null;
             }
         } catch (Throwable throwable) {

@@ -2,7 +2,37 @@
 
 > 仓库规则与设备红线见 [AGENTS.md](../../AGENTS.md)。
 
-> **最新进度（2026-11-29，XHook `0.4.3` / `versionCode 17`，已编译验签待授权装机）**：
+> **最新进度（2026-11-29，XHook `0.5.2` / `versionCode 20`，已编译验签待授权装机）**：
+> - **`0.5.2` 全面修复与深度挖掘（侧栏 SubcomposeKey 闪退 + 内屏私信/设置分栏两道断点解锁 + 全屏无黑边 + 独立历史入口 + 零日常日志）**：
+>   1. **修复 `0.5.1` 内屏启动闪退（`Key "class com.x.main.largescreen.u" was already used`）**：
+>      - 根因：`com.x.main.largescreen.h0#b`（由 `com.x.list.members.x#invoke` 驱动的侧栏 `SubcomposeLayout`）将 `Reflection.a.b(((e0) g0Var).a.getClass())` 作为 `SubcomposeMeasureScope.u0(slotId, content)` 的 `slotId`；当侧栏同时存在原厂 `Premium(u)` 与注入的「浏览历史(`u`)」两个 `u` 实例时触发重复 `slotId` 抛 `IllegalArgumentException`；
+>      - 修复：`Discovery.findSidebarSubcomposeTarget` 结构定位包装类 `e0`（`Entry(entry=`）与 `h0#b(h2, h, long, g0)` 并 `deoptimize` 调用方；`HistoryHook.installSidebarSubcomposeKeyHook` 在 `g0.a == sentinelSidebarEntry` 时以动态代理包装 `SubcomposeMeasureScope`（`h2`），将 `u0(slotId, content)` 的 `slotId` 重写为唯一键 `"xhook_history_sidebar_slot"`（并以此 Hook 成功作为侧栏注入前置门禁）；
+>   2. **解锁折叠屏内屏私信（聊天）左右双栏与设置左右双栏（`large_screen_dm_split`）**：
+>      - 字节码两道平板门槛实证：vivo X Fold6 内屏整窗宽度为 `800.7dp`（扣除 `72.5dp` 左侧栏后右半区宽 `728.2dp`），而 X `12.46.1` 同时设了两道高于折叠屏的门槛：① `com.x.compose.core.e1#f(Composer)Z` 硬编码 `windowWidthDp >= 840`（`EXPANDED`，同时拦截 `com.x.dm.tab.pane.b#b` 与 `com.x.settings.twopane.a#b`）；② 私信面板闭包 `ai.x.grok.bots.autoreview.j0#invoke`（case 15）检查 `BoxWithConstraintsScope.maxWidth (c0#d()) >= 760.0f`（`360dp` 左列表 + `400dp` 右聊天）；
+>      - 修复：`NavGuardHook.installLargeScreenDmSplit` 将 `e1#f(Composer)` 桥接至原厂 `600x480` 判定 `e1#e(true, e1#a(composer))`（内屏返回 `true`，外屏 `<600dp` 返回 `false`），在私信 `j0#invoke` 首行读取 `c0#d()` 时一次性将 `[550dp, 760dp)` 提升至 `760dp` 进入 `ChildPanelsMode.DUAL`，并将 `com.x.compose.decompose.panels.c` 的私信左列表宽度从 `360dp` 收窄至 `310dp`（使右侧聊天详情区达到 `418.2dp > 400dp`，设置双栏亦同步在内屏生效）；
+>   3. **内屏右侧内容区 100% 铺满（消除左右空隙与子页面 600dp 限宽，`large_screen_full_width`）**：
+>      - 一级主壳：Hook `com.x.main.largescreen.d0#l` 将 `WithSideColumn(e)`（硬编码 `601dp` 居中 + `350dp` 空右栏）替换为原厂 `FullWidth(d.a)`；
+>      - 二级子页面：新增拦截并 `deoptimize` `com.x.compose.core.e1#g(Modifier, boolean)` 与 `e1#h(Modifier, boolean)` 及其全部调用方，彻底解除个人主页（`com.x.profile.*`）、探索（`com.x.explore.*`）、搜索（`com.x.search.*` / `com.x.main.w`）与媒体页内部的 `600dp` 二次居中限宽；
+>   4. **书签与浏览历史彻底解耦 + 精准历史记录边界**：
+>      - `FeatureSwitchHook` 强制 `android_history_enabled = false`，彻底关闭 X 原厂残缺实验开关（该开关会把原厂书签页顶替为 Bookmarks/History/Likes 混合页），恢复原厂「书签」按钮 100% 纯净；
+>      - `Discovery.findCommerceStateClass` 精确限定 `com.x.main.api.landing.e1` 接口与 `(String)` 构造器定位 `y0`，在内屏 `72dp` 左侧栏与外屏左滑抽屉各自注入独立「浏览历史」按钮（时钟图标 `ic_vector_history`）；
+>      - `HistoryExtractor` 仅记录用户主动点进的 **个人主页（`UserProfileArgs`）**、**帖子详情（`PostDetailArgs` / `LinkWithPostDetailArgs`）** 与 **点开观看的视频/媒体详情（带 `pinnedPost` 的 `VideoTabArgs`、带 `Referrer.post` 的 `MediaGalleryArgs`）**，按运行期真实类反射提取 `FromPostResult.c (r1)` 完整作者与正文，日常刷信息流与自动播放绝不入库；
+>   5. **DexKit 缓存 `xhook-targets-v5` 与零日常日志**：日常滑动、过滤、刷新、开关查询 100% 静音，仅保留冷启动单次摘要与异常日志；59 项 JVM 单元测试全部 PASS。
+> - **历史进展（2026-11-29，XHook `0.5.0` / `versionCode 18`）**：
+> - **`0.5.0` 防 5 分钟自动弹回首页 + 二级页右侧嵌套渲染 + 永久浏览历史（内屏左栏 + 外屏左滑抽屉）**：
+>   1. **彻底拦截 5 分钟后台/锁屏自动弹回首页（`prevent_jump_home`，默认开）**：
+>      - 字节码实证：X `12.46.1` 在 `com.x.android.main.tx0#a(List)Z` 硬编码 `DurationKt.h(5, DurationUnit.MINUTES)`，切后台/锁屏 ≥ 5 分钟后在热返回（`ba#a`，`WARM_FOREGROUND`）与冷恢复（`ea.<init>`，`COLD_RESTORE`）均会触发 `xw.JUMP_HOME` 清空帖子/主页栈弹回首页；
+>      - `Discovery` + `NavGuardHook` 通过日志字面量 `"Resetting stack to the Home landing screen after a long background"` 结构定位 `tx0#a(List)Z` 恒返回 `false` 并 `deoptimize` 调用方与 `ea` 构造器；`FeatureSwitchHook` 同步关闭 `android_home_back_open_for_you_on_app_restart_enabled` 与 `x_android_navigation_hidden_tabs_release_on_hide_enabled`（线上强制 `true`）；
+>      - 配合「vivo后台保护计划」保护 `com.twitter.android` 拦截 OriginOS `single-cleaner` 强杀，双层防弹回；
+>   2. **二级页右侧嵌套渲染 + 外屏常驻玻璃底栏（`persistent_nav`，默认开）**：
+>      - `FeatureSwitchHook` 强制开启 `android_x_lite_persistent_bottom_nav_enabled`（含 `android_x_lite_persistent_bottom_nav_dm_enabled` 与 `android_settings_redesign_enabled`），原厂 71 个 `k()==true` 页面（书签/喜欢、个人主页、设置、列表、社群笔记、创作者工作室、搜索、帖子详情、已订阅 Premium Hub 等）全部在内屏左栏右半边渲染、外屏玻璃底栏常驻；
+>      - `NavGuardHook` 进一步 Hook `v#l(pp, boolean, vd)Z`（按 `"android_settings_redesign_enabled"` 3 参结构定位），把未订阅 Premium 页（`PremiumSignUpArgs`）以及 `SportsLeagueIndexArgs`、`PaymentRootArgs`、`ScheduledCallsArgs` 也放行至右半边容器（排除 Grok Tab，纯容器布局控制、不触碰付费校验）；
+>   3. **永久浏览历史（`browsing_history`，默认开，无条数上限）**：
+>      - 本地 SQLite 仓库 `HistoryStore`（宿主私有 `databases/xhook_browsing_history.db`，WAL 模式 + 后台单线程写入 + `UNIQUE(kind, item_key)` 原位去重置顶并用 `CASE` 保留完整作者/正文摘要），`HistoryHook` 拦截根栈/Tab 路由（`ea#v`、`o#F/I/D0`）自动记录帖子详情（`FromPostResult`/`FromId`）与用户主页（`UserProfileArgs`）；
+>      - **双原生入口**（使用 X 自带矢量图标 `drawable/ic_vector_history`，零悬浮窗权限）：① 内屏 `72dp` 左侧栏经 `d0#i`/`d0#o`/`b0#i` 注入「浏览历史」；② 外屏左滑抽屉经 `drawerItems`/`a0#g`/`b0#k` 注入「浏览历史」（内屏“更多”菜单自动过滤 `k0` 不重复）；
+>      - `HistorySheet` 自适应深浅色与折叠屏宽高，支持实时防抖搜索、全部/帖子/主页筛选、80 条/页无限滚动分页、点选调 X 内部路由器 `sp#g(url, false)` 直接在右半边打开、长按复制/删除与二次确认清空；
+>   4. **DexKit 缓存升级与零日志垃圾**：`TargetCache` 升级为 `xhook-targets-v3.properties`；全新增功能仅启动时输出 2 行汇总日志，运行期零刷屏、零磁盘日志；产物 `cache/scratch/XHook-0.5.0-debug.apk`（5,174,177 B，SHA-256 `9EFFCA4109904A0612BDA9B1E2DBCFD76084A41363E150751426022BF03E0D44`，`zipalign -c -p 4` + `apksigner verify` 同签 `1990df77…7212fb` 通过，37 项 JVM 单测全部 PASS）。
+> - **历史进展（2026-11-29，XHook `0.4.3` / `versionCode 17`，已装机验证）**：
 > - **`0.4.3` 大屏布局与原厂液态玻璃三开关永久解锁（零混淆依赖）**：
 >   1. 根因实证：X `12.46.1` 服务端 `x_feature_switches` 回收 `android_large_screens_sidebars_enabled` 灰度后，折叠屏内屏（`801dp × 867dp`）从 `com.x.main.largescreen.d0`（`72dp` 窄侧栏 + 个人主页/书签/更多弹窗/独立发帖键）退回旧版 Material3 `NavigationRail`（`k0#s`），且 `android_large_screens_dm_split_enabled` 与 `android_x_lite_glass_bottom_nav_enabled` 本地默认均为 `false`；
 >   2. `FeatureSwitchHook` 新增 `shouldForceTrue()` 强制放行通道（复用 `FeatureSwitchesRepositoryImpl#getBoolean/peekBoolean` 零混淆 Hook），接入三组独立开关（默认全部开启，重启 X 生效）：
@@ -41,7 +71,7 @@
 >   - **X 业务类/方法级：100% 零重叠**。LiquidTab 在 `com.twitter.android` 上仅挂接 27 个 UI/导航/回复框 Haze 毛玻璃方法（`com.x.main.l0`、`com.x.ui.common.e3/z2`、`com.x.postdetail.r`、`com.x.composer.minimal.*`、`dev.chrisbanes.haze.*` 等），无任何去广告、媒体下载、刷新守卫或链接 Hook。
 >   - **框架公共入口级**：仅 `Application#attach` 均为无害只读 `after` 观察者；Activity 生命周期 XHook 走官方 `ActivityLifecycleCallbacks`（零 Hook）。
 >   - **两处潜在 UI / 开关层交互已主动规避**：① 悬浮下载按钮改为可见视频触发 + 避开右下角 `XFloatingFab` 与底部玻璃栏并支持拖拽；② `FeatureSwitchHook` 显式排除 `android_webview_grok_tab_enabled`，完整保护 LiquidTab 5 槽玻璃底栏与 `XGrokViewport` 契约。
-> - **常驻缓存登记（按仓库顶栏规则）**：宿主 `cacheDir/xhook-targets-v2.properties`（DexKit 解析缓存）；宿主 `shared_prefs/xhook_ui_pos.xml`（悬浮球拖拽位置记忆）；宿主 `cacheDir/xhook-dl-*`（下载瞬时缓冲，`finally` 必删）。不写 `/sdcard` 或宿主 `files/`，无探针文件。
+> - **常驻存储与缓存登记（按仓库顶栏规则）**：宿主 `databases/xhook_browsing_history.db`（WAL，用户永久浏览历史数据库，可于历史面板一键清空）；宿主 `cacheDir/xhook-targets-v5.properties`（DexKit 解析缓存，启动时自动清理旧版 `v2`~`v4`，随清缓存自动回收）；宿主 `shared_prefs/xhook_ui_pos.xml`（悬浮球拖拽位置记忆）；宿主 `cacheDir/xhook-dl-*`（下载瞬时缓冲，`finally` 必删）。不写 `/sdcard` 或宿主 `files/`，无探针文件与调试日志文件。
 
 本目录做三件事：
 

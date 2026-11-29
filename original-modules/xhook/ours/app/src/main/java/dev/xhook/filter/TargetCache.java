@@ -27,8 +27,13 @@ import dev.xhook.Runtime;
  * {@code libdexkit.so} 加载与全量 DEX 扫描，冷启动耗时从 ~650ms 降至数毫秒。</p>
  */
 public final class TargetCache {
-    private static final String SCHEMA = "xhook-targets-v2";
-    private static final String FILE_NAME = "xhook-targets-v2.properties";
+    private static final String SCHEMA = "xhook-targets-v5";
+    private static final String FILE_NAME = "xhook-targets-v5.properties";
+    private static final String[] LEGACY_CACHE_FILES = {
+            "xhook-targets-v2.properties",
+            "xhook-targets-v3.properties",
+            "xhook-targets-v4.properties",
+    };
 
     private TargetCache() {
     }
@@ -46,6 +51,47 @@ public final class TargetCache {
         public final List<Method> boundaryCallers = new ArrayList<>();
         public final List<Method> homeReselectMethods = new ArrayList<>();
         public final List<Method> refreshMethods = new ArrayList<>();
+
+        // 0.5.0: 防 5 分钟弹回首页 + 右半边嵌套渲染 + 永久浏览历史（侧边栏 + 外屏抽屉）
+        public Method jumpHomeGuardMethod;
+        public final List<Method> jumpHomeCallers = new ArrayList<>();
+        public Method tabEmbedDeciderMethod;
+        public final List<String> extraEmbedArgsClasses = new ArrayList<>();
+        public final List<Method> navPushMethods = new ArrayList<>();
+        public String rootStackClass;
+        public String screenArgsInterface;
+        public String postDetailBaseClass;
+        public String userProfileArgsClass;
+        public String videoTabArgsClass;
+        public String mediaGalleryArgsClass;
+        public String linkWithPostDetailArgsClass;
+        public String drawerComponentClass;
+        public Method drawerPushMethod;
+        public Method drawerClickMethod;
+        public Method drawerItemsMethod;
+        public Method drawerIconMethod;
+        public final List<Method> drawerIconCallers = new ArrayList<>();
+        public String drawerStateCommerceClass;
+        public String drawerPremiumItemClass;
+        public String sidebarEntryPremiumClass;
+        public Method sidebarRenderMethod;
+        public Method sidebarIconMethod;
+        public final List<Method> sidebarIconCallers = new ArrayList<>();
+        public String sidebarEntryWrapperClass;
+        public Method sidebarSubcomposeMethod;
+        public final List<Method> sidebarSubcomposeCallers = new ArrayList<>();
+        public Method largeScreenLayoutMethod;
+        public String largeScreenFullWidthClass;
+        public Method windowExpandedCheckMethod;
+        public final List<Method> windowExpandedCallers = new ArrayList<>();
+        public Method windowSizeMethod;
+        public Method windowMediumCheckMethod;
+        public Method dmPanelsBoxLambdaMethod;
+        public String dmComponentClass;
+        public Method boxMaxWidthMethod;
+        public Method panelsLayoutMethod;
+        public final List<Method> horizontalInsetMethods = new ArrayList<>();
+        public final List<Method> horizontalInsetCallers = new ArrayList<>();
         public boolean fromCache;
 
         public boolean hasUsefulTargets() {
@@ -144,9 +190,49 @@ public final class TargetCache {
                     || !loadMethods(props.getProperty("renderBoundaries"), classLoader, bundle.renderBoundaries)
                     || !loadMethods(props.getProperty("boundaryCallers"), classLoader, bundle.boundaryCallers)
                     || !loadMethods(props.getProperty("homeReselectMethods"), classLoader, bundle.homeReselectMethods)
-                    || !loadMethods(props.getProperty("refreshMethods"), classLoader, bundle.refreshMethods)) {
+                    || !loadMethods(props.getProperty("refreshMethods"), classLoader, bundle.refreshMethods)
+                    || !loadMethods(props.getProperty("jumpHomeCallers"), classLoader, bundle.jumpHomeCallers)
+                    || !loadMethods(props.getProperty("navPushMethods"), classLoader, bundle.navPushMethods)
+                    || !loadMethods(props.getProperty("drawerIconCallers"), classLoader, bundle.drawerIconCallers)
+                    || !loadMethods(props.getProperty("sidebarIconCallers"), classLoader, bundle.sidebarIconCallers)
+                    || !loadMethods(props.getProperty("sidebarSubcomposeCallers"), classLoader, bundle.sidebarSubcomposeCallers)
+                    || !loadMethods(props.getProperty("windowExpandedCallers"), classLoader, bundle.windowExpandedCallers)
+                    || !loadMethods(props.getProperty("horizontalInsetMethods"), classLoader, bundle.horizontalInsetMethods)
+                    || !loadMethods(props.getProperty("horizontalInsetCallers"), classLoader, bundle.horizontalInsetCallers)) {
                 return null;
             }
+
+            bundle.jumpHomeGuardMethod = loadOptionalMethod(props.getProperty("jumpHomeGuardMethod"), classLoader);
+            bundle.tabEmbedDeciderMethod = loadOptionalMethod(props.getProperty("tabEmbedDeciderMethod"), classLoader);
+            bundle.extraEmbedArgsClasses.addAll(splitLines(props.getProperty("extraEmbedArgsClasses")));
+            bundle.rootStackClass = nonEmpty(props.getProperty("rootStackClass"));
+            bundle.screenArgsInterface = nonEmpty(props.getProperty("screenArgsInterface"));
+            bundle.postDetailBaseClass = nonEmpty(props.getProperty("postDetailBaseClass"));
+            bundle.userProfileArgsClass = nonEmpty(props.getProperty("userProfileArgsClass"));
+            bundle.videoTabArgsClass = nonEmpty(props.getProperty("videoTabArgsClass"));
+            bundle.mediaGalleryArgsClass = nonEmpty(props.getProperty("mediaGalleryArgsClass"));
+            bundle.linkWithPostDetailArgsClass = nonEmpty(props.getProperty("linkWithPostDetailArgsClass"));
+            bundle.drawerComponentClass = nonEmpty(props.getProperty("drawerComponentClass"));
+            bundle.drawerPushMethod = loadOptionalMethod(props.getProperty("drawerPushMethod"), classLoader);
+            bundle.drawerClickMethod = loadOptionalMethod(props.getProperty("drawerClickMethod"), classLoader);
+            bundle.drawerItemsMethod = loadOptionalMethod(props.getProperty("drawerItemsMethod"), classLoader);
+            bundle.drawerIconMethod = loadOptionalMethod(props.getProperty("drawerIconMethod"), classLoader);
+            bundle.drawerStateCommerceClass = nonEmpty(props.getProperty("drawerStateCommerceClass"));
+            bundle.drawerPremiumItemClass = nonEmpty(props.getProperty("drawerPremiumItemClass"));
+            bundle.sidebarEntryPremiumClass = nonEmpty(props.getProperty("sidebarEntryPremiumClass"));
+            bundle.sidebarRenderMethod = loadOptionalMethod(props.getProperty("sidebarRenderMethod"), classLoader);
+            bundle.sidebarIconMethod = loadOptionalMethod(props.getProperty("sidebarIconMethod"), classLoader);
+            bundle.sidebarEntryWrapperClass = nonEmpty(props.getProperty("sidebarEntryWrapperClass"));
+            bundle.sidebarSubcomposeMethod = loadOptionalMethod(props.getProperty("sidebarSubcomposeMethod"), classLoader);
+            bundle.largeScreenLayoutMethod = loadOptionalMethod(props.getProperty("largeScreenLayoutMethod"), classLoader);
+            bundle.largeScreenFullWidthClass = nonEmpty(props.getProperty("largeScreenFullWidthClass"));
+            bundle.windowExpandedCheckMethod = loadOptionalMethod(props.getProperty("windowExpandedCheckMethod"), classLoader);
+            bundle.windowSizeMethod = loadOptionalMethod(props.getProperty("windowSizeMethod"), classLoader);
+            bundle.windowMediumCheckMethod = loadOptionalMethod(props.getProperty("windowMediumCheckMethod"), classLoader);
+            bundle.dmPanelsBoxLambdaMethod = loadOptionalMethod(props.getProperty("dmPanelsBoxLambdaMethod"), classLoader);
+            bundle.dmComponentClass = nonEmpty(props.getProperty("dmComponentClass"));
+            bundle.boxMaxWidthMethod = loadOptionalMethod(props.getProperty("boxMaxWidthMethod"), classLoader);
+            bundle.panelsLayoutMethod = loadOptionalMethod(props.getProperty("panelsLayoutMethod"), classLoader);
 
             return bundle.hasUsefulTargets() ? bundle : null;
         } catch (Throwable throwable) {
@@ -184,8 +270,49 @@ public final class TargetCache {
             props.setProperty("homeReselectMethods", formatMethods(bundle.homeReselectMethods));
             props.setProperty("refreshMethods", formatMethods(bundle.refreshMethods));
 
-            File target = new File(app.getCacheDir(), FILE_NAME);
-            File temp = new File(app.getCacheDir(), FILE_NAME + ".tmp");
+            putMethod(props, "jumpHomeGuardMethod", bundle.jumpHomeGuardMethod);
+            props.setProperty("jumpHomeCallers", formatMethods(bundle.jumpHomeCallers));
+            putMethod(props, "tabEmbedDeciderMethod", bundle.tabEmbedDeciderMethod);
+            props.setProperty("extraEmbedArgsClasses", joinStrings(bundle.extraEmbedArgsClasses));
+            props.setProperty("navPushMethods", formatMethods(bundle.navPushMethods));
+            putString(props, "rootStackClass", bundle.rootStackClass);
+            putString(props, "screenArgsInterface", bundle.screenArgsInterface);
+            putString(props, "postDetailBaseClass", bundle.postDetailBaseClass);
+            putString(props, "userProfileArgsClass", bundle.userProfileArgsClass);
+            putString(props, "videoTabArgsClass", bundle.videoTabArgsClass);
+            putString(props, "mediaGalleryArgsClass", bundle.mediaGalleryArgsClass);
+            putString(props, "linkWithPostDetailArgsClass", bundle.linkWithPostDetailArgsClass);
+            putString(props, "drawerComponentClass", bundle.drawerComponentClass);
+            putMethod(props, "drawerPushMethod", bundle.drawerPushMethod);
+            putMethod(props, "drawerClickMethod", bundle.drawerClickMethod);
+            putMethod(props, "drawerItemsMethod", bundle.drawerItemsMethod);
+            putMethod(props, "drawerIconMethod", bundle.drawerIconMethod);
+            props.setProperty("drawerIconCallers", formatMethods(bundle.drawerIconCallers));
+            putString(props, "drawerStateCommerceClass", bundle.drawerStateCommerceClass);
+            putString(props, "drawerPremiumItemClass", bundle.drawerPremiumItemClass);
+            putString(props, "sidebarEntryPremiumClass", bundle.sidebarEntryPremiumClass);
+            putMethod(props, "sidebarRenderMethod", bundle.sidebarRenderMethod);
+            putMethod(props, "sidebarIconMethod", bundle.sidebarIconMethod);
+            props.setProperty("sidebarIconCallers", formatMethods(bundle.sidebarIconCallers));
+            putString(props, "sidebarEntryWrapperClass", bundle.sidebarEntryWrapperClass);
+            putMethod(props, "sidebarSubcomposeMethod", bundle.sidebarSubcomposeMethod);
+            props.setProperty("sidebarSubcomposeCallers", formatMethods(bundle.sidebarSubcomposeCallers));
+            putMethod(props, "largeScreenLayoutMethod", bundle.largeScreenLayoutMethod);
+            putString(props, "largeScreenFullWidthClass", bundle.largeScreenFullWidthClass);
+            putMethod(props, "windowExpandedCheckMethod", bundle.windowExpandedCheckMethod);
+            props.setProperty("windowExpandedCallers", formatMethods(bundle.windowExpandedCallers));
+            putMethod(props, "windowSizeMethod", bundle.windowSizeMethod);
+            putMethod(props, "windowMediumCheckMethod", bundle.windowMediumCheckMethod);
+            putMethod(props, "dmPanelsBoxLambdaMethod", bundle.dmPanelsBoxLambdaMethod);
+            putString(props, "dmComponentClass", bundle.dmComponentClass);
+            putMethod(props, "boxMaxWidthMethod", bundle.boxMaxWidthMethod);
+            putMethod(props, "panelsLayoutMethod", bundle.panelsLayoutMethod);
+            props.setProperty("horizontalInsetMethods", formatMethods(bundle.horizontalInsetMethods));
+            props.setProperty("horizontalInsetCallers", formatMethods(bundle.horizontalInsetCallers));
+
+            File cacheDir = app.getCacheDir();
+            File target = new File(cacheDir, FILE_NAME);
+            File temp = new File(cacheDir, FILE_NAME + ".tmp");
             try (FileOutputStream out = new FileOutputStream(temp)) {
                 props.store(out, SCHEMA);
             }
@@ -197,8 +324,32 @@ public final class TargetCache {
                     temp.delete();
                 }
             }
+            for (String legacy : LEGACY_CACHE_FILES) {
+                File old = new File(cacheDir, legacy);
+                if (old.isFile()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    old.delete();
+                }
+            }
         } catch (Throwable throwable) {
             Runtime.error("TargetCache save failed", throwable);
+        }
+    }
+
+    private static Method loadOptionalMethod(String raw, ClassLoader classLoader) {
+        String sig = nonEmpty(raw);
+        return sig == null ? null : parseMethod(sig, classLoader);
+    }
+
+    private static void putString(Properties props, String key, String value) {
+        if (value != null && !value.isEmpty()) {
+            props.setProperty(key, value);
+        }
+    }
+
+    private static void putMethod(Properties props, String key, Method method) {
+        if (method != null) {
+            props.setProperty(key, formatMethod(method));
         }
     }
 

@@ -171,10 +171,6 @@ public final class RefreshGuard {
     }
 
     private static void log(String message) {
-        long now = System.currentTimeMillis();
-        long last = LAST_LOG.get();
-        if (now - last > 3000L && LAST_LOG.compareAndSet(last, now)) {
-            Runtime.log(message);
-        }
+        // 正式版静默拦截，避免日常使用高频输出日志
     }
 }

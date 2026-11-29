@@ -167,11 +167,7 @@ public final class TimelineItemFilter {
     }
 
     private static void logDrop(String kind, long total, String cls) {
-        long now = System.currentTimeMillis();
-        long last = LAST_LOG.get();
-        if (total == 1 || (now - last > 5000L && LAST_LOG.compareAndSet(last, now))) {
-            Runtime.log("TimelineItemFilter dropped " + kind + " total=" + total + " type=" + cls);
-        }
+        // 正式版静默过滤，避免日常刷帖高频刷屏日志
     }
 
     /** 缓存 UrtTimelinePost 的正文、URL 作者与对话归属访问器。 */

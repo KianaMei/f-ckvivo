@@ -37,8 +37,6 @@ public final class MediaCapture {
             };
 
     private static volatile boolean installed;
-    private static volatile String lastLoggedId = "";
-    private static volatile long lastLoggedAt;
 
     private MediaCapture() {
     }
@@ -182,12 +180,6 @@ public final class MediaCapture {
                 ENTRIES.put(id, new Entry(id, previous.url, previous.master, previous.gif,
                         System.currentTimeMillis()));
             }
-        }
-        long now = System.currentTimeMillis();
-        if (!id.equals(lastLoggedId) || now - lastLoggedAt > 30_000L) {
-            lastLoggedId = id;
-            lastLoggedAt = now;
-            Runtime.log("media captured id=" + shortId(id) + " master=" + master + " gif=" + gif);
         }
     }
 
