@@ -46,7 +46,7 @@ fuckmyphone/
 | `originos/memory-analysis/` | 15GB 内存预算、zram 公式、single-cleaner 链路 | 活跃 | [originos/memory-analysis/README.md](originos/memory-analysis/README.md) |
 | `originos/sidebar-media-grabber/` | vivo 智能侧边栏机制逆向与前台原图/原 GIF 直捞计划（零 Hook 小窗版 → `CONVENIENT_TOOL` 插件版） | 规划中 | [originos/sidebar-media-grabber/README.md](originos/sidebar-media-grabber/README.md) |
 | `originos/vivo-font-swap/` | OriginOS 7 零重启换字体、还原默认字体与 `minikin::Font::prepareFont` 闪退修复 Skill 及 2026-11-28 事故复盘 | 可用 | [originos/vivo-font-swap/SKILL.md](originos/vivo-font-swap/SKILL.md) |
-| `originos/inner-recents-stack/` | OriginOS 7 折叠屏内屏最近任务零 Hook 开启堆叠形态（`layout_mode_inner=128`）、一键回滚与全源码复位条件台账（2026-11-28 真机验证） | 可用 | [originos/inner-recents-stack/README.md](originos/inner-recents-stack/README.md) |
+| `originos/inner-recents-stack/` | OriginOS 7 折叠屏内屏最近任务零 Hook 开启堆叠形态（`layout_mode_inner=128`）、一键回滚与全源码复位条件台账（2026-11-28 真机验证；配合 `VivoWorkbench 0.4.3+` 支持内屏 `堆叠↔宫格` 实时无缝切换与跨折叠缓存修复） | 可用 | [originos/inner-recents-stack/README.md](originos/inner-recents-stack/README.md) |
 | `original-modules/dm-silencer/` | 运营商遥测彻底静音：四层定向阻断 `com.vivo.devicereg` + `com.mobiletools.systemhelper` 采集/写库/定位/自注册与出网围栏，含 `0.2.0` 按需内存快照拦截日志看板（`build.sh`，libxposed 102） | 活跃 | [original-modules/dm-silencer/README.md](original-modules/dm-silencer/README.md) |
 | `original-modules/drag-all/` | 跨 App 拖拽模块（Gradle，libxposed 102） | 活跃 | [original-modules/drag-all/README.md](original-modules/drag-all/README.md) |
 | `original-modules/fq-fold-pad/` | 番茄小说折叠屏内屏双列模块（`build.sh`） | 稳定维护 | [original-modules/fq-fold-pad/README.md](original-modules/fq-fold-pad/README.md) |
@@ -60,7 +60,7 @@ fuckmyphone/
 | `original-modules/vivo-smartshot-clean/` | OriginOS 7 纯净三指截屏：三指长按跳过 3dp 引导条直接唤醒无预设框区域截屏，杜绝 0 像素容差误截成一条线，保留原厂 9151 线性马达震动（纯 `com.vivo.smartshot`，零混淆、免重启，`build.sh`，libxposed 102） | 活跃 | [original-modules/vivo-smartshot-clean/README.md](original-modules/vivo-smartshot-clean/README.md) |
 | `original-modules/vivo-tws-popup/` | OriginOS 7 原生蓝牙全系弹窗（当前 `0.2.0`）：纯 `com.android.vivo.tws.vivotws` 进程内监听（免 Hook 蓝牙服务、免重启）、Android Metadata + OPPO Enco/一加有界 RFCOMM + AirPods BLE 四层分体电量栈、断连防竞态与 14 款样式预览 App（`build.sh`，libxposed 102） | 活跃 | [original-modules/vivo-tws-popup/README.md](original-modules/vivo-tws-popup/README.md) |
 | `original-modules/vivoportal/` | vivo 文件库动作栏扩展 VPortal Plus（`build.sh`） | 活跃 | [original-modules/vivoportal/README.md](original-modules/vivoportal/README.md) |
-| `original-modules/vivo-workbench/` | **OriginOS 交互工具箱（五合一套件，当前 `0.4.2`）**：融合原子工作台/外屏四分屏/扇形最近任务 + 小窗无极调比例 + 纯净三指截屏 + 文件库 VPortal Plus + vivo 输入法 Pro 增强（6 作用域：`systemui`/`recents`/`launcher2`/`smartshot`/`vportal`/`ai.ime.nex`，零 `system_server`，带统一子开关与二次确认精确 PID Root 作用域重启控制面板，`build.sh`，libxposed 102） | 活跃 | [original-modules/vivo-workbench/README.md](original-modules/vivo-workbench/README.md) |
+| `original-modules/vivo-workbench/` | **OriginOS 交互工具箱（五合一套件，当前 `0.4.3`）**：融合原子工作台/外屏四分屏/扇形最近任务/内屏堆叠取代平铺（`堆叠↔宫格` 实时无缝切换与跨折叠缓存修复） + 小窗无极调比例 + 纯净三指截屏 + 文件库 VPortal Plus + vivo 输入法 Pro 增强（6 作用域：`systemui`/`recents`/`launcher2`/`smartshot`/`vportal`/`ai.ime.nex`，零 `system_server`，带统一子开关与二次确认精确 PID Root 作用域重启控制面板，`build.sh`，libxposed 102） | 活跃 | [original-modules/vivo-workbench/README.md](original-modules/vivo-workbench/README.md) |
 | `original-modules/xhook/` | X/Twitter 去广告、抓视频、大屏全宽嵌套布局/内屏私信双栏/原厂玻璃解锁、共享元素过渡/Logo 下拉刷新、防 5 分钟弹回首页与永久浏览历史（Gradle，libxposed 102，当前 `0.5.3` 适配 X 12.46.1） | 活跃 | [original-modules/xhook/README.md](original-modules/xhook/README.md) |
 | `upstream-derived/xhs-quietbox/` | 静盒×小红书源码补丁构建（驱动 `forks/quietbox`，当前 `0.9.36` 基于上游 `v0.9.16`/`3a148a44` 适配国服 9.56.0） | 活跃 | [upstream-derived/xhs-quietbox/README.md](upstream-derived/xhs-quietbox/README.md) |
 | `upstream-derived/bili-innocent/` | Bilibili-Innocent `v1.2.3` (`55a98d2b`) r11 源码底座与双入口合包 | 活跃 | [upstream-derived/bili-innocent/README.md](upstream-derived/bili-innocent/README.md) |
@@ -68,7 +68,7 @@ fuckmyphone/
 | `upstream-derived/ding-vector/` | 钉钉 Ding 1.18 上游全量保留 + Vector 放行补丁合体版 | 活跃 | [upstream-derived/ding-vector/README.md](upstream-derived/ding-vector/README.md) |
 | `upstream-derived/zhihu-zhiliao/` | 知了（Zhiliao）× 知乎 11.14.0 源码补丁构建（驱动 `forks/zhiliao`，当前 `26.02.03-adapt1` 全量 15 项修复） | 活跃 | [upstream-derived/zhihu-zhiliao/README.md](upstream-derived/zhihu-zhiliao/README.md) |
 | `upstream-derived/qqmod/` | QQ/TIM 增强模块战线：TCQT / FunBox 的仓库、TG 频道、签名指纹与版本门槛（当前仅登记，补丁位预留） | 参考 | [upstream-derived/qqmod/README.md](upstream-derived/qqmod/README.md) |
-| `upstream-derived/liquidtab-mine/` | LiquidTab 本地维护源码（当前 `2.2.0-mine4` / `297`，基于上游 `v2.2.0` 保留全部小米与本地 `280–293` 特性，深度融合 OriginOS 7 系统界面/原子岛亮底烟熏玻璃/桌面原生液态玻璃） | 活跃 | [README-MINE.md](upstream-derived/liquidtab-mine/README-MINE.md) |
+| `upstream-derived/liquidtab-mine/` | LiquidTab 本地维护源码（当前 `2.2.0-mine4` / `297`，基于上游 `v2.2.0` 保留全部小米与本地 `280–293` 特性，深度融合 OriginOS 7 系统界面/原子岛亮底烟熏玻璃/桌面原生液态玻璃，并适配网易云音乐可变 Tab 与实时标签） | 活跃 | [README-MINE.md](upstream-derived/liquidtab-mine/README-MINE.md) |
 | `upstream-derived/nuke/` | NukeApp 本地维护源码，构建仅限 LSPosed 模块 `:apps:module` | 活跃 | [UPSTREAM.md](upstream-derived/nuke/UPSTREAM.md) |
 
 ## 0.1 上游 Fork 与参考项目仓库清单（换机找回指南）

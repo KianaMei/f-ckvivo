@@ -32,9 +32,9 @@
         "version": "v0.9.16",
         "version_code": 32,
         "commit": "3a148a44dbb8",
-        "local_version": "0.9.35 (49)",
-        "reviewed_at": "2026-11-29",
-        "notes": "本地已升 0.9.35 适配国服 9.56.0；含 UI-06/07/08 与 EX-03 补丁"
+        "local_version": "0.9.36 (50)",
+        "reviewed_at": "2026-11-30",
+        "notes": "本地已升 0.9.36 适配国服 9.56.0；含 UI-06/07/08（含 hasLoadData 同步与 D0 回顶拦截）与 EX-03 补丁"
       },
       "sources": [
         {
@@ -203,9 +203,9 @@
         "version": "v2.2.0",
         "version_code": 226,
         "commit": "82982c17",
-        "local_version": "2.2.0-mine2 (295)",
+        "local_version": "2.2.0-mine4 (297)",
         "reviewed_at": "2026-11-30",
-        "notes": "Built 295 / 2.2.0-mine2 with full OriginOS 7 native Liquid Glass fusion"
+        "notes": "Built 297 / 2.2.0-mine4 with OriginOS 7 native Liquid Glass, Island bright-backdrop smoked glass, Miuix dropdown fix & NetEase variable tabs/live labels"
       },
       "sources": [
         {
