@@ -55,20 +55,20 @@ fuckmyphone/
 | `original-modules/vivo-bg-guard/` | **vivo后台保护计划（当前 `0.2.0`）**：纯 `com.vivo.sps` 单作用域双层真保活（零 `system_server` Hook、免 Root 实时生效），Gradle + Compose Material You 界面（首页仅聚焦已保护应用、独立管理抽屉、自定义萌系图标），自动同步系统「允许后台高耗电」与「最近任务加锁」、铁桶/常规/不干预三档与实时内存占用、原生 `oom_common_override`（`adj=445/515`）+ `AmsKillingPolicySkipper` 底层护航、铁桶防冻结、三重防卡死安全阀与「谁想杀我」纯内存看板（libxposed 102） | 活跃 | [original-modules/vivo-bg-guard/README.md](original-modules/vivo-bg-guard/README.md) |
 | `original-modules/vivo-freeform-resize/` | OriginOS 7 小窗无极自由调比例（纯 `com.android.systemui` WMShell，零 `system_server` Hook，支持实时开关，`build.sh`，libxposed 102） | 活跃 | [original-modules/vivo-freeform-resize/README.md](original-modules/vivo-freeform-resize/README.md) |
 | `original-modules/vivo-imaging-unlocker/` | **OriginOS 影像全解封（当前 `0.1.1`）**：针对 X Fold6（`PD2545`）纯用户态解封原厂相机与相册全部硬件已支持的软件门禁（联名/限定水印、人文街拍 V3、全量大师/理光/富士/晴天影调、专业视频 LOG/DCG HDR、风光 Pro/星空人像/艺术月亮、AI 构图与风格/杜比编辑/空间视效），严格排除 V3+/VS1 芯片、负向开关及 X500 独占的 AI Agent 2.0（2 作用域：`camera`/`gallery`，零 `system_server`，7 组独立开关，`build.sh`，libxposed 102） | 活跃 | [original-modules/vivo-imaging-unlocker/README.md](original-modules/vivo-imaging-unlocker/README.md) |
-| `original-modules/vivo-ime/` | vivo 输入法 Pro（`com.vivo.ai.ime.nex`）增强模块（`build.sh`，当前 `0.2.2` 双版本） | 活跃 | [original-modules/vivo-ime/README.md](original-modules/vivo-ime/README.md) |
+| `original-modules/vivo-ime/` | vivo 输入法 Pro（`com.vivo.ai.ime.nex`）增强模块（`build.sh`，当前 `0.2.3` 适配 `3.9.5.2611252` / `3.9.5.2611202` / `3.9.3`） | 活跃 | [original-modules/vivo-ime/README.md](original-modules/vivo-ime/README.md) |
 | `original-modules/vivo-power-insight/` | **设备洞察（原耗电洞察，当前 `2.5.1`）**：Root 只读直连 OriginOS 7 PIE 功耗库与内核 fuelsummary/SH366101 双电芯节点，更换「惊鸿一瞥」自适应图标；流量页升级 `dumpsys netstats detail full` 单遍双向（RX/TX）代理穿透、`Pack stats` 实名拆分 `uid=1000`（`com.vivo.vdfs` 等系统组件）、本地 HTTP 代理（`127.0.0.1:7890`）回环吞流量诊断与 DB v4，**日 / 周 / 月 / 年**全周期支持「全部 / WiFi / 移动数据」三通道走势、经代理算清与周期真实应用排行；含防清零折叠接力与指纹生涯台账、充电协议三轴曲线录制仪、Material You 界面与历史快照对比归档（Gradle + Compose） | 活跃 | [original-modules/vivo-power-insight/README.md](original-modules/vivo-power-insight/README.md) |
 | `original-modules/vivo-smartshot-clean/` | OriginOS 7 纯净三指截屏：三指长按跳过 3dp 引导条直接唤醒无预设框区域截屏，杜绝 0 像素容差误截成一条线，保留原厂 9151 线性马达震动（纯 `com.vivo.smartshot`，零混淆、免重启，`build.sh`，libxposed 102） | 活跃 | [original-modules/vivo-smartshot-clean/README.md](original-modules/vivo-smartshot-clean/README.md) |
 | `original-modules/vivo-tws-popup/` | OriginOS 7 原生蓝牙全系弹窗（当前 `0.2.0`）：纯 `com.android.vivo.tws.vivotws` 进程内监听（免 Hook 蓝牙服务、免重启）、Android Metadata + OPPO Enco/一加有界 RFCOMM + AirPods BLE 四层分体电量栈、断连防竞态与 14 款样式预览 App（`build.sh`，libxposed 102） | 活跃 | [original-modules/vivo-tws-popup/README.md](original-modules/vivo-tws-popup/README.md) |
 | `original-modules/vivoportal/` | vivo 文件库动作栏扩展 VPortal Plus（`build.sh`） | 活跃 | [original-modules/vivoportal/README.md](original-modules/vivoportal/README.md) |
-| `original-modules/vivo-workbench/` | **OriginOS 交互工具箱（五合一套件，当前 `0.4.0`）**：融合原子工作台/外屏四分屏/扇形最近任务 + 小窗无极调比例 + 纯净三指截屏 + 文件库 VPortal Plus + vivo 输入法 Pro 增强（6 作用域：`systemui`/`recents`/`launcher2`/`smartshot`/`vportal`/`ai.ime.nex`，零 `system_server`，带统一子开关控制面板，`build.sh`，libxposed 102） | 活跃 | [original-modules/vivo-workbench/README.md](original-modules/vivo-workbench/README.md) |
+| `original-modules/vivo-workbench/` | **OriginOS 交互工具箱（五合一套件，当前 `0.4.2`）**：融合原子工作台/外屏四分屏/扇形最近任务 + 小窗无极调比例 + 纯净三指截屏 + 文件库 VPortal Plus + vivo 输入法 Pro 增强（6 作用域：`systemui`/`recents`/`launcher2`/`smartshot`/`vportal`/`ai.ime.nex`，零 `system_server`，带统一子开关与二次确认精确 PID Root 作用域重启控制面板，`build.sh`，libxposed 102） | 活跃 | [original-modules/vivo-workbench/README.md](original-modules/vivo-workbench/README.md) |
 | `original-modules/xhook/` | X/Twitter 去广告、抓视频、大屏全宽嵌套布局/内屏私信双栏/原厂玻璃解锁、共享元素过渡/Logo 下拉刷新、防 5 分钟弹回首页与永久浏览历史（Gradle，libxposed 102，当前 `0.5.3` 适配 X 12.46.1） | 活跃 | [original-modules/xhook/README.md](original-modules/xhook/README.md) |
-| `upstream-derived/xhs-quietbox/` | 静盒×小红书源码补丁构建（驱动 `forks/quietbox`，当前 `0.9.35` 基于上游 `v0.9.16`/`3a148a44` 适配国服 9.56.0） | 活跃 | [upstream-derived/xhs-quietbox/README.md](upstream-derived/xhs-quietbox/README.md) |
+| `upstream-derived/xhs-quietbox/` | 静盒×小红书源码补丁构建（驱动 `forks/quietbox`，当前 `0.9.36` 基于上游 `v0.9.16`/`3a148a44` 适配国服 9.56.0） | 活跃 | [upstream-derived/xhs-quietbox/README.md](upstream-derived/xhs-quietbox/README.md) |
 | `upstream-derived/bili-innocent/` | Bilibili-Innocent `v1.2.3` (`55a98d2b`) r11 源码底座与双入口合包 | 活跃 | [upstream-derived/bili-innocent/README.md](upstream-derived/bili-innocent/README.md) |
 | `upstream-derived/coolapk-purifier/` | 酷安 16.7.3 / 16.7.4 逆向与净化双入口合包（底座已升至上游 `2.10.0`，含 Gson 方法签名兜底） | 稳定维护 | [upstream-derived/coolapk-purifier/README.md](upstream-derived/coolapk-purifier/README.md) |
 | `upstream-derived/ding-vector/` | 钉钉 Ding 1.18 上游全量保留 + Vector 放行补丁合体版 | 活跃 | [upstream-derived/ding-vector/README.md](upstream-derived/ding-vector/README.md) |
 | `upstream-derived/zhihu-zhiliao/` | 知了（Zhiliao）× 知乎 11.14.0 源码补丁构建（驱动 `forks/zhiliao`，当前 `26.02.03-adapt1` 全量 15 项修复） | 活跃 | [upstream-derived/zhihu-zhiliao/README.md](upstream-derived/zhihu-zhiliao/README.md) |
 | `upstream-derived/qqmod/` | QQ/TIM 增强模块战线：TCQT / FunBox 的仓库、TG 频道、签名指纹与版本门槛（当前仅登记，补丁位预留） | 参考 | [upstream-derived/qqmod/README.md](upstream-derived/qqmod/README.md) |
-| `upstream-derived/liquidtab-mine/` | LiquidTab 本地维护源码（当前 `2.2.0-mine2` / `295`，基于上游 `v2.2.0` 保留全部小米与本地 `280–293` 特性，并深度融合 OriginOS 7 系统界面/原子岛/桌面原生液态玻璃） | 活跃 | [README-MINE.md](upstream-derived/liquidtab-mine/README-MINE.md) |
+| `upstream-derived/liquidtab-mine/` | LiquidTab 本地维护源码（当前 `2.2.0-mine4` / `297`，基于上游 `v2.2.0` 保留全部小米与本地 `280–293` 特性，深度融合 OriginOS 7 系统界面/原子岛亮底烟熏玻璃/桌面原生液态玻璃） | 活跃 | [README-MINE.md](upstream-derived/liquidtab-mine/README-MINE.md) |
 | `upstream-derived/nuke/` | NukeApp 本地维护源码，构建仅限 LSPosed 模块 `:apps:module` | 活跃 | [UPSTREAM.md](upstream-derived/nuke/UPSTREAM.md) |
 
 ## 0.1 上游 Fork 与参考项目仓库清单（换机找回指南）
@@ -172,10 +172,10 @@ fuckmyphone/
   - `MSYS_NO_PATHCONV=1` 仅在 `adb exec-out` 拉远程路径时临时加，避免破坏本地路径；
   - 拉二进制/SQLite 必须用 `adb exec-out su -c 'cat ...' > local`（禁 `adb shell cat`）；
   - `su -c` 会重置 PATH，busybox 写 `/data/adb/ksu/bin/busybox`。
-- **WSL 才是完整构建机（Windows 编不了）**：`tools/*.py` 里 `import fcntl`（Windows Python 没有），NDK 预编译目录是 `linux-x86_64`。
-  本机 WSL Ubuntu 24.04 已备：`/opt/android-sdk`（NDK `29.0.13113456`、cmake `4.1.2`）、JDK 21、Rust `1.90.0`（`aarch64-linux-android`）。
-  跑法：`export ANDROID_HOME=/opt/android-sdk` → `java -Dorg.gradle.appname=gradlew -jar gradle/wrapper/gradle-wrapper.jar <tasks> --no-daemon`。
-  新机器上先跑一遍 `shared/PLAYBOOK.md` §8.1 的环境探测，再开始任何编译。
+- **构建环境铁律（2026-11-30 鸡哥构建事故后立）**：
+  - **Windows 原生 Gradle 项目必须原地原生构建并开启 Daemon**：`upstream-derived/liquidtab-mine/`、`original-modules/xhook/`、`upstream-derived/xhs-quietbox/` 等 Windows 原生 Gradle 项目，**必须在仓库目录内直接使用 Windows 原生工具链构建，并开启 Gradle Daemon（`--daemon`、JDK 21、Windows Android SDK）**。**严禁**冷拷贝源码到 WSL `/tmp`，也**严禁**默认传 `--no-daemon`（冷拷贝 + `--no-daemon` 会丢失增量构建与 NDK 缓存、破坏 `mi_home/native/inprocess/build.py` 中的 Windows NDK 路径探测、丢失签名环境变量，且存在 WSL 自动关闭清空 `/tmp` 的风险）。
+  - **仅真正依赖 Linux/WSL 的构建才使用 WSL**（当前仅 `upstream-derived/nuke/`，因其 `tools/*.py` 使用 `import fcntl` 且依赖 `linux-x86_64` NDK）：必须在 WSL 原生 ext4 目录内构建并开启 Gradle Daemon（`--daemon`），**严禁**跨 `/mnt/c` 9P 文件系统并叠加 `--no-daemon`。
+  - **WSL 工具链参考**：WSL Ubuntu 24.04 已备 `/opt/android-sdk`（NDK `29.0.13113456`、cmake `4.1.2`）、JDK 21、Rust `1.90.0`（`aarch64-linux-android`）；跑法：`export ANDROID_HOME=/opt/android-sdk` → `./gradlew <tasks> --daemon`（或 `java -Dorg.gradle.appname=gradlew -jar gradle/wrapper/gradle-wrapper.jar <tasks> --daemon`）。新机器先跑一遍 `shared/PLAYBOOK.md` §8.1 的环境探测，再开始任何编译。
 
 ### 2.1 作业纪律（墙钟优先，2026-11-27 复盘后立）
 
