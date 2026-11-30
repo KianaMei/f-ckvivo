@@ -29,7 +29,7 @@ index 8d0a3a8..2adda86 100644
  
      public final String id;
 diff --git a/app/src/main/java/com/quietbox/app/FeatureAnchors.java b/app/src/main/java/com/quietbox/app/FeatureAnchors.java
-index e1b3eb7..c77e2f8 100644
+index e1b3eb7..0820d84 100644
 --- a/app/src/main/java/com/quietbox/app/FeatureAnchors.java
 +++ b/app/src/main/java/com/quietbox/app/FeatureAnchors.java
 @@ -29,7 +29,9 @@ public final class FeatureAnchors {
@@ -37,9 +37,9 @@ index e1b3eb7..c77e2f8 100644
      private static final String[] UI_04 = {"update_dialog_on_create", "update_dialog_he"};
      private static final String[] UI_05 = {"autoplay_detail_open", "autoplay_detail_server", "autoplay_tab_open", "autoplay_tab_server"};
 -    private static final String[] UI_06 = {"hot_launch_mark_refresh"};
-+    private static final String[] UI_06 = {"hot_launch_mark_refresh", "background_visible_refresh"};
-+    private static final String[] UI_07 = {"cold_start_request_executor"};
-+    private static final String[] UI_08 = {"background_silent_refresh", "background_visible_refresh"};
++    private static final String[] UI_06 = {"hot_launch_mark_refresh", "background_visible_refresh", "background_scroll_refresh"};
++    private static final String[] UI_07 = {"cold_start_request_executor", "feed_ad_refresh_filter", "feed_ad_append_filter"};
++    private static final String[] UI_08 = {"background_silent_refresh", "background_visible_refresh", "background_scroll_refresh"};
      private static final String[] PV_01 = {};
      private static final String[] PV_02 = {"contact_sync_start", "contact_sync_request", "contact_sync_lifecycle", "contact_sync_coord_i", "contact_sync_coord_e"};
      private static final String[] PV_03 = {"copy_link_clipboard_write", "copy_link_funnel"};
@@ -72,10 +72,10 @@ index e1b3eb7..c77e2f8 100644
                  return EMPTY;
          }
 diff --git a/app/src/main/java/com/quietbox/app/anchor/AnchorKeys.java b/app/src/main/java/com/quietbox/app/anchor/AnchorKeys.java
-index bbb40f1..2357f1d 100644
+index bbb40f1..4133e6c 100644
 --- a/app/src/main/java/com/quietbox/app/anchor/AnchorKeys.java
 +++ b/app/src/main/java/com/quietbox/app/anchor/AnchorKeys.java
-@@ -43,6 +43,12 @@ public final class AnchorKeys {
+@@ -43,6 +43,14 @@ public final class AnchorKeys {
      public static final String UPDATE_DIALOG_HE_9_56_0 = "update_dialog_he@9.56.0";
      public static final String HOT_LAUNCH_MARK_REFRESH = "hot_launch_mark_refresh";
      public static final String HOT_LAUNCH_MARK_REFRESH_9_56_0 = "hot_launch_mark_refresh@9.56.0";
@@ -85,10 +85,12 @@ index bbb40f1..2357f1d 100644
 +    public static final String BACKGROUND_SILENT_REFRESH_9_56_0 = "background_silent_refresh@9.56.0";
 +    public static final String BACKGROUND_VISIBLE_REFRESH = "background_visible_refresh";
 +    public static final String BACKGROUND_VISIBLE_REFRESH_9_56_0 = "background_visible_refresh@9.56.0";
++    public static final String BACKGROUND_SCROLL_REFRESH = "background_scroll_refresh";
++    public static final String BACKGROUND_SCROLL_REFRESH_9_56_0 = "background_scroll_refresh@9.56.0";
      public static final String EXT_APP_GOTO = "ext_app_goto";
      public static final String EXT_APP_WEBVIEW_CONVERGE = "ext_app_webview_converge";
      public static final String EXT_APP_WEBVIEW_CONVERGE_9_56_0 = "ext_app_webview_converge@9.56.0";
-@@ -62,6 +68,7 @@ public final class AnchorKeys {
+@@ -62,6 +70,7 @@ public final class AnchorKeys {
      public static final String FORCE_SAVE_MEDIA_CONFIG = "force_save_media_config";
      public static final String FORCE_SAVE_FUNCTION_ENABLE = "force_save_function_enable";
      public static final String FORCE_SAVE_FUNCTION_TYPE = "force_save_function_type";
@@ -96,7 +98,7 @@ index bbb40f1..2357f1d 100644
      public static final String FORCE_SAVE_ITEM_DISABLE = "force_save_item_disable";
      public static final String FORCE_SAVE_ITEM_DISABLE_9_56_0 = "force_save_item_disable@9.56.0";
      public static final String FORCE_SAVE_ITEM_TYPE = "force_save_item_type";
-@@ -77,6 +84,7 @@ public final class AnchorKeys {
+@@ -77,6 +86,7 @@ public final class AnchorKeys {
      public static final String NOTE_DETAIL_AD_VIDEO = "note_detail_ad_video";
      public static final String NOTE_DETAIL_AD_VIDEO_9_56_0 = "note_detail_ad_video@9.56.0";
      public static final String NOTE_UNAVAILABLE_MAP_INVOKE = "note_unavailable_map_invoke";
@@ -104,7 +106,7 @@ index bbb40f1..2357f1d 100644
      public static final String SCORE_DIALOG_ON_CREATE = "score_dialog_on_create";
      public static final String SCORE_GP_REVIEW = "score_gp_review";
      public static final String PUSH_GUIDE_DIALOG = "push_guide_dialog";
-@@ -98,6 +106,12 @@ public final class AnchorKeys {
+@@ -98,6 +108,12 @@ public final class AnchorKeys {
      public static final String AB_GET_VALUE = "ab_get_value";
      public static final String CONFIG_CENTER_GET_VALUE = "config_center_get_value";
      public static final String CONFIG_CENTER_GET_VALUE_9_56_0 = "config_center_get_value@9.56.0";
@@ -118,10 +120,10 @@ index bbb40f1..2357f1d 100644
      public static final String EXTERNAL_WEBVIEW = "external_webview";
      public static final String NOTE_DETAIL_REPOSITORY = "note_detail_repository";
 diff --git a/app/src/main/java/com/quietbox/app/hooks/HomeFeedRefreshHooks.java b/app/src/main/java/com/quietbox/app/hooks/HomeFeedRefreshHooks.java
-index dd6d523..6fea1f9 100644
+index dd6d523..178bf9b 100644
 --- a/app/src/main/java/com/quietbox/app/hooks/HomeFeedRefreshHooks.java
 +++ b/app/src/main/java/com/quietbox/app/hooks/HomeFeedRefreshHooks.java
-@@ -1,47 +1,196 @@
+@@ -1,47 +1,390 @@
  package com.quietbox.app.hooks;
  
 +import android.os.SystemClock;
@@ -131,7 +133,10 @@ index dd6d523..6fea1f9 100644
  import com.quietbox.app.anchor.AnchorKeys;
  
  import java.lang.reflect.Method;
++import java.lang.reflect.Modifier;
 +import java.util.Collections;
++import java.util.List;
++import java.util.concurrent.atomic.AtomicLong;
  
 +import io.github.libxposed.api.XposedInterface;
  import io.github.libxposed.api.XposedModule;
@@ -150,22 +155,37 @@ index dd6d523..6fea1f9 100644
 - * 这个方法，{@code a(Activity)} 与 {@code Function0} 两条路径都汇聚到它；
 - * {@code willHotLaunchLandingToMf} 不经过该方法。锚点缺失时 critical skip，不碰宿主其它逻辑。
 + * <ul>
-+ *   <li>UI-06（阻止返回自动刷新）：跳过热启 {@code hot_launch_mark_refresh}，并在可见刷新入口
-+ *       {@code background_visible_refresh} 仅拦截 {@code SYSTEM_BACK_REFRESH}，保留手动下拉与翻页。</li>
++ *   <li>UI-06（阻止返回自动刷新）：跳过热启 {@code hot_launch_mark_refresh}，并在回顶刷新入口
++ *       {@code background_scroll_refresh}（参数 3，拦截在 {@code scrollToPosition(0)} 之前）与
++ *       可见刷新入口 {@code background_visible_refresh}（参数 2，纵深兜底）仅拦截
++ *       {@code SYSTEM_BACK_REFRESH}，保留手动下拉、双击回顶与翻页。</li>
 + *   <li>UI-07（冷启动恢复不刷新）：拦截首页首屏请求执行器 {@code cold_start_request_executor}
 + *       （9.54.1 为 {@code djd.f#b(djd.k)}，9.56.0 为 {@code hrd.f#b(hrd.k)}），在冷启动窗口内
 + *       匹配首屏自动请求（{@code INITIAL_REFRESH}/{@code WK_CACHE_REFRESH}、{@code noteIndex=0}、
 + *       空 cursor、{@code launchScenario=1}）时，使用宿主 classloader 构造
 + *       {@code Observable.just(emptyList())} 返回——必须发射空列表而非 {@code Observable.empty()}，
-+ *       确保宿主加载状态机正常收尾、手动下拉刷新保持可用。</li>
-+ *   <li>UI-08（后台回来不刷新）：在静默刷新入口 {@code background_silent_refresh}（参数 0）与
-+ *       可见刷新入口 {@code background_visible_refresh}（参数 2）拦截 {@code SILENT_BACK_REFRESH}
-+ *       与 {@code FEED_30MIN_HOT_LAUNCH_REFRESH}。</li>
++ *       确保宿主加载状态机正常收尾、手动下拉刷新保持可用；同时在列表刷新/追加收口
++ *       {@code feed_ad_refresh_filter} / {@code feed_ad_append_filter} 收到本次冷启抑制产生的空列表后，
++ *       仅对已展示本地缓存的当前推荐页 {@code ExploreView} 实例补置 {@code setHasLoadData(true)}，
++ *       避免 {@code hasLoadData} 长期保持 {@code false} 导致后续从商城切回首页时 {@code T6()}
++ *       误落入 {@code R6()} 触发整页刷新（不全局覆写，避免破坏重建 Fragment 的 {@code B0()} 恢复）。</li>
++ *   <li>UI-08（后台回来不刷新）：在静默刷新入口 {@code background_silent_refresh}（参数 0）、
++ *       回顶刷新入口 {@code background_scroll_refresh}（参数 3，先于 {@code scrollToPosition(0)}）
++ *       与可见刷新入口 {@code background_visible_refresh}（参数 2，纵深兜底）拦截
++ *       {@code SILENT_BACK_REFRESH} 与 {@code FEED_30MIN_HOT_LAUNCH_REFRESH}。</li>
 + * </ul>
   */
  final class HomeFeedRefreshHooks {
  
 +    private static final long COLD_START_WINDOW_MS = 120_000L;
++    private static final String RECOMMEND_CHANNEL_TOKEN = "channelId='homefeed_recommend'";
++
++    /** 最近一次 UI-07 抑制冷启动首屏请求的单调时钟毫秒数；-1 表示无待同步抑制。 */
++    static final AtomicLong COLD_START_SUPPRESSED_AT_MS = new AtomicLong(-1L);
++
++    interface ElapsedClock {
++        long nowMs();
++    }
 +
      private HomeFeedRefreshHooks() {
      }
@@ -190,8 +210,14 @@ index dd6d523..6fea1f9 100644
 +            Method visible = HookKit.findAnchorMethod(module, f, cl,
 +                    AnchorKeys.BACKGROUND_VISIBLE_REFRESH, true);
 +            if (visible != null && !HookKit.install(module, f, "systemBackRefresh", visible,
-+                    systemBackRefreshHook(module, f))) {
++                    systemBackRefreshHook(module, f, 2, "systemBackRefresh"))) {
 +                HookState.markNotFoundCritical(f, "系统返回刷新入口挂载失败");
++            }
++            Method scrollRefresh = resolveScrollToTopRefreshMethod(module, f, cl, visible);
++            if (scrollRefresh != null && !HookKit.install(module, f, "systemBackScrollRefresh",
++                    scrollRefresh,
++                    systemBackRefreshHook(module, f, 3, "systemBackScrollRefresh"))) {
++                HookState.markNotFoundCritical(f, "系统返回回顶刷新入口挂载失败");
              }
          } catch (Throwable t) {
 -            HookKit.warn(module, f.id + " skip: hotLaunchMarkRefresh " + t);
@@ -218,13 +244,15 @@ index dd6d523..6fea1f9 100644
 +                        @Override
 +                        public Object intercept(XposedInterface.Chain chain) throws Throwable {
 +                            try {
-+                                long age = SystemClock.elapsedRealtime() - installedAt;
++                                long now = SystemClock.elapsedRealtime();
++                                long age = now - installedAt;
 +                                if (age >= 0 && age <= COLD_START_WINDOW_MS) {
 +                                    Object request = chain.getArg(0);
 +                                    if (request != null
 +                                            && shouldKeepColdStartFeed(request.toString(), age)) {
 +                                        Object replacement = just.invoke(
 +                                                null, Collections.emptyList());
++                                        COLD_START_SUPPRESSED_AT_MS.set(now);
 +                                        HookKit.hit(module, feature, "coldStartRequestKeep");
 +                                        return replacement;
 +                                    }
@@ -240,6 +268,7 @@ index dd6d523..6fea1f9 100644
 +            if (!registered) {
 +                HookState.markNotFoundCritical(feature, "冷启动请求执行器挂载失败");
 +            }
++            installColdStartHasLoadDataSync(module, feature, loader);
 +        } catch (Throwable error) {
 +            HookKit.error(module, feature.id + " install aborted", error);
 +            HookState.markNotFoundCritical(feature, "宿主 Observable.just 不可用");
@@ -253,25 +282,176 @@ index dd6d523..6fea1f9 100644
 +                    AnchorKeys.BACKGROUND_SILENT_REFRESH, true);
 +            Method visible = HookKit.findAnchorMethod(module, feature, loader,
 +                    AnchorKeys.BACKGROUND_VISIBLE_REFRESH, true);
++            Method scrollRefresh = resolveScrollToTopRefreshMethod(module, feature, loader, visible);
 +            boolean silentInstalled = silent != null && HookKit.install(module, feature,
 +                    "backgroundSilentRefresh", silent,
 +                    backgroundRefreshHook(module, feature, 0, "silentRefresh"));
 +            boolean visibleInstalled = visible != null && HookKit.install(module, feature,
 +                    "backgroundVisibleRefresh", visible,
 +                    backgroundRefreshHook(module, feature, 2, "visibleRefresh"));
-+            if (!silentInstalled || !visibleInstalled) {
++            boolean scrollInstalled = scrollRefresh != null && HookKit.install(module, feature,
++                    "backgroundScrollRefresh", scrollRefresh,
++                    backgroundRefreshHook(module, feature, 3, "scrollToTopRefresh"));
++            if (!silentInstalled || !visibleInstalled || !scrollInstalled) {
 +                HookState.markNotFoundCritical(feature, "后台刷新入口挂载不完整");
 +            }
 +        } catch (Throwable error) {
 +            HookKit.error(module, feature.id + " install aborted", error);
 +            HookState.markNotFoundCritical(feature, "后台刷新抑制安装异常");
-         }
-     }
++        }
++    }
 +
-+    private static XposedInterface.Hooker backgroundRefreshHook(XposedModule module,
-+                                                                Feature feature,
-+                                                                int sourceIndex,
-+                                                                String entry) {
++    private static void installColdStartHasLoadDataSync(XposedModule module,
++                                                        Feature feature,
++                                                        ClassLoader loader) {
++        Method refresh = HookKit.findAnchorMethod(module, feature, loader,
++                AnchorKeys.FEED_AD_REFRESH_FILTER, true);
++        Method append = HookKit.findAnchorMethod(module, feature, loader,
++                AnchorKeys.FEED_AD_APPEND_FILTER, true);
++        Class<?> exploreView = refresh != null
++                ? refresh.getDeclaringClass()
++                : (append != null ? append.getDeclaringClass() : null);
++        if (exploreView == null) {
++            return;
++        }
++        try {
++            Method getHasLoadData = exploreView.getMethod("getHasLoadData");
++            Method setHasLoadData = exploreView.getMethod("setHasLoadData", boolean.class);
++            Method getMAdapter = exploreView.getMethod("getMAdapter");
++            Method getItemCount = getMAdapter.getReturnType().getMethod("getItemCount");
++            Method getBaseChannelData = exploreView.getMethod("getBaseChannelData");
++
++            boolean refreshInstalled = refresh != null && HookKit.install(module, feature,
++                    "coldStartRefreshLoadedSync", refresh,
++                    coldStartEmptyListSyncHook(module, feature, getHasLoadData, setHasLoadData,
++                            getMAdapter, getItemCount, getBaseChannelData, "refresh", null));
++            boolean appendInstalled = append != null && HookKit.install(module, feature,
++                    "coldStartAppendLoadedSync", append,
++                    coldStartEmptyListSyncHook(module, feature, getHasLoadData, setHasLoadData,
++                            getMAdapter, getItemCount, getBaseChannelData, "append", null));
++            if (!refreshInstalled || !appendInstalled) {
++                HookState.markNotFoundCritical(feature, "冷启动已加载状态同步挂载不完整");
++            }
++        } catch (Throwable error) {
++            HookKit.error(module, feature.id + " coldStartHasLoadDataSync aborted", error);
++            HookState.markNotFoundCritical(feature, "冷启动已加载状态访问器不可用");
++        }
++    }
++
++    /**
++     * 解析回顶并刷新入口（9.54.1 {@code zid.m0#B0} / 9.56.0 {@code drd.m0#D0}）：
++     * 优先走 {@code anchors.json} 精确锚点，缺失时按唯一静态 8 参签名从
++     * {@code background_visible_refresh} 所属 {@code ExploreView} 类推导兜底。
++     */
++    private static Method resolveScrollToTopRefreshMethod(XposedModule module,
++                                                          Feature feature,
++                                                          ClassLoader loader,
++                                                          Method visible) {
++        Method anchored = HookKit.anchorMethod(loader, AnchorKeys.BACKGROUND_SCROLL_REFRESH);
++        if (anchored != null) {
++            return anchored;
++        }
++        Method derived = findScrollToTopRefreshMethod(visible);
++        if (derived != null) {
++            HookKit.info(module, feature.id + " scrollToTopRefresh resolved by signature: "
++                    + derived.getName());
++            return derived;
++        }
++        HookKit.warn(module, feature.id + " skip: anchor not found "
++                + AnchorKeys.BACKGROUND_SCROLL_REFRESH);
++        HookState.markNotFoundCritical(feature, "锚点未找到 " + AnchorKeys.BACKGROUND_SCROLL_REFRESH);
++        return null;
++    }
++
++    /**
++     * 在 {@code visible}（{@code (e2, Z, n2.g, n2.f, Integer)V}）所属类上查找唯一的静态回顶刷新入口
++     * {@code (Self, Z, e2, n2.g, n2.f, Integer, I, Object)V}；参数 1/2 顺序与
++     * {@code refresh$default(Self, e2, Z, ...)} 相反，能精确唯一区分。
++     */
++    static Method findScrollToTopRefreshMethod(Method visible) {
++        if (visible == null) {
++            return null;
++        }
++        Class<?>[] vp = visible.getParameterTypes();
++        if (vp.length != 5 || vp[1] != boolean.class) {
++            return null;
+         }
++        Class<?> owner = visible.getDeclaringClass();
++        Method found = null;
++        for (Method candidate : owner.getDeclaredMethods()) {
++            if (!Modifier.isStatic(candidate.getModifiers())
++                    || candidate.getReturnType() != void.class) {
++                continue;
++            }
++            Class<?>[] p = candidate.getParameterTypes();
++            if (p.length == 8
++                    && p[0] == owner
++                    && p[1] == boolean.class
++                    && p[2] == vp[0]
++                    && p[3] == vp[2]
++                    && p[4] == vp[3]
++                    && p[5] == vp[4]
++                    && p[6] == int.class
++                    && p[7] == Object.class) {
++                if (found != null) {
++                    return null;
++                }
++                found = candidate;
++            }
++        }
++        return found;
++    }
++
++    static XposedInterface.Hooker coldStartEmptyListSyncHook(XposedModule module,
++                                                             Feature feature,
++                                                             Method getHasLoadData,
++                                                             Method setHasLoadData,
++                                                             Method getMAdapter,
++                                                             Method getItemCount,
++                                                             Method getBaseChannelData,
++                                                             String entry,
++                                                             ElapsedClock clock) {
++        return new XposedInterface.Hooker() {
++            @Override
++            public Object intercept(XposedInterface.Chain chain) throws Throwable {
++                Object result = chain.proceed();
++                try {
++                    Object self = chain.getThisObject();
++                    Object listArg = chain.getArg(0);
++                    if (self != null && listArg instanceof List && ((List<?>) listArg).isEmpty()) {
++                        long suppressedAt = COLD_START_SUPPRESSED_AT_MS.get();
++                        if (suppressedAt >= 0L) {
++                            long now = clock != null ? clock.nowMs() : SystemClock.elapsedRealtime();
++                            boolean hasLoadData = Boolean.TRUE.equals(getHasLoadData.invoke(self));
++                            if (!hasLoadData) {
++                                Object adapter = getMAdapter.invoke(self);
++                                int itemCount = adapter != null
++                                        ? ((Number) getItemCount.invoke(adapter)).intValue() : 0;
++                                Object channelData = getBaseChannelData.invoke(self);
++                                String channelText = channelData != null
++                                        ? channelData.toString() : null;
++                                if (shouldSyncColdStartHasLoadData(
++                                        suppressedAt, now, hasLoadData, itemCount, channelText)) {
++                                    setHasLoadData.invoke(self, Boolean.TRUE);
++                                    COLD_START_SUPPRESSED_AT_MS.compareAndSet(suppressedAt, -1L);
++                                    HookKit.hit(module, feature,
++                                            "coldStartMarkHasLoadData:" + entry);
++                                }
++                            }
++                        }
++                    }
++                } catch (Throwable error) {
++                    HookKit.error(module, feature.id + " intercept error " + entry, error);
++                }
++                return result;
++            }
++        };
++    }
++
++    static XposedInterface.Hooker backgroundRefreshHook(XposedModule module,
++                                                        Feature feature,
++                                                        int sourceIndex,
++                                                        String entry) {
 +        return new XposedInterface.Hooker() {
 +            @Override
 +            public Object intercept(XposedInterface.Chain chain) throws Throwable {
@@ -292,22 +472,24 @@ index dd6d523..6fea1f9 100644
 +        };
 +    }
 +
-+    private static XposedInterface.Hooker systemBackRefreshHook(XposedModule module,
-+                                                                Feature feature) {
++    static XposedInterface.Hooker systemBackRefreshHook(XposedModule module,
++                                                        Feature feature,
++                                                        int sourceIndex,
++                                                        String entry) {
 +        return new XposedInterface.Hooker() {
 +            @Override
 +            public Object intercept(XposedInterface.Chain chain) throws Throwable {
 +                try {
-+                    Object source = chain.getArg(2);
++                    Object source = chain.getArg(sourceIndex);
 +                    if (source instanceof Enum<?>) {
 +                        String name = ((Enum<?>) source).name();
 +                        if (shouldSuppressReturnRefresh(name)) {
-+                            HookKit.hit(module, feature, "systemBackRefresh");
++                            HookKit.hit(module, feature, entry);
 +                            return null;
 +                        }
 +                    }
 +                } catch (Throwable error) {
-+                    HookKit.error(module, feature.id + " intercept error systemBackRefresh", error);
++                    HookKit.error(module, feature.id + " intercept error " + entry, error);
 +                }
 +                return chain.proceed();
 +            }
@@ -328,6 +510,20 @@ index dd6d523..6fea1f9 100644
 +                && hasRequestField(request, "launchScenario=1");
 +    }
 +
++    static boolean shouldSyncColdStartHasLoadData(long suppressedAtMs,
++                                                  long nowMs,
++                                                  boolean alreadyHasLoadData,
++                                                  int displayedItemCount,
++                                                  String channelDataText) {
++        if (suppressedAtMs < 0L || alreadyHasLoadData || displayedItemCount <= 0) {
++            return false;
++        }
++        long age = nowMs - suppressedAtMs;
++        return age >= 0L && age <= COLD_START_WINDOW_MS
++                && channelDataText != null
++                && channelDataText.contains(RECOMMEND_CHANNEL_TOKEN);
++    }
++
 +    static boolean shouldSuppressBackgroundRefresh(String source) {
 +        return "SILENT_BACK_REFRESH".equals(source)
 +                || "FEED_30MIN_HOT_LAUNCH_REFRESH".equals(source);
@@ -336,7 +532,7 @@ index dd6d523..6fea1f9 100644
 +    private static boolean hasRequestField(String request, String value) {
 +        String field = ", " + value;
 +        return request.contains(field + ", ") || request.endsWith(field + ")");
-+    }
+     }
  }
 diff --git a/app/src/main/java/com/quietbox/app/hooks/Hooks.java b/app/src/main/java/com/quietbox/app/hooks/Hooks.java
 index 9f4f6c9..2a18cbe 100644
@@ -766,10 +962,10 @@ index 8887320..c12a039 100644
  
      <Preference
 diff --git a/app/src/main/resources/anchors.json b/app/src/main/resources/anchors.json
-index f893445..ba6872a 100644
+index f893445..a15d805 100644
 --- a/app/src/main/resources/anchors.json
 +++ b/app/src/main/resources/anchors.json
-@@ -257,6 +257,54 @@
+@@ -257,6 +257,70 @@
        "critical": true,
        "note": "热启动/返回时 mark needRefresh 的唯一写入点（skip 保留 landing）"
      },
@@ -821,10 +1017,26 @@ index f893445..ba6872a 100644
 +      "critical": true,
 +      "note": "首页可见刷新入口（UI-06 拦系统返回刷新 / UI-08 拦半小时回前台刷新）"
 +    },
++    "background_scroll_refresh": {
++      "c": "zid.m0",
++      "m": "B0",
++      "s": "(Lzid/m0;ZLcom/xingin/entities/e2;Ln2/g;Ln2/f;Ljava/lang/Integer;ILjava/lang/Object;)V",
++      "feature": "UI-08",
++      "critical": true,
++      "note": "首页回顶并刷新入口（先 scrollToPosition(0) 再调可见刷新；UI-06 拦系统返回 / UI-08 拦半小时回前台）"
++    },
++    "background_scroll_refresh@9.56.0": {
++      "c": "drd.m0",
++      "m": "D0",
++      "s": "(Ldrd/m0;ZLcom/xingin/entities/e2;Ln2/g;Ln2/f;Ljava/lang/Integer;ILjava/lang/Object;)V",
++      "feature": "UI-08",
++      "critical": true,
++      "note": "首页回顶并刷新入口（先 scrollToPosition(0) 再调可见刷新；UI-06 拦系统返回 / UI-08 拦半小时回前台）"
++    },
      "ext_app_goto": {
        "c": "com.xingin.advert.spi.AdvertSpiImpl",
        "m": "gotoExtApp",
-@@ -409,6 +457,14 @@
+@@ -409,6 +473,14 @@
        "critical": true,
        "note": "FunctionSwitch type（判定下载类型）"
      },
@@ -839,7 +1051,7 @@ index f893445..ba6872a 100644
      "force_save_item_disable": {
        "c": "s79.l",
        "m": "d",
-@@ -533,6 +589,14 @@
+@@ -533,6 +605,14 @@
        "critical": true,
        "note": "已删除笔记映射 invoke（9.54.1 结构同源）"
      },
@@ -854,7 +1066,7 @@ index f893445..ba6872a 100644
      "score_dialog_on_create": {
        "c": "com.xingin.lurker.appscore.ui.AppScoreDialogActivity",
        "m": "onCreate",
-@@ -647,11 +711,11 @@
+@@ -647,11 +727,11 @@
      },
      "contact_sync_coord_i@9.56.0": {
        "c": "com.xingin.login.manager.contacts.ContactsSyncCoordinator",
@@ -869,7 +1081,7 @@ index f893445..ba6872a 100644
      },
      "contact_sync_coord_e": {
        "c": "com.xingin.login.manager.contacts.ContactsSyncCoordinator",
-@@ -700,6 +764,54 @@
+@@ -700,6 +780,54 @@
        "feature": "EX-02",
        "critical": true,
        "note": "ConfigCenter 字符串取值总入口"
@@ -924,27 +1136,29 @@ index f893445..ba6872a 100644
      }
    },
    "classes": {
-@@ -736,6 +848,9 @@
+@@ -736,6 +864,10 @@
          "update_dialog_on_create",
          "update_dialog_he",
          "hot_launch_mark_refresh",
 +        "cold_start_request_executor",
 +        "background_silent_refresh",
 +        "background_visible_refresh",
++        "background_scroll_refresh",
          "ext_app_goto",
          "ext_app_webview_converge",
          "copy_link_clipboard_write",
-@@ -796,6 +911,9 @@
+@@ -796,6 +928,10 @@
          "feed_ad_pager_filter@9.56.0",
          "update_dialog_he@9.56.0",
          "hot_launch_mark_refresh@9.56.0",
 +        "cold_start_request_executor@9.56.0",
 +        "background_silent_refresh@9.56.0",
 +        "background_visible_refresh@9.56.0",
++        "background_scroll_refresh@9.56.0",
          "ext_app_webview_converge@9.56.0",
          "copy_link_clipboard_write@9.56.0",
          "copy_link_funnel@9.56.0",
-@@ -803,13 +921,21 @@
+@@ -803,13 +939,21 @@
          "watermark_save_entry@9.56.0",
          "live_photo_save_entry@9.56.0",
          "live_photo_save_switch@9.56.0",
@@ -968,27 +1182,31 @@ index f893445..ba6872a 100644
      }
    ]
 diff --git a/app/src/main/resources/feature_anchors.json b/app/src/main/resources/feature_anchors.json
-index ac8cdaf..ccca41c 100644
+index ac8cdaf..b71224c 100644
 --- a/app/src/main/resources/feature_anchors.json
 +++ b/app/src/main/resources/feature_anchors.json
-@@ -83,7 +83,15 @@
+@@ -83,7 +83,19 @@
      "autoplay_tab_server"
    ],
    "UI-06": [
 -    "hot_launch_mark_refresh"
 +    "hot_launch_mark_refresh",
-+    "background_visible_refresh"
++    "background_visible_refresh",
++    "background_scroll_refresh"
 +  ],
 +  "UI-07": [
-+    "cold_start_request_executor"
++    "cold_start_request_executor",
++    "feed_ad_refresh_filter",
++    "feed_ad_append_filter"
 +  ],
 +  "UI-08": [
 +    "background_silent_refresh",
-+    "background_visible_refresh"
++    "background_visible_refresh",
++    "background_scroll_refresh"
    ],
    "PV-01": [],
    "PV-02": [
-@@ -127,5 +135,13 @@
+@@ -127,5 +139,13 @@
      "ab_get_value_once",
      "ab_get_value",
      "config_center_get_value"
@@ -1031,7 +1249,7 @@ index c48ccfb..b775170 100644
  
      @Test
 diff --git a/app/src/test/java/com/quietbox/app/ProfileAvailabilityTest.java b/app/src/test/java/com/quietbox/app/ProfileAvailabilityTest.java
-index 5262d14..630f97d 100644
+index 5262d14..4364e9e 100644
 --- a/app/src/test/java/com/quietbox/app/ProfileAvailabilityTest.java
 +++ b/app/src/test/java/com/quietbox/app/ProfileAvailabilityTest.java
 @@ -49,8 +49,8 @@ public class ProfileAvailabilityTest {
@@ -1040,8 +1258,8 @@ index 5262d14..630f97d 100644
          assertEquals(9560805L, availability.profile().versionCode());
 -        assertEquals("profile 必须展开全部 68 个 mounts（64 anchors + 4 classes）",
 -                68, availability.profile().mountIds().size());
-+        assertEquals("profile 必须展开全部 77 个 mounts（73 anchors + 4 classes）",
-+                77, availability.profile().mountIds().size());
++        assertEquals("profile 必须展开全部 78 个 mounts（74 anchors + 4 classes）",
++                78, availability.profile().mountIds().size());
          assertEquals("9.56.0", availability.adaptedVersionName());
          assertEquals("必须同时列出两个 profile",
                  new java.util.LinkedHashSet<>(java.util.Arrays.asList("9.54.1", "9.56.0")),
@@ -1050,7 +1268,7 @@ index 5262d14..630f97d 100644
          assertTrue("describe 必须带 profile/mounts/verified: " + availability.describe(),
                  availability.describe().contains("profile=9.56.0(9560805)")
 -                        && availability.describe().contains("mounts=68")
-+                        && availability.describe().contains("mounts=77")
++                        && availability.describe().contains("mounts=78")
                          && availability.describe().contains("verified=true"));
      }
  
@@ -1059,7 +1277,7 @@ index 5262d14..630f97d 100644
          assertTrue("9.54.1 冻结 profile 必须精确命中", availability.verified());
          assertEquals("9.54.1", availability.profile().versionName());
 -        assertEquals(68, availability.profile().mountIds().size());
-+        assertEquals(71, availability.profile().mountIds().size());
++        assertEquals(72, availability.profile().mountIds().size());
          for (Feature feature : Feature.values()) {
 -            assertTrue("9.54.1 基线 profile 必须覆盖全部功能：" + feature.id,
 +            if (feature == Feature.SHARE_QQ_RESTORE) {
@@ -1072,7 +1290,7 @@ index 5262d14..630f97d 100644
          }
          assertTrue(availability.describe().contains("profile=9.54.1(9541801)"));
 diff --git a/app/src/test/java/com/quietbox/app/anchor/AnchorContractTest.java b/app/src/test/java/com/quietbox/app/anchor/AnchorContractTest.java
-index b82d8d9..5b17257 100644
+index b82d8d9..c60f149 100644
 --- a/app/src/test/java/com/quietbox/app/anchor/AnchorContractTest.java
 +++ b/app/src/test/java/com/quietbox/app/anchor/AnchorContractTest.java
 @@ -147,8 +147,8 @@ public class AnchorContractTest {
@@ -1081,8 +1299,8 @@ index b82d8d9..5b17257 100644
      /**
 -     * anchors.json 是唯一源：9.54.1 的 64 个基线条目原样保留，22 个变化锚点
 -     * 追加 {@code key@9.56.0} 变体；classes 段保持 4 条不变（没有版本变体）。
-+     * anchors.json 是唯一源：9.54.1 的 67 个基线条目（含本地 UI-07/08）+ 6 个 9.56.0 EX-03 条目，
-+     * 共 73 个无后缀键与 27 个 {@code key@9.56.0} 变体；classes 段保持 4 条不变（没有版本变体）。
++     * anchors.json 是唯一源：9.54.1 的 68 个基线条目（含本地 UI-07/08）+ 6 个 9.56.0 EX-03 条目，
++     * 共 74 个无后缀键与 28 个 {@code key@9.56.0} 变体；classes 段保持 4 条不变（没有版本变体）。
       */
      @Test
      public void anchorsKeepBaselinePlusVersionVariants() throws Exception {
@@ -1092,8 +1310,8 @@ index b82d8d9..5b17257 100644
          }
 -        assertEquals("9.54.1 基线条目必须保持 64 个", 64, baseKeys.size());
 -        assertEquals("必须为 22 个 9.56.0 漂移锚点保留变体", 22, variantKeys.size());
-+        assertEquals("无后缀锚点基线条目必须保持 73 个（67 项双版本 + 6 项 EX-03）", 73, baseKeys.size());
-+        assertEquals("必须为 27 个 9.56.0 漂移/修复锚点保留变体", 27, variantKeys.size());
++        assertEquals("无后缀锚点基线条目必须保持 74 个（68 项双版本 + 6 项 EX-03）", 74, baseKeys.size());
++        assertEquals("必须为 28 个 9.56.0 漂移/修复锚点保留变体", 28, variantKeys.size());
          for (String key : variantKeys) {
              assertTrue("变体后缀必须是 @9.56.0：" + key, key.endsWith("@9.56.0"));
              String base = key.substring(0, key.length() - "@9.56.0".length());
@@ -1103,8 +1321,8 @@ index b82d8d9..5b17257 100644
      /**
 -     * profiles 必须覆盖 anchors + classes 的全部 key：9.54.1 挂载全部 68 个基线
 -     * 挂载点，9.56.0 只挂 22 个变体；顶层 appVersion 等于最后一个 profile。
-+     * profiles 必须覆盖 anchors + classes 的全部 key：9.54.1 挂载 67 个基线锚点 + 4 个类锚点（71），
-+     * 9.56.0 挂载 27 个变体 + 6 个 EX-03 锚点（展开共 77）；顶层 appVersion 等于最后一个 profile。
++     * profiles 必须覆盖 anchors + classes 的全部 key：9.54.1 挂载 68 个基线锚点 + 4 个类锚点（72），
++     * 9.56.0 挂载 28 个变体 + 6 个 EX-03 锚点（展开共 78）；顶层 appVersion 等于最后一个 profile。
       */
      @Test
      public void profilesCoverEveryBaselineKey() throws Exception {
@@ -1129,7 +1347,7 @@ index b82d8d9..5b17257 100644
 +        }
          expectedBaseline.addAll(object(json.get("classes")).keySet());
 -        assertEquals("9.54.1 profile 必须挂载全部基线条目 + classes",
-+        assertEquals("9.54.1 profile 必须挂载全部 67 基线锚点 + 4 classes",
++        assertEquals("9.54.1 profile 必须挂载全部 68 基线锚点 + 4 classes",
                  expectedBaseline, baselineMounts);
  
          Map<String, Object> latest = object(profiles.get(1));
@@ -1149,7 +1367,7 @@ index b82d8d9..5b17257 100644
              }
          }
 -        assertEquals("9.56.0 profile 只挂载 22 个变体", variants, latestMounts);
-+        assertEquals("9.56.0 profile 必须挂载 27 个变体 + 6 个 EX-03 锚点",
++        assertEquals("9.56.0 profile 必须挂载 28 个变体 + 6 个 EX-03 锚点",
 +                expectedLatest, latestMounts);
          assertEquals("顶层 appVersion 必须等于最新 profile",
                  latest.get("versionName"), json.get("appVersion"));
@@ -1158,7 +1376,7 @@ index b82d8d9..5b17257 100644
      }
  
 -    /** 最新 profile 展开后仍覆盖 64 个方法/字段锚点 + 4 个类锚点（check-mounts 口径）。 */
-+    /** 基线 9.54.1 展开 67 锚点 + 4 类（71）；最新 9.56.0 展开 73 锚点 + 4 类（77）。 */
++    /** 基线 9.54.1 展开 68 锚点 + 4 类（72）；最新 9.56.0 展开 74 锚点 + 4 类（78）。 */
      @Test
      public void latestProfileExpandsToBaselineAnchorsAndClasses() throws Exception {
          Map<String, Object> json = loadAnchors();
@@ -1179,16 +1397,16 @@ index b82d8d9..5b17257 100644
 -        assertEquals("展开后必须有 64 个方法/字段锚点", 64, anchorMounts);
 -        assertEquals("展开后必须有 4 个类锚点", 4, classMounts);
 -        assertEquals("挂载点总数 = anchors + classes", 68, baselineMounts.size());
-+        assertEquals("9.54.1 展开后必须有 67 个方法/字段锚点", 67, anchorMounts);
++        assertEquals("9.54.1 展开后必须有 68 个方法/字段锚点", 68, anchorMounts);
 +        assertEquals("9.54.1 展开后必须有 4 个类锚点", 4, classMounts);
-+        assertEquals("9.54.1 挂载点总数 = 67 anchors + 4 classes", 71, baselineMounts.size());
++        assertEquals("9.54.1 挂载点总数 = 68 anchors + 4 classes", 72, baselineMounts.size());
 +
 +        Set<String> expandedLatest = new HashSet<>(baselineMounts);
 +        for (String key : strings(latest.get("mounts"))) {
 +            String mountId = key.contains("@") ? key.substring(0, key.indexOf('@')) : key;
 +            expandedLatest.add(mountId);
 +        }
-+        assertEquals("9.56.0 展开后挂载点总数 = 73 anchors + 4 classes", 77, expandedLatest.size());
++        assertEquals("9.56.0 展开后挂载点总数 = 74 anchors + 4 classes", 78, expandedLatest.size());
      }
  
      /** 检查脚本没有硬编码清单大小：有 profiles 时按展开数动态计算。 */
@@ -1202,10 +1420,10 @@ index b82d8d9..5b17257 100644
          Map<String, Object> anchorsJson = loadAnchors();
          Set<String> baseMounts = new HashSet<>();
 diff --git a/app/src/test/java/com/quietbox/app/anchor/AnchorTableTest.java b/app/src/test/java/com/quietbox/app/anchor/AnchorTableTest.java
-index 1baabb1..279ceb9 100644
+index 1baabb1..3d369de 100644
 --- a/app/src/test/java/com/quietbox/app/anchor/AnchorTableTest.java
 +++ b/app/src/test/java/com/quietbox/app/anchor/AnchorTableTest.java
-@@ -482,17 +482,35 @@ public class AnchorTableTest {
+@@ -482,17 +482,40 @@ public class AnchorTableTest {
          assertEquals("9.54.1", table.selectedProfile().versionName());
          assertEquals("9.54.1 的基线 key 原样使用", "feed_ad_append_filter",
                  table.effectiveKey("feed_ad_append_filter"));
@@ -1213,7 +1431,9 @@ index 1baabb1..279ceb9 100644
 +                table.effectiveKey(AnchorKeys.COLD_START_REQUEST_EXECUTOR));
 +        assertEquals("9.54.1 UI-08 基线 key", "background_silent_refresh",
 +                table.effectiveKey(AnchorKeys.BACKGROUND_SILENT_REFRESH));
-+        assertEquals("9.54.1 profile 展开 67 anchors + 4 classes", 71,
++        assertEquals("9.54.1 UI-06/08 回顶刷新基线 key", "background_scroll_refresh",
++                table.effectiveKey(AnchorKeys.BACKGROUND_SCROLL_REFRESH));
++        assertEquals("9.54.1 profile 展开 68 anchors + 4 classes", 72,
 +                table.selectedProfile().mountIds().size());
  
          table.selectProfile(9560805L, "9.56.0");
@@ -1227,6 +1447,9 @@ index 1baabb1..279ceb9 100644
 +        assertEquals("9.56.0 UI-08 变体 key",
 +                "background_silent_refresh@9.56.0",
 +                table.effectiveKey(AnchorKeys.BACKGROUND_SILENT_REFRESH));
++        assertEquals("9.56.0 UI-06/08 回顶刷新变体 key",
++                "background_scroll_refresh@9.56.0",
++                table.effectiveKey(AnchorKeys.BACKGROUND_SCROLL_REFRESH));
 +        assertEquals("9.56.0 EN-04 FunctionSwitch#d 修复变体 key",
 +                "force_save_function_type@9.56.0",
 +                table.effectiveKey(AnchorKeys.FORCE_SAVE_FUNCTION_TYPE));
@@ -1238,12 +1461,12 @@ index 1baabb1..279ceb9 100644
          assertEquals("类锚点没有版本变体", "search_ad_entity",
                  table.effectiveKey("search_ad_entity"));
 -        assertEquals("profile 展开 64 anchors + 4 classes", 68,
-+        assertEquals("profile 展开 73 anchors + 4 classes", 77,
++        assertEquals("profile 展开 74 anchors + 4 classes", 78,
                  table.selectedProfile().mountIds().size());
  
          table.selectProfile(999_999L, "9.9.9");
 diff --git a/app/src/test/java/com/quietbox/app/anchor/CheckMountsVersionGateTest.java b/app/src/test/java/com/quietbox/app/anchor/CheckMountsVersionGateTest.java
-index 73e8fa9..1dca961 100644
+index 73e8fa9..20e7fe2 100644
 --- a/app/src/test/java/com/quietbox/app/anchor/CheckMountsVersionGateTest.java
 +++ b/app/src/test/java/com/quietbox/app/anchor/CheckMountsVersionGateTest.java
 @@ -328,7 +328,7 @@ public class CheckMountsVersionGateTest {
@@ -1251,24 +1474,57 @@ index 73e8fa9..1dca961 100644
                  0, result.exitCode);
          assertTrue("必须完成全部方法锚点体检：" + result.output,
 -                result.output.contains("methods OK 64/64"));
-+                result.output.contains("methods OK 73/73"));
++                result.output.contains("methods OK 74/74"));
          assertTrue("必须完成全部类锚点体检：" + result.output,
                  result.output.contains("classes OK 4/4"));
      }
 diff --git a/app/src/test/java/com/quietbox/app/hooks/ColdStartFeedRequestTest.java b/app/src/test/java/com/quietbox/app/hooks/ColdStartFeedRequestTest.java
 new file mode 100644
-index 0000000..6c7c1cd
+index 0000000..0886588
 --- /dev/null
 +++ b/app/src/test/java/com/quietbox/app/hooks/ColdStartFeedRequestTest.java
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,320 @@
 +package com.quietbox.app.hooks;
 +
++import com.quietbox.app.Feature;
++import com.quietbox.app.HookState;
++
++import org.junit.After;
++import org.junit.Before;
 +import org.junit.Test;
 +
++import java.lang.reflect.Field;
++import java.lang.reflect.InvocationHandler;
++import java.lang.reflect.Method;
++import java.lang.reflect.Proxy;
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.Collections;
++import java.util.List;
++import java.util.concurrent.atomic.AtomicInteger;
++
++import io.github.libxposed.api.XposedInterface;
++import io.github.libxposed.api.XposedModule;
++import io.github.yigenhuobah.core.HookStateCore;
++
++import static org.junit.Assert.assertEquals;
 +import static org.junit.Assert.assertFalse;
 +import static org.junit.Assert.assertTrue;
 +
 +public class ColdStartFeedRequestTest {
++
++    @Before
++    public void resetBefore() throws Exception {
++        HomeFeedRefreshHooks.COLD_START_SUPPRESSED_AT_MS.set(-1L);
++        core().reset();
++    }
++
++    @After
++    public void resetAfter() throws Exception {
++        HomeFeedRefreshHooks.COLD_START_SUPPRESSED_AT_MS.set(-1L);
++        core().reset();
++    }
++
 +    @Test
 +    public void keepsColdStartFirstPageForBothSources() {
 +        assertTrue(HomeFeedRefreshHooks.shouldKeepColdStartFeed(
@@ -1307,16 +1563,313 @@ index 0000000..6c7c1cd
 +                request("INITIAL_REFRESH", 0, "''", "1"), -1L));
 +    }
 +
++    @Test
++    public void syncHasLoadDataPredicateGuardsAllConditions() {
++        String recommend = "BaseChannelData(channelId='homefeed_recommend', channelName='推荐', channelIndex=0)";
++        String other = "BaseChannelData(channelId='homefeed.food_v3', channelName='美食', channelIndex=2)";
++        String prefixCollision = "BaseChannelData(channelId='homefeed_recommend_extra', channelName='x', channelIndex=1)";
++
++        assertTrue(HomeFeedRefreshHooks.shouldSyncColdStartHasLoadData(
++                1_000L, 1_400L, false, 10, recommend));
++        assertTrue(HomeFeedRefreshHooks.shouldSyncColdStartHasLoadData(
++                1_000L, 121_000L, false, 1, recommend));
++
++        assertFalse("未发生冷启抑制时不得置位",
++                HomeFeedRefreshHooks.shouldSyncColdStartHasLoadData(-1L, 1_400L, false, 10, recommend));
++        assertFalse("已加载过的实例无需重复置位",
++                HomeFeedRefreshHooks.shouldSyncColdStartHasLoadData(1_000L, 1_400L, true, 10, recommend));
++        assertFalse("本地缓存为空（itemCount=0）时不得置位",
++                HomeFeedRefreshHooks.shouldSyncColdStartHasLoadData(1_000L, 1_400L, false, 0, recommend));
++        assertFalse("超出冷启窗口后不得置位",
++                HomeFeedRefreshHooks.shouldSyncColdStartHasLoadData(1_000L, 121_001L, false, 10, recommend));
++        assertFalse("时钟倒退不得置位",
++                HomeFeedRefreshHooks.shouldSyncColdStartHasLoadData(1_000L, 999L, false, 10, recommend));
++        assertFalse("其他频道不得置位",
++                HomeFeedRefreshHooks.shouldSyncColdStartHasLoadData(1_000L, 1_400L, false, 10, other));
++        assertFalse("频道名前缀碰撞不得误匹配",
++                HomeFeedRefreshHooks.shouldSyncColdStartHasLoadData(1_000L, 1_400L, false, 10, prefixCollision));
++        assertFalse("channelData 为空不得置位",
++                HomeFeedRefreshHooks.shouldSyncColdStartHasLoadData(1_000L, 1_400L, false, 10, null));
++    }
++
++    @Test
++    public void syncHookMarksOnlyColdStartedCachedRecommendInstanceAndPreservesRecreatedInstance()
++            throws Throwable {
++        FakeExploreView coldStarted = new FakeExploreView("homefeed_recommend", 10);
++        FakeExploreView recreated = new FakeExploreView("homefeed_recommend", 0);
++
++        HomeFeedRefreshHooks.COLD_START_SUPPRESSED_AT_MS.set(5_000L);
++        XposedInterface.Hooker hooker = syncHooker(5_300L);
++
++        ChainFake chain = new ChainFake(coldStarted, new ArrayList<>(), 1);
++        hooker.intercept(chain.proxy());
++
++        assertEquals("原始方法必须执行恰好一次", 1, chain.proceedCalls.get());
++        assertTrue("冷启展示缓存的推荐页实例必须补置 hasLoadData=true",
++                coldStarted.getHasLoadData());
++        assertEquals("抑制令牌消费后必须复位，防止串扰后续实例",
++                -1L, HomeFeedRefreshHooks.COLD_START_SUPPRESSED_AT_MS.get());
++        assertFalse("新建/重建的 ExploreView 实例必须保持 hasLoadData=false（不破坏 B0 恢复）",
++                recreated.getHasLoadData());
++    }
++
++    @Test
++    public void syncHookSkipsEmptyCacheOtherChannelAndNonEmptyRefresh() throws Throwable {
++        XposedInterface.Hooker hooker = syncHooker(5_300L);
++
++        FakeExploreView emptyCache = new FakeExploreView("homefeed_recommend", 0);
++        HomeFeedRefreshHooks.COLD_START_SUPPRESSED_AT_MS.set(5_000L);
++        ChainFake emptyCacheChain = new ChainFake(emptyCache, new ArrayList<>(), 1);
++        hooker.intercept(emptyCacheChain.proxy());
++        assertEquals(1, emptyCacheChain.proceedCalls.get());
++        assertFalse("空缓存冷启动不得误置 hasLoadData=true", emptyCache.getHasLoadData());
++        assertEquals("未置位时保留抑制令牌", 5_000L,
++                HomeFeedRefreshHooks.COLD_START_SUPPRESSED_AT_MS.get());
++
++        FakeExploreView otherChannel = new FakeExploreView("homefeed.food_v3", 8);
++        ChainFake otherChain = new ChainFake(otherChannel, new ArrayList<>(), 2);
++        hooker.intercept(otherChain.proxy());
++        assertEquals(1, otherChain.proceedCalls.get());
++        assertFalse("非推荐频道不得误置 hasLoadData=true", otherChannel.getHasLoadData());
++
++        FakeExploreView normalRefresh = new FakeExploreView("homefeed_recommend", 10);
++        ChainFake nonEmptyChain = new ChainFake(normalRefresh,
++                new ArrayList<>(Collections.singletonList("note-1")), 2);
++        hooker.intercept(nonEmptyChain.proxy());
++        assertEquals(1, nonEmptyChain.proceedCalls.get());
++        assertFalse("非空列表由宿主原逻辑处理，hook 不得干预", normalRefresh.getHasLoadData());
++    }
++
++    @Test
++    public void syncHookFailsOpenWhenGetArgThrows() throws Throwable {
++        HomeFeedRefreshHooks.COLD_START_SUPPRESSED_AT_MS.set(5_000L);
++        FakeExploreView view = new FakeExploreView("homefeed_recommend", 10);
++        ChainFake chain = new ChainFake(view, new ArrayList<>(), 1);
++        chain.throwOnGetArg = true;
++
++        syncHooker(5_300L).intercept(chain.proxy());
++
++        assertEquals("getArg 抛异常时 proceed 仍已执行且不向外抛出", 1, chain.proceedCalls.get());
++        assertFalse(view.getHasLoadData());
++    }
++
++    private static XposedInterface.Hooker syncHooker(final long nowMs) throws Exception {
++        Method getHasLoadData = FakeExploreView.class.getMethod("getHasLoadData");
++        Method setHasLoadData = FakeExploreView.class.getMethod("setHasLoadData", boolean.class);
++        Method getMAdapter = FakeExploreView.class.getMethod("getMAdapter");
++        Method getItemCount = FakeAdapter.class.getMethod("getItemCount");
++        Method getBaseChannelData = FakeExploreView.class.getMethod("getBaseChannelData");
++        return HomeFeedRefreshHooks.coldStartEmptyListSyncHook(
++                newModule(),
++                Feature.COLD_START_RESTORE_KEEP,
++                getHasLoadData,
++                setHasLoadData,
++                getMAdapter,
++                getItemCount,
++                getBaseChannelData,
++                "refresh",
++                new HomeFeedRefreshHooks.ElapsedClock() {
++                    @Override
++                    public long nowMs() {
++                        return nowMs;
++                    }
++                });
++    }
++
++    public static final class FakeAdapter {
++        private final int count;
++
++        FakeAdapter(int count) {
++            this.count = count;
++        }
++
++        public int getItemCount() {
++            return count;
++        }
++    }
++
++    public static final class FakeChannelData {
++        private final String channelId;
++
++        FakeChannelData(String channelId) {
++            this.channelId = channelId;
++        }
++
++        @Override
++        public String toString() {
++            return "BaseChannelData(channelId='" + channelId + "', channelName='t', channelIndex=0)";
++        }
++    }
++
++    public static final class FakeExploreView {
++        private boolean hasLoadData;
++        private final FakeAdapter adapter;
++        private final FakeChannelData channelData;
++
++        FakeExploreView(String channelId, int cachedItems) {
++            this.channelData = new FakeChannelData(channelId);
++            this.adapter = new FakeAdapter(cachedItems);
++        }
++
++        public boolean getHasLoadData() {
++            return hasLoadData;
++        }
++
++        public void setHasLoadData(boolean value) {
++            this.hasLoadData = value;
++        }
++
++        public FakeAdapter getMAdapter() {
++            return adapter;
++        }
++
++        public FakeChannelData getBaseChannelData() {
++            return channelData;
++        }
++    }
++
++    static final class ChainFake {
++        final Object self;
++        final List<Object> args;
++        final AtomicInteger proceedCalls = new AtomicInteger();
++        boolean throwOnGetArg;
++
++        ChainFake(Object self, Object... args) {
++            this.self = self;
++            this.args = new ArrayList<>(Arrays.asList(args));
++        }
++
++        XposedInterface.Chain proxy() {
++            return (XposedInterface.Chain) Proxy.newProxyInstance(
++                    XposedInterface.class.getClassLoader(),
++                    new Class<?>[]{XposedInterface.Chain.class},
++                    (proxy, method, methodArgs) -> {
++                        switch (method.getName()) {
++                            case "getThisObject":
++                                return self;
++                            case "getArg":
++                                if (throwOnGetArg) {
++                                    throw new IllegalStateException("getArg boom");
++                                }
++                                return args.get((Integer) methodArgs[0]);
++                            case "getArgs":
++                                return args;
++                            case "proceed":
++                            case "proceedWith":
++                                proceedCalls.incrementAndGet();
++                                return null;
++                            default:
++                                return null;
++                        }
++                    });
++        }
++    }
++
++    private static XposedModule newModule() {
++        InvocationHandler handler = (proxy, method, args) -> {
++            Class<?> rt = method.getReturnType();
++            if (!rt.isPrimitive()) {
++                return null;
++            }
++            if (rt == boolean.class) {
++                return false;
++            }
++            if (rt == int.class) {
++                return 0;
++            }
++            if (rt == long.class) {
++                return 0L;
++            }
++            return null;
++        };
++        XposedInterface base = (XposedInterface) Proxy.newProxyInstance(
++                XposedInterface.class.getClassLoader(),
++                new Class<?>[]{XposedInterface.class},
++                handler);
++        XposedModule module = new XposedModule() {
++        };
++        module.attachFramework(base, () -> {
++        });
++        return module;
++    }
++
++    private static HookStateCore core() throws Exception {
++        Field field = HookState.class.getDeclaredField("CORE");
++        field.setAccessible(true);
++        return (HookStateCore) field.get(null);
++    }
++
 +    private static String request(String source, int index, String cursor, String scenario) {
 +        return "HomeFeedParam(channel='homefeed_recommend', refreshSource=" + source
 +                + ", cursorScore=" + cursor + ", noteIndex=" + index + ", launchScenario=" + scenario + ")";
 +    }
 +}
 diff --git a/app/src/test/java/com/quietbox/app/hooks/HomeFeedRefreshHooksTest.java b/app/src/test/java/com/quietbox/app/hooks/HomeFeedRefreshHooksTest.java
-index 08f8044..cc038a9 100644
+index 08f8044..44c7f04 100644
 --- a/app/src/test/java/com/quietbox/app/hooks/HomeFeedRefreshHooksTest.java
 +++ b/app/src/test/java/com/quietbox/app/hooks/HomeFeedRefreshHooksTest.java
-@@ -35,13 +35,48 @@ public class HomeFeedRefreshHooksTest {
+@@ -1,27 +1,55 @@
+ package com.quietbox.app.hooks;
+ 
++import static org.junit.Assert.assertEquals;
+ import static org.junit.Assert.assertFalse;
++import static org.junit.Assert.assertNull;
+ import static org.junit.Assert.assertTrue;
+ 
+ import com.quietbox.app.Feature;
++import com.quietbox.app.HookState;
+ import com.quietbox.app.TestPaths;
+ 
++import org.junit.After;
++import org.junit.Before;
+ import org.junit.Test;
+ 
++import java.lang.reflect.Field;
++import java.lang.reflect.InvocationHandler;
++import java.lang.reflect.Method;
++import java.lang.reflect.Proxy;
+ import java.nio.charset.StandardCharsets;
+ import java.nio.file.Files;
+ import java.nio.file.Path;
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.List;
++import java.util.concurrent.atomic.AtomicInteger;
++
++import io.github.libxposed.api.XposedInterface;
++import io.github.libxposed.api.XposedModule;
++import io.github.yigenhuobah.core.HookStateCore;
+ 
+ /**
+- * UI-06 的 JVM 契约测试。
++ * UI-06 / UI-07 / UI-08 的 JVM 契约与行为测试。
+  *
+- * <p>行为本身依赖宿主（只跳过 HotLandingSignal 的 needRefresh 写入点），JVM 侧钉住三件事：
+- * 1) 功能默认开启且在 UI 组（与 AD/UI 默认开的口径一致）；
+- * 2) 使用 critical 方法锚点 + skipVoid，锚点缺失时走失败可见化；
+- * 3) skip 的 hooker 不得调用 chain.proceed()（否则等于没跳过）。
++ * <p>覆盖：
++ * 1) 默认开启、UI 组、锚点与 skipVoid 契约；
++ * 2) 系统返回 / 后台回来来源枚举精准分流；
++ * 3) {@code scrollToTopAndRefresh}（9.54.1 {@code B0} / 9.56.0 {@code D0}）静态签名识别与
++ *    在 {@code scrollToPosition(0)} 之前直接短路拦截（不 proceed），同时放行手动下拉、双击回顶与推送插卡。
+  */
+ public class HomeFeedRefreshHooksTest {
+ 
++    @Before
++    public void resetBefore() throws Exception {
++        core().reset();
++    }
++
++    @After
++    public void resetAfter() throws Exception {
++        core().reset();
++    }
++
+     @Test
+     public void featureDefaultsOnInUiGroup() {
+         Feature f = Feature.HOME_FEED_REFRESH_SUPPRESS;
+@@ -35,13 +63,223 @@ public class HomeFeedRefreshHooksTest {
      @Test
      public void hookUsesCriticalAnchorAndSkipVoid() throws Exception {
          String source = readHookSource();
@@ -1366,6 +1919,181 @@ index 08f8044..cc038a9 100644
 +        assertFalse(HomeFeedRefreshHooks.shouldSuppressBackgroundRefresh("INITIAL_REFRESH"));
 +        assertFalse(HomeFeedRefreshHooks.shouldSuppressBackgroundRefresh("HOT_LANDING_REFRESH"));
 +        assertFalse(HomeFeedRefreshHooks.shouldSuppressBackgroundRefresh(null));
++    }
++
++    @Test
++    public void findsUniqueScrollToTopRefreshSignatureAndRejectsRefreshDefault() throws Exception {
++        Method visible = FakeExploreViewWithRefresh.class.getDeclaredMethod(
++                "v0", FakeRefreshType.class, boolean.class, FakeSource.class,
++                FakePin.class, Integer.class);
++        Method found = HomeFeedRefreshHooks.findScrollToTopRefreshMethod(visible);
++        assertEquals("必须精确命中 static D0(Self, Z, e2, n2.g, n2.f, Integer, I, Object)V，"
++                        + "排除参数 1/2 相反的 w0(refresh$default)",
++                "D0", found != null ? found.getName() : null);
++
++        Method ambiguousVisible = FakeAmbiguousExploreView.class.getDeclaredMethod(
++                "v0", FakeRefreshType.class, boolean.class, FakeSource.class,
++                FakePin.class, Integer.class);
++        assertNull("同签名出现两个候选时必须 fail-open 返回 null，不得猜测",
++                HomeFeedRefreshHooks.findScrollToTopRefreshMethod(ambiguousVisible));
++        assertNull(HomeFeedRefreshHooks.findScrollToTopRefreshMethod(null));
++    }
++
++    @Test
++    public void scrollToTopHookSuppressesOnlyTargetSourcesBeforeScroll() throws Throwable {
++        XposedModule module = newModule();
++        XposedInterface.Hooker ui06 = HomeFeedRefreshHooks.systemBackRefreshHook(
++                module, Feature.HOME_FEED_REFRESH_SUPPRESS, 3, "systemBackScrollRefresh");
++        XposedInterface.Hooker ui08 = HomeFeedRefreshHooks.backgroundRefreshHook(
++                module, Feature.BACKGROUND_REFRESH_SUPPRESS, 3, "scrollToTopRefresh");
++
++        // UI-06: D0(self, z, e2, SYSTEM_BACK_REFRESH, pin, num, mask, obj) -> 直接短路，不回顶也不刷新
++        ChainFake backChain = d0Chain(FakeSource.SYSTEM_BACK_REFRESH);
++        ui06.intercept(backChain.proxy());
++        assertEquals("UI-06 必须在 scrollToPosition(0) 之前拦截 SYSTEM_BACK_REFRESH",
++                0, backChain.proceedCalls.get());
++
++        // UI-06 不拦截 30min / 双击回顶 / 下拉 / 推送插卡
++        for (FakeSource allowed : new FakeSource[]{
++                FakeSource.FEED_30MIN_HOT_LAUNCH_REFRESH,
++                FakeSource.CLICK_HOME_TAB_REFRESH,
++                FakeSource.PULL_REFRESH,
++                FakeSource.PUSH_INSERT_NOTE}) {
++            ChainFake c = d0Chain(allowed);
++            ui06.intercept(c.proxy());
++            assertEquals("UI-06 必须放行 " + allowed, 1, c.proceedCalls.get());
++        }
++
++        // UI-08: D0(self, z, e2, FEED_30MIN_HOT_LAUNCH_REFRESH / SILENT_BACK_REFRESH, ...) -> 短路
++        for (FakeSource blocked : new FakeSource[]{
++                FakeSource.FEED_30MIN_HOT_LAUNCH_REFRESH,
++                FakeSource.SILENT_BACK_REFRESH}) {
++            ChainFake c = d0Chain(blocked);
++            ui08.intercept(c.proxy());
++            assertEquals("UI-08 必须在 scrollToPosition(0) 之前拦截 " + blocked,
++                    0, c.proceedCalls.get());
++        }
++
++        // UI-08 必须放行双击回顶、下拉、系统返回、推送插卡
++        for (FakeSource allowed : new FakeSource[]{
++                FakeSource.CLICK_HOME_TAB_REFRESH,
++                FakeSource.PULL_REFRESH,
++                FakeSource.SYSTEM_BACK_REFRESH,
++                FakeSource.PUSH_INSERT_NOTE}) {
++            ChainFake c = d0Chain(allowed);
++            ui08.intercept(c.proxy());
++            assertEquals("UI-08 必须放行 " + allowed, 1, c.proceedCalls.get());
++        }
++    }
++
++    enum FakeRefreshType {
++        ACTIVE_REFRESH, COLD_START
++    }
++
++    enum FakeSource {
++        SYSTEM_BACK_REFRESH,
++        FEED_30MIN_HOT_LAUNCH_REFRESH,
++        SILENT_BACK_REFRESH,
++        CLICK_HOME_TAB_REFRESH,
++        PULL_REFRESH,
++        PUSH_INSERT_NOTE
++    }
++
++    static final class FakePin {
++    }
++
++    static final class FakeExploreViewWithRefresh {
++        void v0(FakeRefreshType type, boolean z, FakeSource source, FakePin pin, Integer num) {
++        }
++
++        static void w0(FakeExploreViewWithRefresh self, FakeRefreshType type, boolean z,
++                       FakeSource source, FakePin pin, Integer num, int mask, Object obj) {
++        }
++
++        static void D0(FakeExploreViewWithRefresh self, boolean z, FakeRefreshType type,
++                       FakeSource source, FakePin pin, Integer num, int mask, Object obj) {
++        }
++    }
++
++    static final class FakeAmbiguousExploreView {
++        void v0(FakeRefreshType type, boolean z, FakeSource source, FakePin pin, Integer num) {
++        }
++
++        static void D0(FakeAmbiguousExploreView self, boolean z, FakeRefreshType type,
++                       FakeSource source, FakePin pin, Integer num, int mask, Object obj) {
++        }
++
++        static void D1(FakeAmbiguousExploreView self, boolean z, FakeRefreshType type,
++                       FakeSource source, FakePin pin, Integer num, int mask, Object obj) {
++        }
++    }
++
++    private static ChainFake d0Chain(FakeSource source) {
++        return new ChainFake("self", Boolean.FALSE, FakeRefreshType.ACTIVE_REFRESH,
++                source, null, null, 17, null);
++    }
++
++    static final class ChainFake {
++        final List<Object> args;
++        final AtomicInteger proceedCalls = new AtomicInteger();
++
++        ChainFake(Object... args) {
++            this.args = new ArrayList<>(Arrays.asList(args));
++        }
++
++        XposedInterface.Chain proxy() {
++            return (XposedInterface.Chain) Proxy.newProxyInstance(
++                    XposedInterface.class.getClassLoader(),
++                    new Class<?>[]{XposedInterface.Chain.class},
++                    (proxy, method, methodArgs) -> {
++                        switch (method.getName()) {
++                            case "getArg":
++                                return args.get((Integer) methodArgs[0]);
++                            case "getArgs":
++                                return args;
++                            case "proceed":
++                            case "proceedWith":
++                                proceedCalls.incrementAndGet();
++                                return null;
++                            default:
++                                return null;
++                        }
++                    });
++        }
++    }
++
++    private static XposedModule newModule() {
++        InvocationHandler handler = (proxy, method, args) -> {
++            Class<?> rt = method.getReturnType();
++            if (!rt.isPrimitive()) {
++                return null;
++            }
++            if (rt == boolean.class) {
++                return false;
++            }
++            if (rt == int.class) {
++                return 0;
++            }
++            if (rt == long.class) {
++                return 0L;
++            }
++            return null;
++        };
++        XposedInterface base = (XposedInterface) Proxy.newProxyInstance(
++                XposedInterface.class.getClassLoader(),
++                new Class<?>[]{XposedInterface.class},
++                handler);
++        XposedModule module = new XposedModule() {
++        };
++        module.attachFramework(base, () -> {
++        });
++        return module;
++    }
++
++    private static HookStateCore core() throws Exception {
++        Field field = HookState.class.getDeclaredField("CORE");
++        field.setAccessible(true);
++        return (HookStateCore) field.get(null);
      }
  
      private static String readHookSource() throws Exception {
@@ -1427,7 +2155,7 @@ index 0000000..1b25da6
 +    }
 +}
 diff --git a/gradle.properties b/gradle.properties
-index a5f6902..3b8e374 100644
+index a5f6902..33239f2 100644
 --- a/gradle.properties
 +++ b/gradle.properties
 @@ -9,7 +9,7 @@ android.nonFinalResIds=false
@@ -1436,7 +2164,7 @@ index a5f6902..3b8e374 100644
  # tools/{preflight,release,verify-apk}.sh 读同一组键，不再解析 app/build.gradle。
 -moduleVersion=0.9.16
 -moduleVersionCode=32
-+moduleVersion=0.9.35
-+moduleVersionCode=49
++moduleVersion=0.9.36
++moduleVersionCode=50
  hostVersion=9.56.0
  hostVersionCode=9560805

@@ -2,7 +2,21 @@
 
 > 仓库规则与设备红线见 [AGENTS.md](../../AGENTS.md)。
 
-更新日期：2026-11-29
+更新日期：2026-11-30
+
+## 修复「商城→首页单击误刷新」与回顶跳顶缺口（0.9.36 / 50，已构包待装机）
+
+- **根因修复 1（UI-07 `hasLoadData` 未置位导致 Store→Home 单击整页刷新）**：
+  - 原 `UI-07` 拦截冷启预取 `ord.e#d()` → `hrd.f#b(hrd.k)`（`launchScenario=1`）并返回 `Observable.just(emptyList())`；该空列表经 `xqd.t#M4` / `xqd.o` / `xqd.t#ee` 流入 `ExploreView` 的 `showRefreshNoteList`（9.54.1 `zid.m0#E0` / 9.56.0 `drd.m0#G0`）或 `appendResponseNoteWithCache`（9.54.1 `zid.m0#T` / 9.56.0 `drd.m0#U`）时，两入口均在 `arrayList.isEmpty()` 提前返回，跳过了 `this.R = true`（`hasLoadData`）。后续从商城切回首页时 `BaseExploreFragment#T6()` 判定 `this.g && this.d.getHasLoadData()` 为 `false`，回落再次执行 `R6()` → `E0()` + `v0(COLD_START, INITIAL_REFRESH)`（`launchScenario=null` 绕过 `UI-07`）触发整页刷新。
+  - **修复方案（按实例精准同步，零副作用）**：`HomeFeedRefreshHooks.installColdStart` 在 `UI-07` 抑制冷启请求时记录单调时钟令牌 `COLD_START_SUPPRESSED_AT_MS`，并在共享锚点 `feed_ad_refresh_filter`（`G0`/`E0`）与 `feed_ad_append_filter`（`U`/`T`）的 post-proceed 钩子中，仅当同时满足「120s 抑制窗口内、入参为空列表、当前实例 `!getHasLoadData()`、`getMAdapter().getItemCount() > 0`（已展示本地缓存）、`getBaseChannelData().toString()` 含 `channelId='homefeed_recommend'`」五重门禁时，对**当前精确 `ExploreView` 实例**调用 `setHasLoadData(true)` 并消费令牌。严禁全局覆写 `getHasLoadData()`：重建 Fragment / 折叠屏切换生成的新 `ExploreView` 仍保持 `hasLoadData=false`（保留 `B0()` 状态恢复），空缓存冷启、其他频道、手动下拉（`PULL_REFRESH`）、双击回顶（`CLICK_HOME_TAB_REFRESH`）与翻页（`LOAD_MORE`）均 100% 不受影响。
+- **根因修复 2（UI-06 / UI-08 `scrollToTopAndRefresh` 回顶缺口）**：
+  - `drd.m0#u0(true)`（`BackToMFSignalProcessorChain` / `mqd.f`）与 `BaseExploreFragment#f6` 均调用静态 `scrollToTopAndRefresh$default`（9.54.0 实证 `yid.m0#B0` / 9.54.1 推断 `zid.m0#B0` / 9.56.0 实证 `drd.m0#D0`，参数 3 为 `n2.g`），该函数先执行 `jqd.a.b`（`recyclerView.scrollToPosition(0)`）再调 `v0()`；此前仅挂 `v0()` 会导致命中 `FEED_30MIN_HOT_LAUNCH_REFRESH` / `SYSTEM_BACK_REFRESH` 时仍将列表跳回顶部。
+  - 新增双版本锚点 `background_scroll_refresh`（`zid.m0#B0`）与 `background_scroll_refresh@9.56.0`（`drd.m0#D0`），附带按唯一静态 8 参签名 `(Self, Z, e2, n2.g, n2.f, Integer, I, Object)V`（与 `refresh$default` 参数 1/2 顺序相反）从 `background_visible_refresh` 所属类推导兜底；`UI-06` 与 `UI-08` 在回顶入口参数 3 提前短路，并保留原有 `v0`/`I0` 钩子作纵深防御。
+- **测试、审计与验包**：
+  - `:app:testDebugUnitTest`：**83 套 / 633 项单测全绿**（新增 6 项 `UI-07` 按实例 `hasLoadData` 同步与 `UI-06`/`UI-08` `D0` 静态签名/拦截回归单测，`FailOpenScanTest`/`EmptyCatchGateTest`/`HookKitSourceScanTest`/`AnchorContractTest`/`AnchorTableTest`/`ProfileAvailabilityTest`/`CheckMountsVersionGateTest`/`VerifyApkAnchorGateTest` 全过）；`anchor_schema.py`（102 锚点 / 4 类 / 2 profile）与 `check-ui-tokens.py`（baseline 1 条无新增）通过；
+  - 锚点审计（对 `cache/hosts/device-xhs-9.56.0-9560805/base.apk`）：`tools/probe_anchors.py` 与 `xposed-core/tools/check_anchors.py` 均 **74/74 方法锚点 + 4/4 类锚点 = 78/78 全命中**（`cache/scratch/xhs-9.56.0-audit-0.9.36.json`；9.54.1 基线 profile 为 68 + 4 = 72）；
+  - 签名发布包：**`cache/scratch/quietbox-0.9.36-xhs9.56.0.apk`**（`versionCode 50`，`versionName 0.9.36`，3,036,647 B，SHA-256 `7480383b9384715b34eb845898544868621c0352985d8efa4b136d0895dacd7e`）；`tools/verify-apk.sh` 18/18 PASS、`apksigner verify`（`dae30a0a…5f97f` 自有同签，与 `0.9.35` 一致）、`zipalign -c -p 4`、包内 `anchors.json` 逐字节一致（34,009 B）、DEX 零探针落盘串（`ui78-diag.log`/`ex03-diag.log`/`UI-07 requestGate` 均为 0）；
+  - 补丁复现：[patches/ui78-coldstart-restore.patch](patches/ui78-coldstart-restore.patch)（19 文件，不含 `release-trust.properties`）已在纯净 `3a148a44` 完成正反向 `git apply --check` 并由 `build-src.sh --audit` 全程干净复现。
 
 ## 上游升级至 v0.9.16 / main（0.9.35 / 49，已构包待装机）
 
