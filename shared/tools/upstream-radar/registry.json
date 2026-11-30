@@ -1,0 +1,1056 @@
+{
+  "schema_version": 1,
+  "description": "ganvivo 全仓模块（上游二改 + 原创参考仓 + 设备原生安装模块 + 底座框架）上游雷达注册表",
+  "owned_packages": [
+    "dev.ganvivo.bgguard",
+    "dev.ganvivo.dmsilencer",
+    "dev.ganvivo.dragall",
+    "dev.ganvivo.fuckdrag",
+    "dev.ganvivo.imagingunlocker",
+    "dev.ganvivo.powerinsight",
+    "dev.ganvivo.twspopup",
+    "dev.ganvivo.vivoworkbench",
+    "dev.xhook",
+    "local.codex.fanqiefold",
+    "local.codex.vivoime",
+    "local.codex.vivoportal",
+    "io.github.yudigaga.douai.adapt412"
+  ],
+  "entries": [
+    {
+      "id": "xhs-quietbox",
+      "name": "静盒 QuietBox (小红书)",
+      "category": "upstream-derived",
+      "target_module": "upstream-derived/xhs-quietbox",
+      "package": "io.github.yigenhuobah.quietbox",
+      "scope": ["com.xingin.xhs"],
+      "fusion_role": "base",
+      "local_fork": "forks/quietbox",
+      "baseline": {
+        "version": "v0.9.16",
+        "version_code": 32,
+        "commit": "3a148a44dbb8",
+        "local_version": "0.9.35 (49)",
+        "reviewed_at": "2026-11-29",
+        "notes": "本地已升 0.9.35 适配国服 9.56.0；含 UI-06/07/08 与 EX-03 补丁"
+      },
+      "sources": [
+        { "type": "codefloe", "repo": "quiet-tools/quietbox", "branch": "main" },
+        { "type": "xposed_repo", "pkg": "io.github.yigenhuobah.quietbox" }
+      ]
+    },
+    {
+      "id": "xposed-core",
+      "name": "xposed-core (静盒/贴吧静共享底座)",
+      "category": "upstream-derived",
+      "target_module": "upstream-derived/xhs-quietbox",
+      "package": null,
+      "scope": [],
+      "fusion_role": "base",
+      "local_fork": "forks/xposed-core",
+      "baseline": {
+        "version": "v0.8.1",
+        "commit": "59ef1865ead2",
+        "reviewed_at": "2026-11-29",
+        "notes": "quietbox 复合构建依赖"
+      },
+      "sources": [
+        { "type": "codefloe", "repo": "quiet-tools/xposed-core", "branch": "main" }
+      ]
+    },
+    {
+      "id": "bili-innocent",
+      "name": "Bilibili-Innocent (B站净化)",
+      "category": "upstream-derived",
+      "target_module": "upstream-derived/bili-innocent",
+      "package": "com.Bilibili_Innocent_Lab.xposedmodule",
+      "scope": ["tv.danmaku.bili"],
+      "fusion_role": "base",
+      "local_fork": "forks/innocent",
+      "baseline": {
+        "version": "v1.2.3",
+        "version_code": 24,
+        "commit": "55a98d2b8418",
+        "local_version": "1.2.3-local-r11 (24)",
+        "reviewed_at": "2026-11-29",
+        "notes": "r11 含折叠不刷新 + 直播间广告拦截 + 弹幕刷屏标记跳转 + sharefix 双版本分享补丁"
+      },
+      "sources": [
+        { "type": "github", "repo": "jichuo1/Bilibili_Innocent_Lab", "branch": "main", "check_releases": true, "include_prerelease": true },
+        { "type": "xposed_repo", "pkg": "com.Bilibili_Innocent_Lab.xposedmodule" }
+      ]
+    },
+    {
+      "id": "coolapk-purifier",
+      "name": "酷安净化 (CoolapkPurifier)",
+      "category": "upstream-derived",
+      "target_module": "upstream-derived/coolapk-purifier",
+      "package": "io.github.yylsping.coolapkpurifier",
+      "scope": ["com.coolapk.market"],
+      "fusion_role": "base",
+      "baseline": {
+        "version": "2.9.0",
+        "version_code": 21,
+        "local_version": "2.9.0 (21) 双入口合包",
+        "reviewed_at": "2026-11-26",
+        "notes": "闭源底座 + 自研双入口合包"
+      },
+      "sources": [
+        { "type": "xposed_repo", "pkg": "io.github.yylsping.coolapkpurifier" }
+      ]
+    },
+    {
+      "id": "ding-vector",
+      "name": "Ding (钉钉增强 + 框架放行补丁)",
+      "category": "upstream-derived",
+      "target_module": "upstream-derived/ding-vector",
+      "package": "io.github.comewhy.ding",
+      "scope": ["com.alibaba.android.rimet"],
+      "fusion_role": "base",
+      "baseline": {
+        "version": "1.18",
+        "version_code": 18,
+        "local_version": "1.18 (18) vector 补丁版",
+        "reviewed_at": "2026-11-27",
+        "notes": "闭源底座 + 框架闸门补丁（注：当前已切回官方 LSPosed，可评估直装或继续合包）"
+      },
+      "sources": [
+        { "type": "xposed_repo", "pkg": "io.github.comewhy.ding" }
+      ]
+    },
+    {
+      "id": "zhihu-zhiliao",
+      "name": "知了 Zhiliao (知乎净化)",
+      "category": "upstream-derived",
+      "target_module": "upstream-derived/zhihu-zhiliao",
+      "package": "com.shatyuka.zhiliao",
+      "scope": ["com.zhihu.android"],
+      "fusion_role": "base",
+      "local_fork": "forks/zhiliao",
+      "baseline": {
+        "version": "26.02.03",
+        "version_code": 202602030,
+        "commit": "988eac3efb5d",
+        "local_version": "26.02.03-adapt1 (202602031)",
+        "reviewed_at": "2026-11-26",
+        "notes": "本地 15 项修复适配知乎 11.14.0"
+      },
+      "sources": [
+        { "type": "github", "repo": "shatyuka/Zhiliao", "branch": "master", "check_releases": true },
+        { "type": "xposed_repo", "pkg": "com.shatyuka.zhiliao" }
+      ]
+    },
+    {
+      "id": "liquidtab-mine",
+      "name": "LiquidTab (全局液态玻璃底栏)",
+      "category": "upstream-derived",
+      "target_module": "upstream-derived/liquidtab-mine",
+      "package": "io.github.offlineglass",
+      "scope": ["tv.danmaku.bili", "com.xingin.xhs", "com.ss.android.ugc.aweme", "com.taobao.taobao", "com.twitter.android", "com.zhihu.android"],
+      "fusion_role": "base",
+      "baseline": {
+        "version": "v2.1.2",
+        "version_code": 225,
+        "commit": "03ee88b",
+        "local_version": "2.1.2-mine13 (293)",
+        "reviewed_at": "2026-11-28",
+        "notes": "整树入库维护；本地含折叠屏双栏适配（小红书/淘宝/抖音/X）、移除小红书与知乎冲突 Hook"
+      },
+      "sources": [
+        { "type": "github", "repo": "big-dictator/LiquidTab", "branch": "main", "check_releases": true, "include_prerelease": true }
+      ]
+    },
+    {
+      "id": "nuke",
+      "name": "NukeApp-OSS (抖音增强)",
+      "category": "upstream-derived",
+      "target_module": "upstream-derived/nuke",
+      "package": "io.github.nuke.oss.fork",
+      "scope": ["com.ss.android.ugc.aweme"],
+      "fusion_role": "base",
+      "baseline": {
+        "version": "v0.1.2",
+        "commit": "c53c444de0",
+        "local_version": "0.1.24",
+        "reviewed_at": "2026-11-29",
+        "notes": "整树入库维护，跟踪 dev 分支；已融合抖仙人 1.7.x 核心能力"
+      },
+      "sources": [
+        { "type": "github", "repo": "dartcv/NukeApp-OSS", "branch": "dev", "check_releases": true, "include_prerelease": true },
+        { "type": "xposed_repo", "pkg": "io.github.dartcv.nuke" }
+      ]
+    },
+    {
+      "id": "tcqt",
+      "name": "TCQT (QQ/TIM 增强)",
+      "category": "upstream-derived",
+      "target_module": "upstream-derived/qqmod",
+      "package": "com.owo233.tcqt",
+      "scope": ["com.tencent.mobileqq"],
+      "fusion_role": "native",
+      "baseline": {
+        "version": "4.0.2.r748.31ff5e1",
+        "version_code": 748,
+        "commit": "31ff5e1",
+        "reviewed_at": "2026-11-27",
+        "notes": "目前直装上游 CI/Release，qqmod 预留补丁位；CI 构建发在 TG @citcqt"
+      },
+      "sources": [
+        { "type": "github", "repo": "callng/TCQT", "branch": "main", "check_releases": true, "include_prerelease": true },
+        { "type": "xposed_repo", "pkg": "com.owo233.tcqt" }
+      ]
+    },
+    {
+      "id": "funbox",
+      "name": "FunBox (QQ/微信/抖音 表情与增强)",
+      "category": "upstream-derived",
+      "target_module": "upstream-derived/qqmod",
+      "package": "have.fun",
+      "scope": ["com.tencent.mobileqq", "com.tencent.mm", "com.ss.android.ugc.aweme"],
+      "fusion_role": "native",
+      "baseline": {
+        "version": "v3045",
+        "version_code": 3045,
+        "reviewed_at": "2026-11-23",
+        "notes": "闭源；最新构建仅在 TG @QToolCI 发布，Xposed-Modules-Repo 停留在旧版 v2173"
+      },
+      "sources": [
+        { "type": "manual", "url": "https://t.me/QToolCI", "hint": "Telegram 更新频道 @QToolCI（当前基线 v3045）" },
+        { "type": "xposed_repo", "pkg": "have.fun" }
+      ]
+    },
+
+    {
+      "id": "ref-xhook-rex",
+      "name": "Re:X (X/Twitter 闭源参考)",
+      "category": "original-reference",
+      "target_module": "original-modules/xhook",
+      "package": "one.dot.rex",
+      "scope": ["com.twitter.android"],
+      "fusion_role": "fuse",
+      "baseline": {
+        "version": "1.8.4",
+        "version_code": 2611220,
+        "reviewed_at": "2026-11-27",
+        "notes": "闭源参考：追踪 X 新版适配、侧栏/Tab/广告/功能开关思路"
+      },
+      "sources": [
+        { "type": "xposed_repo", "pkg": "one.dot.rex" }
+      ]
+    },
+    {
+      "id": "ref-xhook-piko",
+      "name": "Piko (X/Twitter ReVanced 补丁集)",
+      "category": "original-reference",
+      "target_module": "original-modules/xhook",
+      "package": null,
+      "scope": ["com.twitter.android"],
+      "fusion_role": "fuse",
+      "baseline": {
+        "version": "v3.12.0-dev.6",
+        "commit": "2ea758ba",
+        "reviewed_at": "2026-11-29",
+        "notes": "dev 分支最活跃；已融合回前台超时拉长思路"
+      },
+      "sources": [
+        { "type": "github", "repo": "crimera/piko", "branch": "dev", "check_releases": true, "include_prerelease": true }
+      ]
+    },
+    {
+      "id": "ref-xhook-xvideosave",
+      "name": "x-video-save (X 视频下载参考)",
+      "category": "original-reference",
+      "target_module": "original-modules/xhook",
+      "package": null,
+      "scope": ["com.twitter.android"],
+      "fusion_role": "fuse",
+      "baseline": {
+        "version": "v0.4",
+        "commit": "3f3759c216",
+        "reviewed_at": "2026-11-29",
+        "notes": "已融合 12.46.1 ExoPlayerImpl 探测逻辑"
+      },
+      "sources": [
+        { "type": "github", "repo": "qifangcat/x-video-save", "branch": "main", "check_releases": true }
+      ]
+    },
+    {
+      "id": "ref-xhook-birdify",
+      "name": "birdify (X 去广告/开关参考)",
+      "category": "original-reference",
+      "target_module": "original-modules/xhook",
+      "package": null,
+      "scope": ["com.twitter.android"],
+      "fusion_role": "fuse",
+      "baseline": {
+        "version": "v1.3.1",
+        "commit": "3cb536003b",
+        "reviewed_at": "2026-11-27",
+        "notes": "已吸收 itemBuilder 去广告与 FeatureSwitchesRepositoryImpl 净化"
+      },
+      "sources": [
+        { "type": "github", "repo": "lewisdoesstuff/birdify", "branch": "main", "check_releases": true }
+      ]
+    },
+    {
+      "id": "ref-xhook-twitterhideads",
+      "name": "TwitterHideAds",
+      "category": "original-reference",
+      "target_module": "original-modules/xhook",
+      "package": null,
+      "scope": ["com.twitter.android"],
+      "fusion_role": "fuse",
+      "baseline": { "version": "v3.1.0", "commit": "02516fab8c", "reviewed_at": "2026-11-27" },
+      "sources": [{ "type": "github", "repo": "MrxSiN/TwitterHideAds", "branch": "main", "check_releases": true }]
+    },
+    {
+      "id": "ref-xhook-xvideocatcher",
+      "name": "x-video-catcher",
+      "category": "original-reference",
+      "target_module": "original-modules/xhook",
+      "package": null,
+      "scope": ["com.twitter.android"],
+      "fusion_role": "fuse",
+      "baseline": { "version": "v1.58.0", "commit": "114587ad0c", "reviewed_at": "2026-11-27" },
+      "sources": [{ "type": "github", "repo": "Jieoz/x-video-catcher", "branch": "main", "check_releases": true }]
+    },
+    {
+      "id": "ref-xhook-xadblock",
+      "name": "X-ADBlockModule",
+      "category": "original-reference",
+      "target_module": "original-modules/xhook",
+      "package": null,
+      "scope": ["com.twitter.android"],
+      "fusion_role": "fuse",
+      "baseline": { "version": "v0.1.5", "commit": "76eaa96c0c", "reviewed_at": "2026-11-27" },
+      "sources": [{ "type": "github", "repo": "JinShichang/X-ADBlockModule", "branch": "main", "check_releases": true }]
+    },
+    {
+      "id": "ref-xhook-twifucker",
+      "name": "TwiFucker-Revived",
+      "category": "original-reference",
+      "target_module": "original-modules/xhook",
+      "package": null,
+      "scope": ["com.twitter.android"],
+      "fusion_role": "fuse",
+      "baseline": { "version": "v0.1.2", "commit": "9935f31749", "reviewed_at": "2026-11-27" },
+      "sources": [{ "type": "github", "repo": "Mangi-11/TwiFucker", "branch": "main", "check_releases": true }]
+    },
+    {
+      "id": "ref-xhook-xregion",
+      "name": "X-region",
+      "category": "original-reference",
+      "target_module": "original-modules/xhook",
+      "package": null,
+      "scope": ["com.twitter.android"],
+      "fusion_role": "fuse",
+      "baseline": { "version": "v0.1", "commit": "0e363250ec", "reviewed_at": "2026-11-27" },
+      "sources": [{ "type": "github", "repo": "BeepSleepySheep/X-region", "branch": "main", "check_releases": true }]
+    },
+    {
+      "id": "ref-xhook-xshortlink",
+      "name": "XShortLinkCleaner",
+      "category": "original-reference",
+      "target_module": "original-modules/xhook",
+      "package": null,
+      "scope": ["com.twitter.android"],
+      "fusion_role": "fuse",
+      "baseline": { "version": "v1.0.0", "commit": "8d348b9e2c", "reviewed_at": "2026-11-27" },
+      "sources": [{ "type": "github", "repo": "Karuizawakeii/XShortLinkCleaner", "branch": "main", "check_releases": true }]
+    },
+    {
+      "id": "ref-tws-anybuds",
+      "name": "AnyBuds-OriginOS (蓝牙弹窗参考)",
+      "category": "original-reference",
+      "target_module": "original-modules/vivo-tws-popup",
+      "package": null,
+      "scope": ["com.android.vivo.tws.vivotws"],
+      "fusion_role": "fuse",
+      "local_fork": "forks/AnyBuds-OriginOS",
+      "baseline": {
+        "commit": "d513e1b008",
+        "reviewed_at": "2026-11-29",
+        "notes": "已融合 feature/anybuds-development 的 OPPO Enco/一加 OPOv1 RFCOMM 协议"
+      },
+      "sources": [
+        { "type": "github", "repo": "Mitchelded/AnyBuds-OriginOS", "branch": "feature/anybuds-development", "check_releases": true },
+        { "type": "github", "repo": "Mitchelded/AnyBuds-OriginOS", "branch": "main", "check_releases": false }
+      ]
+    },
+    {
+      "id": "ref-origin-bg",
+      "name": "Background-Customize-vivo (后台保活参考)",
+      "category": "original-reference",
+      "target_module": "original-modules/vivo-bg-guard",
+      "package": null,
+      "scope": ["com.vivo.sps"],
+      "fusion_role": "fuse",
+      "local_fork": "forks/Background-Customize-vivo",
+      "baseline": { "commit": "5ded1a71e5", "reviewed_at": "2026-11-29" },
+      "sources": [{ "type": "github", "repo": "chanjic/Background-Customize-vivo", "branch": "main", "check_releases": true }]
+    },
+    {
+      "id": "ref-origin-better",
+      "name": "BetterOriginOS (OriginOS 综合调优参考)",
+      "category": "original-reference",
+      "target_module": "original-modules/vivo-workbench",
+      "package": null,
+      "scope": [],
+      "fusion_role": "fuse",
+      "local_fork": "forks/BetterOriginOS",
+      "baseline": { "commit": "7f59e93c8f", "reviewed_at": "2026-11-29" },
+      "sources": [{ "type": "github", "repo": "MengWanYu/BetterOriginOS", "branch": "main", "check_releases": true }]
+    },
+    {
+      "id": "ref-origin-dragdropplus",
+      "name": "DragDropPlus (拖放直达参考)",
+      "category": "original-reference",
+      "target_module": "original-modules/drag-all",
+      "package": null,
+      "scope": ["com.vivo.globaldragdrop"],
+      "fusion_role": "fuse",
+      "local_fork": "forks/DragDropPlus",
+      "baseline": { "version": "1.0.3", "commit": "3f63251ce8", "reviewed_at": "2026-11-28" },
+      "sources": [{ "type": "github", "repo": "QIANMIANMIANMIAN/DragDropPlus", "branch": "main", "check_releases": true }]
+    },
+    {
+      "id": "ref-origin-fuckorigin",
+      "name": "FuckOrigin (OriginOS 调优参考)",
+      "category": "original-reference",
+      "target_module": "original-modules/vivo-workbench",
+      "package": null,
+      "scope": [],
+      "fusion_role": "fuse",
+      "local_fork": "forks/FuckOrigin",
+      "baseline": { "commit": "7f8888edf5", "reviewed_at": "2026-11-28" },
+      "sources": [{ "type": "github", "repo": "hmascs/FuckOrigin", "branch": "master", "check_releases": true }]
+    },
+    {
+      "id": "ref-origin-origoogle",
+      "name": "OriGoogle",
+      "category": "original-reference",
+      "target_module": "original-modules/origin-tweaks",
+      "package": null,
+      "scope": [],
+      "fusion_role": "fuse",
+      "local_fork": "forks/OriGoogle",
+      "baseline": { "version": "0.3", "commit": "acf1139ed9", "reviewed_at": "2026-11-28" },
+      "sources": [{ "type": "github", "repo": "kailashrs/OriGoogle", "branch": "main", "check_releases": true }]
+    },
+    {
+      "id": "ref-origin-oritweaks",
+      "name": "OriTweaks (原子岛/系统微调参考)",
+      "category": "original-reference",
+      "target_module": "original-modules/vivo-workbench",
+      "package": null,
+      "scope": [],
+      "fusion_role": "fuse",
+      "local_fork": "forks/OriTweaks",
+      "baseline": { "version": "0.4", "commit": "9bd361bd25", "reviewed_at": "2026-11-28" },
+      "sources": [{ "type": "github", "repo": "kailashrs/OriTweaks", "branch": "main", "check_releases": true }]
+    },
+    {
+      "id": "ref-origin-ceiler",
+      "name": "OriginCeiler",
+      "category": "original-reference",
+      "target_module": "original-modules/origin-tweaks",
+      "package": null,
+      "scope": [],
+      "fusion_role": "fuse",
+      "local_fork": "forks/OriginCeiler",
+      "baseline": { "version": "1.3", "commit": "3cba90c5f0", "reviewed_at": "2026-11-28" },
+      "sources": [{ "type": "github", "repo": "unvoiddd/OriginCeiler", "branch": "main", "check_releases": true }]
+    },
+    {
+      "id": "ref-origin-duo",
+      "name": "OriginDuo (原子岛/双屏参考)",
+      "category": "original-reference",
+      "target_module": "original-modules/vivo-workbench",
+      "package": null,
+      "scope": [],
+      "fusion_role": "fuse",
+      "local_fork": "forks/OriginDuo",
+      "baseline": { "commit": "6cb972e66d", "reviewed_at": "2026-11-28" },
+      "sources": [{ "type": "github", "repo": "Gengo0202/OriginDuo", "branch": "main", "check_releases": true }]
+    },
+    {
+      "id": "ref-origin-daemonmute",
+      "name": "VivoDaemonNotifyMute",
+      "category": "original-reference",
+      "target_module": "original-modules/dm-silencer",
+      "package": null,
+      "scope": [],
+      "fusion_role": "fuse",
+      "local_fork": "forks/VivoDaemonNotifyMute",
+      "baseline": { "commit": "790722ad61", "reviewed_at": "2026-11-28" },
+      "sources": [{ "type": "github", "repo": "GT001well/VivoDaemonNotifyMute", "branch": "master", "check_releases": true }]
+    },
+    {
+      "id": "ref-origin-hfr",
+      "name": "VivoHfrAlwaysOn",
+      "category": "original-reference",
+      "target_module": "original-modules/origin-tweaks",
+      "package": null,
+      "scope": [],
+      "fusion_role": "fuse",
+      "local_fork": "forks/VivoHfrAlwaysOn",
+      "baseline": { "version": "v1.0", "commit": "ff10222546", "reviewed_at": "2026-11-28" },
+      "sources": [{ "type": "github", "repo": "Sillybomo/VivoHfrAlwaysOn", "branch": "main", "check_releases": true }]
+    },
+    {
+      "id": "ref-origin-multiwindow",
+      "name": "VivoMultiWindowUnlocker",
+      "category": "original-reference",
+      "target_module": "original-modules/vivo-workbench",
+      "package": null,
+      "scope": [],
+      "fusion_role": "fuse",
+      "local_fork": "forks/VivoMultiWindowUnlocker",
+      "baseline": { "commit": "f3d6d5c7a0", "reviewed_at": "2026-11-28" },
+      "sources": [{ "type": "github", "repo": "ReverieBizarre/VivoMultiWindowUnlocker", "branch": "main", "check_releases": true }]
+    },
+    {
+      "id": "ref-origin-imelandfix",
+      "name": "ime-land-fix (输入法横屏修复参考)",
+      "category": "original-reference",
+      "target_module": "original-modules/vivo-ime",
+      "package": null,
+      "scope": ["com.vivo.ai.ime.nex"],
+      "fusion_role": "fuse",
+      "local_fork": "forks/ime-land-fix",
+      "baseline": { "commit": "abdcc44f3b", "reviewed_at": "2026-11-28" },
+      "sources": [{ "type": "github", "repo": "MikasaAckerrman/ime-land-fix", "branch": "main", "check_releases": true }]
+    },
+    {
+      "id": "ref-origin-regblock",
+      "name": "regblock (运营商注册拦截参考)",
+      "category": "original-reference",
+      "target_module": "original-modules/dm-silencer",
+      "package": null,
+      "scope": ["com.vivo.devicereg"],
+      "fusion_role": "fuse",
+      "local_fork": "forks/regblock",
+      "baseline": { "version": "1.5", "commit": "4669280285", "reviewed_at": "2026-11-28" },
+      "sources": [{ "type": "github", "repo": "Greatday2233/regblock", "branch": "main", "check_releases": true }]
+    },
+    {
+      "id": "ref-origin-islandfix",
+      "name": "vivo-islandfix (原子岛修复参考)",
+      "category": "original-reference",
+      "target_module": "original-modules/vivo-workbench",
+      "package": null,
+      "scope": [],
+      "fusion_role": "fuse",
+      "local_fork": "forks/vivo-islandfix",
+      "baseline": { "commit": "78f39c66da", "reviewed_at": "2026-11-28" },
+      "sources": [{ "type": "github", "repo": "000896979/vivo-islandfix", "branch": "main", "check_releases": true }]
+    },
+    {
+      "id": "ref-fq-paragraph",
+      "name": "fanqie-paragraph-comment-enabler (番茄参考)",
+      "category": "original-reference",
+      "target_module": "original-modules/fq-fold-pad",
+      "package": null,
+      "scope": ["com.dragon.read"],
+      "fusion_role": "fuse",
+      "baseline": { "commit": "ca76881d26", "reviewed_at": "2026-11-28" },
+      "sources": [{ "type": "github", "repo": "ciaozz/fanqie-paragraph-comment-enabler", "branch": "main", "check_releases": true }]
+    },
+    {
+      "id": "ref-nuke-doula",
+      "name": "Doula (抖音竞品参考 · 融合源)",
+      "category": "original-reference",
+      "target_module": "upstream-derived/nuke",
+      "package": "io.github.jhihhe.doula",
+      "scope": ["com.ss.android.ugc.aweme"],
+      "fusion_role": "fuse",
+      "baseline": {
+        "version": "1.1.5",
+        "version_code": 2026111301,
+        "reviewed_at": "2026-11-27",
+        "notes": "手机待命安装；开源抖音增强模块，重点关注 2.x 新能力供 nuke 融合"
+      },
+      "sources": [
+        { "type": "github", "repo": "jhihhe/Doula-Douyin-LSPosed", "branch": "main", "check_releases": true, "include_prerelease": true },
+        { "type": "xposed_repo", "pkg": "io.github.jhihhe.doula" }
+      ]
+    },
+    {
+      "id": "ref-nuke-zzdouyin",
+      "name": "抖仙人 (com.zz.douyin · 抖音融合源)",
+      "category": "original-reference",
+      "target_module": "upstream-derived/nuke",
+      "package": "com.zz.douyin",
+      "scope": ["com.ss.android.ugc.aweme"],
+      "fusion_role": "fuse",
+      "baseline": {
+        "version": "1.7.7",
+        "version_code": 29,
+        "reviewed_at": "2026-11-29",
+        "notes": "nuke 0.1.23/24 已融合其 1.7.x 核心特性；继续盯紧 1.7.8+ 新特性"
+      },
+      "sources": [
+        { "type": "xposed_repo", "pkg": "com.zz.douyin" }
+      ]
+    },
+    {
+      "id": "ref-bili-danmucheck",
+      "name": "BiliDanmuCheck (弹幕标记源 · 已融入 r11)",
+      "category": "original-reference",
+      "target_module": "upstream-derived/bili-innocent",
+      "package": "io.github.fredoseep.bilidanmucheck",
+      "scope": ["tv.danmaku.bili"],
+      "fusion_role": "fuse",
+      "baseline": {
+        "version": "8.0",
+        "version_code": 13,
+        "reviewed_at": "2026-11-29",
+        "notes": "核心能力已融合进 bili-innocent r11，手机上已禁用独立包；持续跟踪新特性"
+      },
+      "sources": [
+        { "type": "xposed_repo", "pkg": "io.github.fredoseep.bilidanmucheck" }
+      ]
+    },
+    {
+      "id": "ref-bili-piliplus",
+      "name": "PiliPlus (B站三方客户端参考)",
+      "category": "original-reference",
+      "target_module": "upstream-derived/bili-innocent",
+      "package": null,
+      "scope": ["tv.danmaku.bili"],
+      "fusion_role": "fuse",
+      "baseline": { "version": "2.2.1", "commit": "217fb54f51", "reviewed_at": "2026-11-23" },
+      "sources": [{ "type": "github", "repo": "bggRGjQaUbCoE/PiliPlus", "branch": "main", "check_releases": true }]
+    },
+    {
+      "id": "ref-bili-freerate",
+      "name": "Bili.Libre.Speed (B站三方客户端参考)",
+      "category": "original-reference",
+      "target_module": "original-modules/drag-all",
+      "package": null,
+      "scope": ["tv.danmaku.bili"],
+      "fusion_role": "fuse",
+      "baseline": { "version": "2.8.0", "commit": "df2d061cff", "reviewed_at": "2026-11-23" },
+      "sources": [{ "type": "github", "repo": "ucxn/Bili.Libre.Speed", "branch": "Canary", "check_releases": true }]
+    },
+    {
+      "id": "ref-glass-backdrop",
+      "name": "AndroidLiquidGlass (液态玻璃光学参考)",
+      "category": "original-reference",
+      "target_module": "upstream-derived/liquidtab-mine",
+      "package": null,
+      "scope": [],
+      "fusion_role": "fuse",
+      "baseline": { "reviewed_at": "2026-11-25" },
+      "sources": [{ "type": "github", "repo": "Kyant0/AndroidLiquidGlass", "branch": "kmp", "check_releases": true }]
+    },
+    {
+      "id": "ref-tg-exteraless",
+      "name": "ExteraLess (主力 Telegram 客户端与插件引擎)",
+      "category": "original-reference",
+      "target_module": "original-modules/tg-clients",
+      "package": "com.exteraless.app",
+      "scope": [],
+      "fusion_role": "base",
+      "baseline": {
+        "version": "13.1.1-c83765c",
+        "version_code": 1261,
+        "reviewed_at": "2026-11-25",
+        "notes": "需关注插件引擎/SDK/沙箱变化对 side_panel.py、liquid_glass_global.py、advanced_search 的影响"
+      },
+      "sources": [{ "type": "github", "repo": "ExteraLess/ExteraLess", "branch": "main", "check_releases": true, "include_prerelease": true }]
+    },
+    {
+      "id": "ref-tg-exteragram",
+      "name": "exteraGram (Telegram 插件生态上游)",
+      "category": "original-reference",
+      "target_module": "original-modules/tg-clients",
+      "package": "com.exteragram.messenger",
+      "scope": [],
+      "fusion_role": "fuse",
+      "baseline": { "version": "13.2.2", "reviewed_at": "2026-11-25" },
+      "sources": [{ "type": "github", "repo": "exteraSquad/exteraGram", "branch": "main", "check_releases": true }]
+    },
+    {
+      "id": "ref-tg-nagramx",
+      "name": "NagramX / NagramXF (Quick Bar & 插件参考)",
+      "category": "original-reference",
+      "target_module": "original-modules/tg-clients",
+      "package": "fork.risin42.nagramx",
+      "scope": [],
+      "fusion_role": "fuse",
+      "baseline": { "version": "13.2.1-37a3538", "version_code": 1252, "reviewed_at": "2026-11-25" },
+      "sources": [{ "type": "github", "repo": "risin42/NagramX", "branch": "dev", "check_releases": true }]
+    },
+
+    {
+      "id": "native-tiebaquiet",
+      "name": "贴吧静 TiebaQuiet",
+      "category": "native-installed",
+      "target_module": null,
+      "package": "io.github.yigenhuobah.tiebaquiet",
+      "scope": ["com.baidu.tieba"],
+      "fusion_role": "native",
+      "baseline": {
+        "version": "0.3.10",
+        "version_code": 14,
+        "reviewed_at": "2026-11-27",
+        "notes": "与静盒同源 quiet-tools；设备已启用"
+      },
+      "sources": [
+        { "type": "codefloe", "repo": "quiet-tools/tiebaquiet", "branch": "main" },
+        { "type": "xposed_repo", "pkg": "io.github.yigenhuobah.tiebaquiet" }
+      ]
+    },
+    {
+      "id": "native-better-heybox",
+      "name": "BetterHeybox (小黑盒净化)",
+      "category": "native-installed",
+      "target_module": null,
+      "package": "com.better.heybox",
+      "scope": ["com.max.xiaoheihe"],
+      "fusion_role": "native",
+      "baseline": {
+        "version": "v0.9.0",
+        "version_code": 9000,
+        "reviewed_at": "2026-11-27",
+        "notes": "设备已启用；注意其 Kotlin 重写分支 Kt"
+      },
+      "sources": [
+        { "type": "github", "repo": "Mrmiaomrzh/BetterHeybox", "branch": "Kt", "check_releases": true, "include_prerelease": true },
+        { "type": "xposed_repo", "pkg": "com.better.heybox" }
+      ]
+    },
+    {
+      "id": "native-purenga",
+      "name": "PureNGA (NGA 净化)",
+      "category": "native-installed",
+      "target_module": null,
+      "package": "com.chrxw.purenga",
+      "scope": ["gov.pianzong.androidnga"],
+      "fusion_role": "native",
+      "baseline": {
+        "version": "3.5.1",
+        "version_code": 61,
+        "reviewed_at": "2026-11-27",
+        "notes": "设备已启用"
+      },
+      "sources": [
+        { "type": "github", "repo": "chr233/PureNGA", "branch": "main", "check_releases": true, "include_prerelease": true },
+        { "type": "xposed_repo", "pkg": "com.chrxw.purenga" }
+      ]
+    },
+    {
+      "id": "native-quietweibo",
+      "name": "微博静 QuietWeibo",
+      "category": "native-installed",
+      "target_module": null,
+      "package": "io.github.fengwenhua.quietweibo",
+      "scope": ["com.sina.weibo"],
+      "fusion_role": "native",
+      "baseline": {
+        "version": "0.1.8",
+        "version_code": 9,
+        "commit": "92547f741e",
+        "reviewed_at": "2026-11-27",
+        "notes": "设备已启用"
+      },
+      "sources": [
+        { "type": "github", "repo": "fengwenhua/quietweibo", "branch": "main", "check_releases": true },
+        { "type": "xposed_repo", "pkg": "io.github.fengwenhua.quietweibo" }
+      ]
+    },
+    {
+      "id": "native-mapadkiller",
+      "name": "MapAdKiller (高德/腾讯地图去广告)",
+      "category": "native-installed",
+      "target_module": null,
+      "package": "org.navkit.geoassist",
+      "alt_packages": ["io.github.ldxm666.mapadkiller"],
+      "scope": ["com.autonavi.minimap", "com.tencent.map"],
+      "fusion_role": "native",
+      "baseline": {
+        "version": "v2.3.7",
+        "version_code": 23070,
+        "commit": "877b84f8e5",
+        "reviewed_at": "2026-11-29",
+        "notes": "2.3.7 起包名改为 org.navkit.geoassist；设备已升级启用"
+      },
+      "sources": [
+        { "type": "github", "repo": "ldxm666/MapAdKiller", "branch": "master", "check_releases": true },
+        { "type": "xposed_repo", "pkg": "io.github.ldxm666.mapadkiller" }
+      ]
+    },
+    {
+      "id": "native-fqxs",
+      "name": "FanqHook (番茄小说净化)",
+      "category": "native-installed",
+      "target_module": null,
+      "package": "website.xihan.fqxs",
+      "scope": ["com.dragon.read"],
+      "fusion_role": "native",
+      "baseline": {
+        "version": "3.5.3",
+        "version_code": 2345,
+        "reviewed_at": "2026-11-27",
+        "notes": "与自研 fq-fold-pad 协同作用于 com.dragon.read；设备已启用"
+      },
+      "sources": [
+        { "type": "xposed_repo", "pkg": "website.xihan.fqxs" }
+      ]
+    },
+    {
+      "id": "native-wechatquality",
+      "name": "WeChatQuality (微信画质增强)",
+      "category": "native-installed",
+      "target_module": null,
+      "package": "com.example.wechatquality",
+      "scope": ["com.tencent.mm"],
+      "fusion_role": "native",
+      "baseline": {
+        "version": "1.0_10310",
+        "version_code": 10310,
+        "reviewed_at": "2026-11-27",
+        "notes": "设备已启用；不在 Xposed Repo，需手动关注原发布频道"
+      },
+      "sources": [
+        { "type": "manual", "url": "", "hint": "非 Xposed Repo 分发（当前设备 1.0_10310）" }
+      ]
+    },
+    {
+      "id": "native-panes",
+      "name": "Panes Workbench (分屏/工作台竞品参考)",
+      "category": "native-installed",
+      "target_module": "original-modules/vivo-workbench",
+      "package": "io.github.yishisanren.panes",
+      "scope": [],
+      "fusion_role": "fuse",
+      "baseline": {
+        "version": "4.0.8",
+        "version_code": 309,
+        "reviewed_at": "2026-11-27",
+        "notes": "手机未启用但已安装；关注多窗/工作台交互思路"
+      },
+      "sources": [
+        { "type": "xposed_repo", "pkg": "io.github.yishisanren.panes" }
+      ]
+    },
+    {
+      "id": "native-index-record",
+      "name": "小记录 index_record",
+      "category": "native-installed",
+      "target_module": null,
+      "package": "com.melonhu.indexrecord",
+      "scope": [],
+      "fusion_role": "native",
+      "baseline": {
+        "version": "0.4.0",
+        "version_code": 1,
+        "reviewed_at": "2026-11-27"
+      },
+      "sources": [
+        { "type": "github", "repo": "zimya/index_record", "branch": "main", "check_releases": true },
+        { "type": "xposed_repo", "pkg": "com.melonhu.indexrecord" }
+      ]
+    },
+    {
+      "id": "native-wekit",
+      "name": "WeKit (微信增强)",
+      "category": "native-installed",
+      "target_module": null,
+      "package": "dev.ujhhgtg.wekit",
+      "scope": [],
+      "fusion_role": "native",
+      "baseline": {
+        "version": "git+b22aa570",
+        "version_code": 1819,
+        "commit": "b22aa570",
+        "reviewed_at": "2026-11-27"
+      },
+      "sources": [
+        { "type": "github", "repo": "Ujhhgtg/WeKit", "branch": "master", "check_releases": true, "include_prerelease": true }
+      ]
+    },
+    {
+      "id": "native-wxentry",
+      "name": "WXEntry (微信入口)",
+      "category": "native-installed",
+      "target_module": null,
+      "package": "io.github.vividbeacon43.wxentry",
+      "scope": [],
+      "fusion_role": "native",
+      "baseline": { "version": "2.36", "version_code": 136, "reviewed_at": "2026-11-27" },
+      "sources": [{ "type": "xposed_repo", "pkg": "io.github.vividbeacon43.wxentry" }]
+    },
+    {
+      "id": "native-tgautosign",
+      "name": "TGAutoSign (Telegram 自动签到)",
+      "category": "native-installed",
+      "target_module": null,
+      "package": "io.github.wlmosv_png.tgautosign",
+      "scope": [],
+      "fusion_role": "native",
+      "baseline": { "version": "1.7.2", "version_code": 172, "reviewed_at": "2026-11-27" },
+      "sources": [{ "type": "xposed_repo", "pkg": "io.github.wlmosv_png.tgautosign" }]
+    },
+    {
+      "id": "native-zafiro",
+      "name": "Zafiro",
+      "category": "native-installed",
+      "target_module": null,
+      "package": "com.niki914.zafiro",
+      "scope": [],
+      "fusion_role": "native",
+      "baseline": { "version": "2.1.0", "version_code": 21, "reviewed_at": "2026-11-27" },
+      "sources": [{ "type": "xposed_repo", "pkg": "com.niki914.zafiro" }]
+    },
+    {
+      "id": "native-fake-location",
+      "name": "Fake Location (com.yinshibai.location)",
+      "category": "native-installed",
+      "target_module": null,
+      "package": "com.yinshibai.location",
+      "scope": [],
+      "fusion_role": "native",
+      "baseline": { "version": "2.1.6", "version_code": 2026111517, "reviewed_at": "2026-11-27" },
+      "sources": [{ "type": "xposed_repo", "pkg": "com.yinshibai.location" }]
+    },
+    {
+      "id": "native-wren",
+      "name": "Wren (微信增强)",
+      "category": "native-installed",
+      "target_module": null,
+      "package": "top.haif.xposed",
+      "alt_packages": ["com.haifeng.wren"],
+      "scope": ["com.tencent.mm"],
+      "fusion_role": "native",
+      "baseline": { "version": "1.2.1", "version_code": 273, "reviewed_at": "2026-11-27" },
+      "sources": [{ "type": "xposed_repo", "pkg": "top.haif.xposed" }]
+    },
+    {
+      "id": "native-qwish",
+      "name": "QWish (QQ 增强)",
+      "category": "native-installed",
+      "target_module": null,
+      "package": "top.qwish.xposed",
+      "scope": ["com.tencent.mobileqq"],
+      "fusion_role": "native",
+      "baseline": { "version": "3.0.7", "version_code": 307, "reviewed_at": "2026-11-27" },
+      "sources": [{ "type": "xposed_repo", "pkg": "top.qwish.xposed" }]
+    },
+    {
+      "id": "native-heybox-glass",
+      "name": "小黑盒液态玻璃",
+      "category": "native-installed",
+      "target_module": "upstream-derived/liquidtab-mine",
+      "package": "com.hbmod.liquidglass",
+      "scope": ["com.max.xiaoheihe"],
+      "fusion_role": "fuse",
+      "baseline": { "version": "1.5.0", "version_code": 10, "commit": "a50b6c0aa9", "reviewed_at": "2026-11-27" },
+      "sources": [
+        { "type": "github", "repo": "sjtt2/HeyBox-LiquidGlass", "branch": "main", "check_releases": true },
+        { "type": "xposed_repo", "pkg": "com.hbmod.liquidglass" }
+      ]
+    },
+    {
+      "id": "native-eta",
+      "name": "Eta",
+      "category": "native-installed",
+      "target_module": null,
+      "package": "io.github.mangi.eta",
+      "scope": [],
+      "fusion_role": "native",
+      "baseline": { "version": "3.4.4", "version_code": 2026111302, "reviewed_at": "2026-11-27" },
+      "sources": [{ "type": "github", "repo": "Mangi-11/Eta", "branch": "main", "check_releases": true, "include_prerelease": true }]
+    },
+    {
+      "id": "native-am-enhancer",
+      "name": "AM++ (Apple Music 增强)",
+      "category": "native-installed",
+      "target_module": null,
+      "package": "dev.amenhancer.module",
+      "scope": ["com.apple.android.music"],
+      "fusion_role": "native",
+      "baseline": { "version": "1.6.9", "version_code": 119, "reviewed_at": "2026-11-27" },
+      "sources": [{ "type": "manual", "url": "", "hint": "闭源/TG 分发（当前设备 1.6.9）" }]
+    },
+    {
+      "id": "native-fplus",
+      "name": "Freedom+ (抖音老模块)",
+      "category": "native-installed",
+      "target_module": "upstream-derived/nuke",
+      "package": "io.github.fplus",
+      "scope": ["com.ss.android.ugc.aweme"],
+      "fusion_role": "fuse",
+      "baseline": { "version": "1.3.6", "version_code": 142, "reviewed_at": "2026-11-27", "notes": "已由 nuke 替代，保留对照" },
+      "sources": [{ "type": "manual", "url": "", "hint": "非 Xposed Repo 分发（已停更/仅留对照）" }]
+    },
+    {
+      "id": "native-bear",
+      "name": "熊 (com.rong862.bear · 抖音)",
+      "category": "native-installed",
+      "target_module": "upstream-derived/nuke",
+      "package": "com.rong862.bear",
+      "scope": ["com.ss.android.ugc.aweme"],
+      "fusion_role": "fuse",
+      "baseline": { "version": "3.0.0", "version_code": 3000, "reviewed_at": "2026-11-27" },
+      "sources": [{ "type": "manual", "url": "", "hint": "闭源/TG 分发（当前设备 3.0.0）" }]
+    },
+    {
+      "id": "native-scene",
+      "name": "Scene (com.omarea.vtools)",
+      "category": "native-installed",
+      "target_module": "original-modules/vivo-power-insight",
+      "package": "com.omarea.vtools",
+      "scope": [],
+      "fusion_role": "native",
+      "baseline": { "version": "N1 2026.11 PreRelease 3", "version_code": 920261117, "reviewed_at": "2026-11-27" },
+      "sources": [{ "type": "manual", "url": "http://vtools.omarea.com/", "hint": "vtools 官网/频道分发" }]
+    },
+
+    {
+      "id": "infra-lsposed-jingmatrix",
+      "name": "JingMatrix/LSPosed (Vector 源码参考)",
+      "category": "framework-infra",
+      "target_module": "originos/root",
+      "package": null,
+      "scope": [],
+      "fusion_role": "infra",
+      "baseline": { "version": "canary-3119", "commit": "6f6b976e33", "reviewed_at": "2026-11-27", "notes": "本机已换回官方 LSPosed v2.2.1 (7912)，此处仅作 API/源码参考" },
+      "sources": [{ "type": "github", "repo": "JingMatrix/LSPosed", "branch": "master", "check_releases": true, "include_prerelease": true }]
+    },
+    {
+      "id": "infra-libxposed-api",
+      "name": "libxposed/api (API 102 契约)",
+      "category": "framework-infra",
+      "target_module": "shared",
+      "package": null,
+      "scope": [],
+      "fusion_role": "infra",
+      "baseline": { "version": "102", "commit": "79b75b4925", "reviewed_at": "2026-11-28" },
+      "sources": [{ "type": "github", "repo": "libxposed/api", "branch": "master", "check_releases": true }]
+    },
+    {
+      "id": "infra-kernelsu",
+      "name": "KernelSU",
+      "category": "framework-infra",
+      "target_module": "originos/root",
+      "package": "me.weishu.kernelsu",
+      "scope": [],
+      "fusion_role": "infra",
+      "baseline": { "version": "v3.3.1", "reviewed_at": "2026-11-27", "notes": "严禁运行中就地升级 LKM，仅监控上游修复与安全动态" },
+      "sources": [{ "type": "github", "repo": "tiann/KernelSU", "branch": "main", "check_releases": true, "include_prerelease": true }]
+    },
+    {
+      "id": "infra-zygisknext",
+      "name": "Zygisk Next",
+      "category": "framework-infra",
+      "target_module": "originos/root",
+      "package": null,
+      "scope": [],
+      "fusion_role": "infra",
+      "baseline": { "version": "v1.5.3", "reviewed_at": "2026-11-27", "notes": "严禁运行中就地升级，仅监控" },
+      "sources": [{ "type": "github", "repo": "Dr-TSNG/ZygiskNext", "branch": "main", "check_releases": true }]
+    }
+  ]
+}
