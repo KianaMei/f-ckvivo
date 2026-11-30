@@ -61,14 +61,14 @@ fuckmyphone/
 | `original-modules/vivo-tws-popup/` | OriginOS 7 原生蓝牙全系弹窗（当前 `0.2.0`）：纯 `com.android.vivo.tws.vivotws` 进程内监听（免 Hook 蓝牙服务、免重启）、Android Metadata + OPPO Enco/一加有界 RFCOMM + AirPods BLE 四层分体电量栈、断连防竞态与 14 款样式预览 App（`build.sh`，libxposed 102） | 活跃 | [original-modules/vivo-tws-popup/README.md](original-modules/vivo-tws-popup/README.md) |
 | `original-modules/vivoportal/` | vivo 文件库动作栏扩展 VPortal Plus（`build.sh`） | 活跃 | [original-modules/vivoportal/README.md](original-modules/vivoportal/README.md) |
 | `original-modules/vivo-workbench/` | **OriginOS 交互工具箱（五合一套件，当前 `0.4.0`）**：融合原子工作台/外屏四分屏/扇形最近任务 + 小窗无极调比例 + 纯净三指截屏 + 文件库 VPortal Plus + vivo 输入法 Pro 增强（6 作用域：`systemui`/`recents`/`launcher2`/`smartshot`/`vportal`/`ai.ime.nex`，零 `system_server`，带统一子开关控制面板，`build.sh`，libxposed 102） | 活跃 | [original-modules/vivo-workbench/README.md](original-modules/vivo-workbench/README.md) |
-| `original-modules/xhook/` | X/Twitter 去广告、抓视频、大屏全宽嵌套布局/内屏私信双栏/原厂玻璃解锁、防 5 分钟弹回首页与永久浏览历史（Gradle，libxposed 102，当前 `0.5.2` 适配 X 12.46.1） | 活跃 | [original-modules/xhook/README.md](original-modules/xhook/README.md) |
+| `original-modules/xhook/` | X/Twitter 去广告、抓视频、大屏全宽嵌套布局/内屏私信双栏/原厂玻璃解锁、共享元素过渡/Logo 下拉刷新、防 5 分钟弹回首页与永久浏览历史（Gradle，libxposed 102，当前 `0.5.3` 适配 X 12.46.1） | 活跃 | [original-modules/xhook/README.md](original-modules/xhook/README.md) |
 | `upstream-derived/xhs-quietbox/` | 静盒×小红书源码补丁构建（驱动 `forks/quietbox`，当前 `0.9.35` 基于上游 `v0.9.16`/`3a148a44` 适配国服 9.56.0） | 活跃 | [upstream-derived/xhs-quietbox/README.md](upstream-derived/xhs-quietbox/README.md) |
 | `upstream-derived/bili-innocent/` | Bilibili-Innocent `v1.2.3` (`55a98d2b`) r11 源码底座与双入口合包 | 活跃 | [upstream-derived/bili-innocent/README.md](upstream-derived/bili-innocent/README.md) |
-| `upstream-derived/coolapk-purifier/` | 酷安 16.7.3 逆向与净化双入口合包 | 稳定维护 | [upstream-derived/coolapk-purifier/README.md](upstream-derived/coolapk-purifier/README.md) |
+| `upstream-derived/coolapk-purifier/` | 酷安 16.7.3 / 16.7.4 逆向与净化双入口合包（底座已升至上游 `2.10.0`，含 Gson 方法签名兜底） | 稳定维护 | [upstream-derived/coolapk-purifier/README.md](upstream-derived/coolapk-purifier/README.md) |
 | `upstream-derived/ding-vector/` | 钉钉 Ding 1.18 上游全量保留 + Vector 放行补丁合体版 | 活跃 | [upstream-derived/ding-vector/README.md](upstream-derived/ding-vector/README.md) |
 | `upstream-derived/zhihu-zhiliao/` | 知了（Zhiliao）× 知乎 11.14.0 源码补丁构建（驱动 `forks/zhiliao`，当前 `26.02.03-adapt1` 全量 15 项修复） | 活跃 | [upstream-derived/zhihu-zhiliao/README.md](upstream-derived/zhihu-zhiliao/README.md) |
 | `upstream-derived/qqmod/` | QQ/TIM 增强模块战线：TCQT / FunBox 的仓库、TG 频道、签名指纹与版本门槛（当前仅登记，补丁位预留） | 参考 | [upstream-derived/qqmod/README.md](upstream-derived/qqmod/README.md) |
-| `upstream-derived/liquidtab-mine/` | LiquidTab 本地维护源码（上游基线、适配、构建与验证） | 活跃 | [README-MINE.md](upstream-derived/liquidtab-mine/README-MINE.md) |
+| `upstream-derived/liquidtab-mine/` | LiquidTab 本地维护源码（当前 `2.2.0-mine1` / `294`，基于上游 `v2.2.0` 融合全部本地 `280–293` 特性） | 活跃 | [README-MINE.md](upstream-derived/liquidtab-mine/README-MINE.md) |
 | `upstream-derived/nuke/` | NukeApp 本地维护源码，构建仅限 LSPosed 模块 `:apps:module` | 活跃 | [UPSTREAM.md](upstream-derived/nuke/UPSTREAM.md) |
 
 ## 0.1 上游 Fork 与参考项目仓库清单（换机找回指南）
@@ -94,7 +94,7 @@ fuckmyphone/
 
 | 本地路径 | 上游 Git 地址 | 基准版本 / Commit | 许可 | 说明 |
 |---|---|---|---|---|
-| `upstream-derived/liquidtab-mine/` | <https://github.com/big-dictator/LiquidTab.git> | v2.1.2（`03ee88b`） | GPL-3.0 | 构建版本、合并记录与本地适配见 [README-MINE.md](upstream-derived/liquidtab-mine/README-MINE.md) |
+| `upstream-derived/liquidtab-mine/` | <https://github.com/big-dictator/LiquidTab.git> | v2.2.0（`82982c17`） | GPL-3.0 | 构建版本、合并记录与本地适配见 [README-MINE.md](upstream-derived/liquidtab-mine/README-MINE.md) |
 | `upstream-derived/nuke/` | <https://github.com/dartcv/NukeApp-OSS.git> | 起点 `22d272d5a5f2`，已合入 `dev` 的 `c53c444` | MIT（`apps/patcher/` 为 GPL-3.0） | 合并记录和本地构建见 [UPSTREAM.md](upstream-derived/nuke/UPSTREAM.md) |
 
 > 这两条原本在 `forks/` 下各自独立成仓、无个人 `origin`，2026-11-23 移入主仓（现位于 `upstream-derived/`）并整树纳入 Git；嵌套 `.git` 未直接入库（否则只会变成子模块指针）。原独立历史 bundle 已清理，代码本体与补丁台账以主仓为准。
@@ -216,3 +216,21 @@ fuckmyphone/
 - **Fork 默认不入主仓**：上游源码与只读 Fork 统一放 `forks/`（各自独立 `.git`，主仓 `.gitignore` 屏蔽）；主仓代码区按 `original-modules/`（原创）与 `upstream-derived/`（上游二改）分类。
   唯一例外是两条**本地维护源码**：`upstream-derived/liquidtab-mine/` 与 `upstream-derived/nuke/` 整树入库（上游历史已压缩，原独立历史 bundle 已清理），因为它们没有个人远端、放在 `forks/` 等于无备份。新增此类例外必须同时满足：无个人 `origin`、有本地台账、且整树入库后主仓仍可控。
 - **签名材料与网关凭据入库**：`shared/signing/*.keystore` 与 `shared/tools/adb-mcp/secrets/token.txt` 随私有主仓入库以保证跨机同步；仓库转公开前须另行换签并轮换 token。
+
+## 5. 上游雷达与融合更新工作流（模块全线巡检 SOP）
+
+> 当用户要求「巡检上游 / 看看模块更新 / 融合上游代码」或准备集中维护多条战线时，**直接按本节标准流程执行，无需用户重复说明范围或步骤**。
+
+- **唯一工具与注册表**：[`shared/tools/upstream-radar/radar.py`](shared/tools/upstream-radar/radar.py) + [`shared/tools/upstream-radar/registry.json`](shared/tools/upstream-radar/registry.json)（详细用法见 [`shared/tools/upstream-radar/README.md`](shared/tools/upstream-radar/README.md)）。注册表统一覆盖四类对象：① `upstream-derived`（本仓上游二改模块）、② `original-reference`（原创/融合模块的参考与竞品上游，含 `forks/` 与 `xhook`/抖音/TG 参考）、③ `native-installed`（手机原生安装的第三方 LSPosed 模块，含已启用与待命）、④ `framework-infra`（LSPosed / libxposed / KernelSU / Zygisk Next 底座）。
+- **红线约束**：报告与 diff 补丁一律写入 `cache/upstream-radar/`；设备快照严格只读管道直拉，**绝不在手机上落任何临时文件**；底层框架仅监控不就地升级；任何装机必须满足 §1 屏幕解锁、用户在场、单独授权与 `adb install` 铁律。
+
+### 四阶段标准作业流程
+
+1. **刷新设备现网（连机可选，严格只读）**：设备在线（或经 `ssh jige`）时先跑 `python shared/tools/upstream-radar/radar.py snapshot-device [--ssh jige]`，自动拉取 `modules_config.db` 与各包安装版本号到 `cache/upstream-radar/device_state.json`。若扫描报出「设备侧未纳入雷达的新模块」，先将其上游源补录到 `registry.json`（纯原创自有包记入 `owned_packages`）。
+2. **全量并发巡检**：执行 `python shared/tools/upstream-radar/radar.py scan --only-changed`（并发查询 GitHub Releases/Commits、Xposed Modules Repo、Codefloe，约 10 秒扫完 70+ 项并生成 `cache/upstream-radar/latest-report.md`）。如需更新 `forks/` 中干净的只读参考仓，可执行 `radar.py sync-forks`。
+3. **代码级读 diff 与四级分流研判**：对有新发行版或新提交的重点条目执行 `radar.py inspect <id...> --fetch-diff`，把上游 Release Notes 与完整 unified diff 拉到 `cache/upstream-radar/diffs/`，**必须读到具体变更代码/说明后再给出分流结论**：
+   - **A. 上游二改升级**：合入上游新版本/补丁，严格保留全部本地特性与折叠屏/国服适配，完整跑单测、静态门禁、v1+v2/v3 验签；
+   - **B. 跨源优势融合**：从竞品/参考仓提取高价值修复或新特性融入对应自研/二改模块（如 `piko`/`Re:X` → `xhook`、抖仙人/`Doula` → `nuke`、`AnyBuds` → `vivo-tws-popup`、`Panes`/OriginOS 仓 → `vivo-workbench`、`ExteraLess` → `tg-clients` 插件兼容性核验）；
+   - **C. 原生直装升级**：手机已启用的原生模块（如 `TiebaQuiet`、`TCQT`、`MapAdKiller`、`FanqHook` 等）确认无破坏性变动及插件/作用域冲突后，汇总升级清单待用户授权装机；
+   - **D. 观察 / 跳过 / 禁动**：未发版高频变动、已由自研模块替代的待命包、或底层框架，明确记录暂缓理由。
+4. **回写基线闭环**：每完成一项升级、代码融合或明确跳过，立即运行 `python shared/tools/upstream-radar/radar.py mark-reviewed <id> --version ... --commit ... --note ...` 回写 `registry.json`，并同步更新对应战线台账与主仓路由表；新建仓库模块或手机新装第三方模块时同步补录 `registry.json`。

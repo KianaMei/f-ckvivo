@@ -10,5 +10,6 @@
 | 做 ADB 只读采集与框架状态检查 | [ADB 辅助库](adb-lib.sh) · [只读 MCP 网关](tools/adb-mcp/README.md) |
 | 查通用 Hook 排障方法、证据口径与工具链自检 | [PLAYBOOK.md](PLAYBOOK.md) |
 | 查抖音 41.2 DEX 分析、规则指纹与构建辅助脚本 | [tools/douyin/](tools/douyin/) |
+| 巡检全仓上游二改、原创参考仓与手机原生模块更新/融合点 | [上游雷达 (tools/upstream-radar/)](tools/upstream-radar/README.md) · 流程规范见 [AGENTS.md §5](../AGENTS.md#5-上游雷达与融合更新工作流模块全线巡检-sop) |
 
 模块版本、宿主适配与构建入口留在各战线的维护文档。下载样本、抓取输出与其他中间产物放在仓库的 `cache/`。

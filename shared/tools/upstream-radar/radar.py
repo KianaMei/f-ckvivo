@@ -22,11 +22,33 @@ import re
 import sqlite3
 import subprocess
 import sys
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
+
+try:
+    import requests as _requests
+except ImportError:
+    _requests = None
+
+_THREAD_LOCAL = threading.local()
+
+
+def _get_session():
+    if _requests is None:
+        return None
+    sess = getattr(_THREAD_LOCAL, "session", None)
+    if sess is None:
+        sess = _requests.Session()
+        adapter = _requests.adapters.HTTPAdapter(pool_connections=16, pool_maxsize=16)
+        sess.mount("https://", adapter)
+        sess.mount("http://", adapter)
+        _THREAD_LOCAL.session = sess
+    return sess
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -92,6 +114,16 @@ def http_json(url: str, headers: dict[str, str] | None = None, timeout: int = HT
     req_headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
     if headers:
         req_headers.update(headers)
+    sess = _get_session()
+    if sess is not None:
+        try:
+            resp = sess.get(url, headers=req_headers, timeout=(6, timeout))
+            if resp.status_code >= 400:
+                body = resp.text[:200] if resp.status_code != 404 else ""
+                return resp.status_code, None, f"HTTP {resp.status_code}: {resp.reason}" + (f" ({body})" if body else "")
+            return resp.status_code, resp.json(), None
+        except Exception as e:
+            return 0, None, str(e)
     req = urllib.request.Request(url, headers=req_headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -112,6 +144,15 @@ def http_text(url: str, headers: dict[str, str] | None = None, timeout: int = 30
     req_headers = {"User-Agent": USER_AGENT}
     if headers:
         req_headers.update(headers)
+    sess = _get_session()
+    if sess is not None:
+        try:
+            resp = sess.get(url, headers=req_headers, timeout=(6, timeout))
+            if resp.status_code >= 400:
+                return resp.status_code, "", f"HTTP {resp.status_code}: {resp.reason}"
+            return resp.status_code, resp.text, None
+        except Exception as e:
+            return 0, "", str(e)
     req = urllib.request.Request(url, headers=req_headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -266,12 +307,17 @@ def gh_headers(token: str) -> dict[str, str]:
     return h
 
 
-def check_github_source(src: dict[str, Any], baseline: dict[str, Any], token: str) -> dict[str, Any]:
+def check_github_source(src: dict[str, Any], baseline: dict[str, Any], token: str, deep: bool = False) -> dict[str, Any]:
     repo = src["repo"]
     branch = src.get("branch")
+    check_commits = src.get("check_commits", True)
     check_releases = src.get("check_releases", True)
     include_pre = src.get("include_prerelease", False)
     headers = gh_headers(token)
+
+    eff_base_commit = src.get("baseline_commit", baseline.get("commit"))
+    eff_base_ver = src.get("baseline_version", baseline.get("version"))
+    eff_base_vc = src.get("baseline_version_code", baseline.get("version_code"))
 
     result: dict[str, Any] = {
         "type": "github",
@@ -281,96 +327,85 @@ def check_github_source(src: dict[str, Any], baseline: dict[str, Any], token: st
         "errors": [],
     }
 
-    code, repo_meta, err = http_json(f"https://api.github.com/repos/{repo}", headers)
-    if err or not isinstance(repo_meta, dict):
-        result["status"] = "ERROR"
-        result["errors"].append(err or "invalid repo response")
-        return result
+    target_branch = branch
+    if check_commits and not target_branch:
+        _, repo_meta, err = http_json(f"https://api.github.com/repos/{repo}", headers)
+        if err or not isinstance(repo_meta, dict):
+            result["status"] = "ERROR"
+            result["errors"].append(err or "invalid repo response")
+            return result
+        target_branch = repo_meta.get("default_branch", "main")
+        result["pushed_at"] = (repo_meta.get("pushed_at") or "")[:10]
+    if target_branch:
+        result["branch"] = target_branch
 
-    default_branch = repo_meta.get("default_branch", "main")
-    target_branch = branch or default_branch
-    result["branch"] = target_branch
-    result["pushed_at"] = (repo_meta.get("pushed_at") or "")[:10]
-    result["stars"] = repo_meta.get("stargazers_count")
+    # 1) Check recent commits on target branch (single compact API call; avoids giant compare payloads during scan)
+    if check_commits and target_branch:
+        _, commits_list, err_c = http_json(
+            f"https://api.github.com/repos/{repo}/commits?sha={urllib.parse.quote(target_branch, safe='')}&per_page=15",
+            headers,
+        )
+        if err_c or not isinstance(commits_list, list) or not commits_list:
+            result["status"] = "ERROR"
+            result["errors"].append(f"commits {target_branch}: {err_c or 'empty'}")
+        else:
+            top = commits_list[0]
+            remote_sha = top.get("sha", "")
+            commit_date = (top.get("commit", {}).get("committer", {}).get("date") or "")[:10]
+            commit_msg = (top.get("commit", {}).get("message") or "").splitlines()[0]
+            result["remote_commit"] = remote_sha[:10]
+            result["remote_commit_full"] = remote_sha
+            result["remote_commit_date"] = commit_date
+            result["remote_commit_msg"] = commit_msg
 
-    # 1) Check branch HEAD commit
-    code_b, br_meta, err_b = http_json(
-        f"https://api.github.com/repos/{repo}/branches/{urllib.parse.quote(target_branch, safe='')}",
-        headers,
-    )
-    if not err_b and isinstance(br_meta, dict):
-        commit_obj = br_meta.get("commit", {})
-        remote_sha = commit_obj.get("sha", "")
-        commit_date = (commit_obj.get("commit", {}).get("committer", {}).get("date") or "")[:10]
-        commit_msg = (commit_obj.get("commit", {}).get("message") or "").splitlines()[0]
-        result["remote_commit"] = remote_sha[:10]
-        result["remote_commit_full"] = remote_sha
-        result["remote_commit_date"] = commit_date
-        result["remote_commit_msg"] = commit_msg
-
-        base_commit = baseline.get("commit")
-        if base_commit and remote_sha and not remote_sha.startswith(base_commit[:7]):
-            # Compare base_commit...remote_sha
-            c_code, cmp_data, c_err = http_json(
-                f"https://api.github.com/repos/{repo}/compare/{urllib.parse.quote(base_commit)}...{urllib.parse.quote(target_branch)}",
-                headers,
-            )
-            if not c_err and isinstance(cmp_data, dict):
-                ahead = cmp_data.get("ahead_by", 0)
-                result["ahead_by"] = ahead
-                result["compare_status"] = cmp_data.get("status")
-                if ahead > 0:
-                    result["status"] = "UPDATE_COMMITS"
-                    commits = cmp_data.get("commits") or []
-                    result["new_commits"] = [
-                        {
-                            "sha": c["sha"][:8],
-                            "date": (c.get("commit", {}).get("committer", {}).get("date") or "")[:10],
-                            "message": (c.get("commit", {}).get("message") or "").splitlines()[0],
-                        }
-                        for c in commits[-15:]
-                    ]
-                    files = cmp_data.get("files") or []
-                    result["changed_files_count"] = len(files)
-                    result["changed_files_sample"] = [f.get("filename") for f in files[:20]]
+            if eff_base_commit:
+                if remote_sha and not remote_sha.startswith(eff_base_commit[:7]):
+                    newer = []
+                    hit_base = False
+                    for c in commits_list:
+                        if c.get("sha", "").startswith(eff_base_commit[:7]):
+                            hit_base = True
+                            break
+                        newer.append(
+                            {
+                                "sha": c["sha"][:8],
+                                "date": (c.get("commit", {}).get("committer", {}).get("date") or "")[:10],
+                                "message": (c.get("commit", {}).get("message") or "").splitlines()[0],
+                            }
+                        )
+                    if newer:
+                        result["status"] = "UPDATE_COMMITS"
+                        result["ahead_by"] = len(newer) if hit_base else f"{len(newer)}+"
+                        result["new_commits"] = newer
+                    if deep:
+                        _, cmp_data, c_err = http_json(
+                            f"https://api.github.com/repos/{repo}/compare/{urllib.parse.quote(eff_base_commit)}...{urllib.parse.quote(target_branch)}",
+                            headers,
+                            timeout=25,
+                        )
+                        if not c_err and isinstance(cmp_data, dict):
+                            result["ahead_by"] = cmp_data.get("ahead_by", result.get("ahead_by"))
+                            files = cmp_data.get("files") or []
+                            result["changed_files_count"] = len(files)
+                            result["changed_files_sample"] = [
+                                f"{f.get('filename')} (+{f.get('additions',0)}/-{f.get('deletions',0)})" for f in files[:30]
+                            ]
             else:
-                # Fallback: check recent commits if base_commit not found in history
-                _, recent, _ = http_json(
-                    f"https://api.github.com/repos/{repo}/commits?sha={urllib.parse.quote(target_branch)}&per_page=8",
-                    headers,
-                )
                 reviewed_at = baseline.get("reviewed_at") or ""
-                if commit_date and (not reviewed_at or commit_date >= reviewed_at):
-                    result["status"] = "UPDATE_COMMITS"
-                if isinstance(recent, list):
-                    result["new_commits"] = [
+                if commit_date and reviewed_at and commit_date > reviewed_at:
+                    newer = [
                         {
                             "sha": c["sha"][:8],
                             "date": (c.get("commit", {}).get("committer", {}).get("date") or "")[:10],
                             "message": (c.get("commit", {}).get("message") or "").splitlines()[0],
                         }
-                        for c in recent
+                        for c in commits_list
+                        if (c.get("commit", {}).get("committer", {}).get("date") or "")[:10] > reviewed_at
                     ]
-        elif not base_commit:
-            reviewed_at = baseline.get("reviewed_at") or ""
-            if commit_date and reviewed_at and commit_date > reviewed_at:
-                result["status"] = "UPDATE_COMMITS"
-                _, recent, _ = http_json(
-                    f"https://api.github.com/repos/{repo}/commits?sha={urllib.parse.quote(target_branch)}&per_page=8",
-                    headers,
-                )
-                if isinstance(recent, list):
-                    result["new_commits"] = [
-                        {
-                            "sha": c["sha"][:8],
-                            "date": (c.get("commit", {}).get("committer", {}).get("date") or "")[:10],
-                            "message": (c.get("commit", {}).get("message") or "").splitlines()[0],
-                        }
-                        for c in recent
-                        if (c.get("commit", {}).get("committer", {}).get("date") or "")[:10] >= reviewed_at
-                    ]
-    elif err_b:
-        result["errors"].append(f"branch {target_branch}: {err_b}")
+                    if newer:
+                        result["status"] = "UPDATE_COMMITS"
+                        result["ahead_by"] = len(newer)
+                        result["new_commits"] = newer
 
     # 2) Check releases
     if check_releases:
@@ -378,8 +413,6 @@ def check_github_source(src: dict[str, Any], baseline: dict[str, Any], token: st
         if not err_r and isinstance(rels, list) and rels:
             stable = next((r for r in rels if not r.get("draft") and not r.get("prerelease")), None)
             pre = next((r for r in rels if not r.get("draft") and r.get("prerelease")), None)
-            base_ver = baseline.get("version")
-            base_vc = baseline.get("version_code")
 
             if stable:
                 tag = stable.get("tag_name", "")
@@ -389,7 +422,7 @@ def check_github_source(src: dict[str, Any], baseline: dict[str, Any], token: st
                 result["latest_release_date"] = pub
                 result["latest_release_url"] = stable.get("html_url", "")
                 result["latest_release_notes"] = (stable.get("body") or "").strip()[:2500]
-                if is_newer_version(t_vn if t_vc is not None else tag, base_ver, t_vc, base_vc if t_vc is not None else None):
+                if is_newer_version(t_vn if t_vc is not None else tag, eff_base_ver, t_vc, eff_base_vc if t_vc is not None else None):
                     result["status"] = "UPDATE_RELEASE"
 
             if include_pre and pre:
@@ -401,9 +434,8 @@ def check_github_source(src: dict[str, Any], baseline: dict[str, Any], token: st
                 result["latest_prerelease_url"] = pre.get("html_url", "")
                 result["latest_prerelease_notes"] = (pre.get("body") or "").strip()[:2500]
                 if result["status"] != "UPDATE_RELEASE" and is_newer_version(
-                    pt_vn if pt_vc is not None else ptag, base_ver, pt_vc, base_vc if pt_vc is not None else None
+                    pt_vn if pt_vc is not None else ptag, eff_base_ver, pt_vc, eff_base_vc if pt_vc is not None else None
                 ):
-                    # Don't flag prerelease if stable is newer date
                     if not stable or ppub >= (stable.get("published_at") or "")[:10]:
                         result["status"] = "UPDATE_PRERELEASE"
 
@@ -544,7 +576,7 @@ def check_codefloe_source(src: dict[str, Any], baseline: dict[str, Any]) -> dict
     return result
 
 
-def check_entry(entry: dict[str, Any], token: str, device_pkgs: dict[str, Any]) -> dict[str, Any]:
+def check_entry(entry: dict[str, Any], token: str, device_pkgs: dict[str, Any], deep: bool = False) -> dict[str, Any]:
     baseline = dict(entry.get("baseline") or {})
     pkg = entry.get("package")
     alt_pkgs = entry.get("alt_packages") or []
@@ -565,7 +597,7 @@ def check_entry(entry: dict[str, Any], token: str, device_pkgs: dict[str, Any]) 
     for src in entry.get("sources") or []:
         stype = src.get("type")
         if stype == "github":
-            source_results.append(check_github_source(src, baseline, token))
+            source_results.append(check_github_source(src, baseline, token, deep=deep))
         elif stype == "xposed_repo":
             source_results.append(check_xposed_repo_source(src, baseline, token))
         elif stype == "codefloe":
@@ -769,9 +801,12 @@ def cmd_scan(args: argparse.Namespace) -> int:
         print("没有匹配到任何注册表条目。", file=sys.stderr)
         return 1
 
+    t0 = time.time()
     max_workers = max(1, min(args.workers, len(entries)))
     with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as ex:
-        results = list(ex.map(lambda e: check_entry(e, token, device_pkgs), entries))
+        results = list(ex.map(lambda e: check_entry(e, token, device_pkgs, deep=False), entries))
+    elapsed = round(time.time() - t0, 1)
+    print(f"[scan] {len(results)} entries checked in {elapsed}s (auth={'gh' if token else 'anon'}, http={'requests' if _requests else 'urllib'})", file=sys.stderr)
 
     # Detect untracked packages installed on device
     known_pkgs = set(reg.get("owned_packages") or [])
@@ -833,7 +868,7 @@ def cmd_inspect(args: argparse.Namespace) -> int:
         if not entry:
             print(f"[ERR] 未找到 id={eid}", file=sys.stderr)
             continue
-        res = check_entry(entry, token, device_pkgs)
+        res = check_entry(entry, token, device_pkgs, deep=True)
         print("=" * 72)
         print(f"{STATUS_BADGE.get(res['status'], res['status'])} {res['id']} — {res['name']}")
         print(f"category={res['category']} role={res['fusion_role']} target={res['target_module']}")
@@ -866,7 +901,9 @@ def cmd_inspect(args: argparse.Namespace) -> int:
             if args.fetch_diff and s["type"] == "github":
                 base_c = res["baseline"].get("commit")
                 target_br = s.get("branch", "main")
-                if base_c and s.get("ahead_by", 0) > 0:
+                ahead = s.get("ahead_by")
+                has_ahead = (isinstance(ahead, int) and ahead > 0) or (isinstance(ahead, str) and bool(ahead))
+                if base_c and has_ahead:
                     diffs_dir.mkdir(parents=True, exist_ok=True)
                     h = gh_headers(token)
                     h["Accept"] = "application/vnd.github.v3.diff"
@@ -1022,7 +1059,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp_scan.add_argument("--only-changed", action="store_true", help="Markdown 表格仅展示有更新/异常条目")
     sp_scan.add_argument("--enabled-only", action="store_true", help="仅扫设备已启用模块与全部上游二改模块")
     sp_scan.add_argument("--format", choices=["md", "json"], default="md", help="输出格式")
-    sp_scan.add_argument("--workers", type=int, default=12, help="并发线程数（默认 12）")
+    sp_scan.add_argument("--workers", type=int, default=16, help="并发线程数（默认 16）")
     sp_scan.add_argument("--no-save", action="store_true", help="不写入 cache/upstream-radar/latest-report.*")
 
     sp_insp = sub.add_parser("inspect", help="深度查看指定条目的 Release Notes / 提交 / 变更文件")
