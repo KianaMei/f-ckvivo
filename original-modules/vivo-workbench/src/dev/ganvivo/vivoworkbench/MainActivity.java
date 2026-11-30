@@ -1,10 +1,12 @@
 package dev.ganvivo.vivoworkbench;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.StatusBarManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
+import android.content.DialogInterface;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -22,16 +24,26 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 /**
  * OriginOS 交互工具箱控制面板（无危险权限、不写外部文件）。
  * 1. 提供一键添加控制中心「打开工作台」磁贴按钮；
- * 2. 展示 5 大合体模块的实时开关状态与作用域清单；授权 WRITE_SECURE_SETTINGS 后可直接点击切换。
+ * 2. 提供二次确认保护的「作用域管理（需 Root）」精确 PID 重启卡片（启动期绝不调用 su）；
+ * 3. 展示 5 大合体模块的实时开关状态与作用域清单；授权 WRITE_SECURE_SETTINGS 后可直接点击切换。
  */
 public final class MainActivity extends Activity {
 
+    private static final ExecutorService RESTART_EXECUTOR = Executors.newSingleThreadExecutor();
+
     private boolean mUpdatingUi;
+    private boolean mRestartRunning;
+    private final List<Button> mRestartButtons = new ArrayList<Button>();
+    private TextView mRestartStatusTv;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -86,6 +98,8 @@ public final class MainActivity extends Activity {
             root.addView(addTileBtn);
         }
 
+        addScopeRestartCard(root);
+
         addFeatureCard(root,
                 "1. 原子工作台 · 外屏四分屏 · 扇形最近任务",
                 "作用域：systemui / recents / launcher2（改开关需重启对应进程生效）",
@@ -112,7 +126,7 @@ public final class MainActivity extends Activity {
 
         addFeatureCard(root,
                 "5. vivo 输入法 Pro 增强",
-                "作用域：com.vivo.ai.ime.nex 仅主进程（支持 3.9.5 / 3.9.3 双版本）",
+                "作用域：com.vivo.ai.ime.nex 仅主进程（支持 3.9.5.2611252 / 3.9.5.2611202 / 3.9.3）",
                 "英文 26 键长按 M 出 /、顶栏槽位 5→6 且常驻「文本编辑」不再置灰、第三方输入框触控板发送标准 DPAD 方向键与长按选字。",
                 FeatureSwitches.KEY_VIVO_IME);
 
@@ -207,6 +221,234 @@ public final class MainActivity extends Activity {
         card.addView(tvDesc);
 
         parent.addView(card);
+    }
+
+    private void addScopeRestartCard(LinearLayout parent) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.parseColor("#161B22"));
+        bg.setStroke(dp(1), Color.parseColor("#2E3A4D"));
+        bg.setCornerRadius(dp(14));
+        card.setBackground(bg);
+        int p = dp(14);
+        card.setPadding(p, p, p, p);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        clp.bottomMargin = dp(14);
+        card.setLayoutParams(clp);
+
+        TextView tvTitle = new TextView(this);
+        tvTitle.setText("作用域管理（需 Root）");
+        tvTitle.setTextColor(Color.parseColor("#F1F5F9"));
+        tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        card.addView(tvTitle);
+
+        TextView tvSub = new TextView(this);
+        tvSub.setText("仅按精确 PID 重载本模块 6 个用户态作用域（绝不碰 system_server，绝不硬重启）；仅在点击确认后申请 Root。");
+        tvSub.setTextColor(Color.parseColor("#94A3B8"));
+        tvSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        tvSub.setLineSpacing(dp(2), 1.0f);
+        tvSub.setPadding(0, dp(4), 0, dp(10));
+        card.addView(tvSub);
+
+        Button btnAll = new Button(this);
+        btnAll.setText("一键重启所有作用域（6 个）");
+        btnAll.setTextColor(Color.parseColor("#111827"));
+        btnAll.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        btnAll.setAllCaps(false);
+        btnAll.setGravity(Gravity.CENTER);
+        GradientDrawable allBg = new GradientDrawable();
+        allBg.setColor(Color.parseColor("#F59E0B"));
+        allBg.setCornerRadius(dp(10));
+        btnAll.setBackground(allBg);
+        LinearLayout.LayoutParams allLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(42));
+        allLp.bottomMargin = dp(10);
+        btnAll.setLayoutParams(allLp);
+        btnAll.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                confirmRestartAll();
+            }
+        });
+        mRestartButtons.add(btnAll);
+        card.addView(btnAll);
+
+        // 2 列紧凑网格：单作用域快捷重启，重启非 SystemUI 作用域不闪屏
+        ScopeRestarter.ScopeEntry[] scopes = ScopeRestarter.SCOPES;
+        for (int i = 0; i < scopes.length; i += 2) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            rlp.bottomMargin = dp(8);
+            row.setLayoutParams(rlp);
+
+            row.addView(buildSingleScopeButton(scopes[i], true));
+            if (i + 1 < scopes.length) {
+                row.addView(buildSingleScopeButton(scopes[i + 1], false));
+            }
+            card.addView(row);
+        }
+
+        mRestartStatusTv = new TextView(this);
+        mRestartStatusTv.setText("状态：待命（未调用 Root）。单点上方按钮可仅重载该作用域，避免闪烁状态栏。");
+        mRestartStatusTv.setTextColor(Color.parseColor("#94A3B8"));
+        mRestartStatusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        mRestartStatusTv.setLineSpacing(dp(2), 1.0f);
+        mRestartStatusTv.setPadding(dp(2), dp(4), dp(2), 0);
+        card.addView(mRestartStatusTv);
+
+        parent.addView(card);
+    }
+
+    private Button buildSingleScopeButton(final ScopeRestarter.ScopeEntry entry, boolean isLeft) {
+        Button btn = new Button(this);
+        btn.setText("重启 " + entry.displayName);
+        btn.setTextColor(Color.parseColor(entry.isSystemUi ? "#FCD34D" : "#E2E8F0"));
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        btn.setAllCaps(false);
+        btn.setGravity(Gravity.CENTER);
+        btn.setSingleLine(true);
+        btn.setPadding(dp(8), dp(6), dp(8), dp(6));
+
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.parseColor("#1F2937"));
+        bg.setStroke(dp(1), Color.parseColor(entry.isSystemUi ? "#92400E" : "#334155"));
+        bg.setCornerRadius(dp(9));
+        btn.setBackground(bg);
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                0, dp(38), 1.0f);
+        if (isLeft) {
+            lp.rightMargin = dp(4);
+        } else {
+            lp.leftMargin = dp(4);
+        }
+        btn.setLayoutParams(lp);
+        btn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                confirmRestartSingle(entry);
+            }
+        });
+        mRestartButtons.add(btn);
+        return btn;
+    }
+
+    private void confirmRestartAll() {
+        if (mRestartRunning) {
+            return;
+        }
+        StringBuilder msg = new StringBuilder();
+        msg.append("仅按精确 PID 重载以下 6 个用户态作用域进程（不碰 system_server、绝不硬重启）：\n\n");
+        for (ScopeRestarter.ScopeEntry e : ScopeRestarter.SCOPES) {
+            msg.append("• ").append(e.packageName).append("（").append(e.displayName);
+            if (e.isSystemUi) {
+                msg.append("，最后重启");
+            }
+            msg.append("）\n");
+        }
+        msg.append("\n期间状态栏与桌面会短暂黑屏 1~2 秒，确认继续？");
+
+        new AlertDialog.Builder(this)
+                .setTitle("确认重启全部 6 个作用域？")
+                .setMessage(msg.toString())
+                .setNegativeButton("取消", null)
+                .setPositiveButton("确认重启", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        executeRestart(null);
+                    }
+                })
+                .show();
+    }
+
+    private void confirmRestartSingle(final ScopeRestarter.ScopeEntry entry) {
+        if (mRestartRunning || entry == null) {
+            return;
+        }
+        String msg;
+        if (entry.isSystemUi) {
+            msg = "将通过 Root 仅按精确 PID 重启 " + entry.packageName
+                    + "（不碰 system_server、绝不硬重启）。\n\n期间状态栏会短暂黑屏 1~2 秒，确认继续？";
+        } else {
+            msg = "将通过 Root 仅按精确 PID 重启 " + entry.packageName
+                    + "（含其 :子进程），不触碰 SystemUI 与 system_server。\n\n说明：" + entry.hint;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("确认重启「" + entry.displayName + "」？")
+                .setMessage(msg)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("确认重启", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        executeRestart(entry);
+                    }
+                })
+                .show();
+    }
+
+    private void executeRestart(final ScopeRestarter.ScopeEntry singleTarget) {
+        if (mRestartRunning) {
+            return;
+        }
+        mRestartRunning = true;
+        setRestartButtonsEnabled(false);
+        if (mRestartStatusTv != null) {
+            mRestartStatusTv.setTextColor(Color.parseColor("#FBBF24"));
+            mRestartStatusTv.setText(singleTarget == null
+                    ? "状态：正在检查 Root 并依次按精确 PID 重启 6 个作用域…"
+                    : "状态：正在检查 Root 并按精确 PID 重启 " + singleTarget.displayName + "…");
+        }
+        RESTART_EXECUTOR.execute(new Runnable() {
+            @Override
+            public void run() {
+                final ScopeRestarter.RestartResult result = singleTarget == null
+                        ? ScopeRestarter.restartAllScopes()
+                        : ScopeRestarter.restartSingleScope(singleTarget.packageName);
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        mRestartRunning = false;
+                        if (isFinishing() || isDestroyed()) {
+                            return;
+                        }
+                        setRestartButtonsEnabled(true);
+                        String summary = result.formatSummary();
+                        if (mRestartStatusTv != null) {
+                            int color;
+                            if (!result.rootGranted) {
+                                color = Color.parseColor("#F87171");
+                            } else if (result.timedOut || !result.failedDetails.isEmpty()
+                                    || (result.errorMessage != null && !result.errorMessage.isEmpty())) {
+                                color = Color.parseColor("#FBBF24");
+                            } else {
+                                color = Color.parseColor("#34D399");
+                            }
+                            mRestartStatusTv.setTextColor(color);
+                            mRestartStatusTv.setText("状态：" + summary);
+                        }
+                        Toast.makeText(MainActivity.this,
+                                !result.rootGranted
+                                        ? "未获得 Root 权限，请在 KernelSU / Magisk 中授权"
+                                        : (result.totalKilled > 0
+                                                ? "已按精确 PID 重启 " + result.totalKilled + " 个进程"
+                                                : "目标作用域当前未运行"),
+                                Toast.LENGTH_SHORT).show();
+                    }
+                });
+            }
+        });
+    }
+
+    private void setRestartButtonsEnabled(boolean enabled) {
+        float alpha = enabled ? 1.0f : 0.45f;
+        for (Button btn : mRestartButtons) {
+            btn.setEnabled(enabled);
+            btn.setAlpha(alpha);
+        }
     }
 
     private void copyToClipboard(String text) {

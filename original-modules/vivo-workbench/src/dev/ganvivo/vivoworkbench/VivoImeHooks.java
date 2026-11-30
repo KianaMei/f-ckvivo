@@ -25,11 +25,11 @@ import io.github.libxposed.api.XposedInterface;
 import io.github.libxposed.api.XposedModule;
 
 /**
- * vivo 输入法 Pro（com.vivo.ai.ime.nex，仅主进程）行为增强（兼容 3.9.5 与 3.9.3 双 Profile）：
+ * vivo 输入法 Pro（com.vivo.ai.ime.nex，仅主进程）行为增强（兼容 3.9.5.2611252 / 3.9.5.2611202 / 3.9.3 多 Profile）：
  * 1. 英文 26 键 M 的 label_secondary 从 "\" 改为 "/"；
  * 2. 顶部工具栏从 5 槽放宽到 6 槽，常驻“文本编辑”且解除第三方输入框置灰；
  * 3. 文本编辑触控板在第三方输入框接管发送标准 DPAD 方向键与长按选字。
- * 由原 vivo-ime 0.2.2 迁移至 libxposed API 102，运行期开关：
+ * 由原 vivo-ime 0.2.3 同步迁移至 libxposed API 102，运行期开关：
  *   settings put global ganvivo_ime_enabled 1 / 0
  */
 final class VivoImeHooks {
@@ -106,16 +106,19 @@ final class VivoImeHooks {
     }
 
     private static final KeyLabelProfile[] KEY_LABEL_PROFILES = {
+        new KeyLabelProfile("3.9.5.2611252", "zg.b", "f", "tc.f", "keycode", "g"),
         new KeyLabelProfile("3.9.5", "ah.b", "f", "uc.f", "keycode", "g"),
         new KeyLabelProfile("3.9.3", "ch.a", "f", "yc.d", "keycode", "g"),
     };
 
     private static final ToolBarProfile[] TOOLBAR_PROFILES = {
+        new ToolBarProfile("3.9.5.2611252", "aj.g", "aj.b", "d", "p", "q", "h", "p", "q", "v"),
         new ToolBarProfile("3.9.5", "bj.f", "bj.a", "d", "p", "q", "h", "p", "q", "v"),
         new ToolBarProfile("3.9.3", "dj.e", "dj.b", "b", "n", "o", "m", "u", "r", "w"),
     };
 
     private static final TouchBarCacheProfile[] TOUCHBAR_CACHE_PROFILES = {
+        new TouchBarCacheProfile("3.9.5.2611252", "nl.t", "a", "b", "c", "c"),
         new TouchBarCacheProfile("3.9.5", "ol.q", "a", "b", "c", "c"),
         new TouchBarCacheProfile("3.9.3", "pl.v", "a", "b", "c", "c"),
     };

@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * vivo 输入法 Pro（com.vivo.ai.ime.nex）行为修正（兼容 3.9.5 与 3.9.3）：
+ * vivo 输入法 Pro（com.vivo.ai.ime.nex）行为修正（兼容 3.9.5.2611252 / 3.9.5.2611202 / 3.9.3）：
  *
  * 1. 英文 26 键 M 的 label_secondary 从 "\" 改为 "/"（条件 keycode == 41 && "\\".equals(g) 只命中英文 26 键）。
  * 2. 顶部工具栏从 5 个槽位放宽到 6 个，并让“文本编辑”常驻且不再被第三方输入框置灰。
@@ -102,16 +102,19 @@ public final class MainHook implements IXposedHookLoadPackage {
     }
 
     private static final KeyLabelProfile[] KEY_LABEL_PROFILES = {
+        new KeyLabelProfile("3.9.5.2611252", "zg.b", "f", "tc.f", "keycode", "g"),
         new KeyLabelProfile("3.9.5", "ah.b", "f", "uc.f", "keycode", "g"),
         new KeyLabelProfile("3.9.3", "ch.a", "f", "yc.d", "keycode", "g"),
     };
 
     private static final ToolBarProfile[] TOOLBAR_PROFILES = {
+        new ToolBarProfile("3.9.5.2611252", "aj.g", "aj.b", "d", "p", "q", "h", "p", "q", "v"),
         new ToolBarProfile("3.9.5", "bj.f", "bj.a", "d", "p", "q", "h", "p", "q", "v"),
         new ToolBarProfile("3.9.3", "dj.e", "dj.b", "b", "n", "o", "m", "u", "r", "w"),
     };
 
     private static final TouchBarCacheProfile[] TOUCHBAR_CACHE_PROFILES = {
+        new TouchBarCacheProfile("3.9.5.2611252", "nl.t", "a", "b", "c", "c"),
         new TouchBarCacheProfile("3.9.5", "ol.q", "a", "b", "c", "c"),
         new TouchBarCacheProfile("3.9.3", "pl.v", "a", "b", "c", "c"),
     };

@@ -8,12 +8,17 @@
 
 ## 定位与版本演进
 
+- **`0.4.2`（2026-11-30 作用域管理与精确 PID 重启）**：在工具箱控制面板新增二次确认保护的 **「作用域管理（需 Root）」** 卡片（`ScopeRestarter`）：
+  - 启动期绝不调用 `su`，仅在用户显式点击并确认弹窗后校验 Root（`su -c id`）；
+  - 严格硬编码 6 作用域白名单（与 `scope.list` 完全一致），强制过滤关键系统进程（`system_server`、`zygote`/`zygote64`、`surfaceflinger`、`servicemanager`、`adbd`、`lspd`、`vectord`、`PackageInstaller`、`PID <= 1` 与自身 PID），禁用任何 `reboot` / `setprop` / `pkill` / `am force-stop`；
+  - 支持单作用域免闪屏快捷重启与「一键重启所有作用域（6 个）」（先按 `/proc/<pid>/cmdline` 精确匹配 `pkg`/`pkg:*` 结束 5 个非 SystemUI 作用域，停顿 250ms 后最后重启 `com.android.systemui`，状态栏仅短暂黑屏 1~2 秒，绝不硬重启），卡片内实时展示结果与未运行作用域清单。
+- **`0.4.1`（2026-11-30 vivo 输入法 Pro `3.9.5.2611252` 适配）**：补齐 `com.vivo.ai.ime.nex` `3.9.5.2611252`（`39542`）新版 R8 映射 Profile（`zg.b#f -> tc.f`、`aj.g`/`aj.b`、`nl.t`），修复宿主升级后英文 M 键长按 `/`、顶栏 6 槽/文本编辑与触控板方向键全部失效的问题，同时向下兼容 `3.9.5.2611202` 与 `3.9.3`。
 - **`0.4.0`（2026-11-29 五合一合体版 · 「OriginOS 交互工具箱」）**：沿用 `dev.ganvivo.vivoworkbench` 包名与签名就地升级，将原本分散的 5 个轻量 `build.sh` OriginOS 系统微调模块合体为一个带统一开关面板的套件（共 6 个作用域，依然零 `system_server`，SystemUI 与小窗调比例共用一次进程注入）：
   1. **原子工作台 + 外屏四分屏 + 扇形最近任务**（`com.android.systemui` / `com.vivo.recents` / `com.bbk.launcher2`，开关 `ganvivo_workbench_enabled`）；
   2. **小窗无极自由调比例**（原 `vivo-freeform-resize`，`com.android.systemui`，开关 `ganvivo_freeform_resize_enabled`，新开小窗免重启生效）；
   3. **纯净三指截屏**（原 `vivo-smartshot-clean`，`com.vivo.smartshot`，零混淆跳过 3dp 引导线 + 保留 9151 震动，开关 `ganvivo_smartshot_clean_wake`，下次触发免重启生效）；
   4. **文件库动作栏扩展 VPortal Plus**（原 `vivoportal` 迁至 API 102，`com.vivo.vportal` 仅主进程，内置 3 枚矢量图标，开关 `ganvivo_vportal_enabled`，下次选中免重启生效）；
-  5. **vivo 输入法 Pro 增强**（原 `vivo-ime 0.2.2` 迁至 API 102，`com.vivo.ai.ime.nex` 仅主进程，完整保留 XF6 3.9.5 & XF3P 3.9.3 双版本 Profile，开关 `ganvivo_ime_enabled`）。
+  5. **vivo 输入法 Pro 增强**（原 `vivo-ime 0.2.3` 同步迁至 API 102，`com.vivo.ai.ime.nex` 仅主进程，支持 XF6 `3.9.5.2611252` / `3.9.5.2611202` & XF3P `3.9.3` 多版本 Profile，开关 `ganvivo_ime_enabled`）。
   - 模块主界面升级为 **5 大功能卡片实时开关面板**；可选通过 `adb shell pm grant dev.ganvivo.vivoworkbench android.permission.WRITE_SECURE_SETTINGS` 授权后直接在 App 内点击开关实时生效（未授权时自动复制 `settings put global` 命令）。
   - 独立业务/重工程模块（`vivo-power-insight`、`drag-all`、`dm-silencer`、`vivo-tws-popup`）继续保持独立，避免相互牵连。
 
@@ -39,7 +44,7 @@
 | 字段 | 值 |
 |---|---|
 | 包名 | `dev.ganvivo.vivoworkbench` |
-| 当前版本 | `0.4.0`（`versionCode=12`） |
+| 当前版本 | `0.4.2`（`versionCode=14`） |
 | 模块格式 | 纯 modern libxposed API 102（`minApiVersion=102`、`targetApiVersion=102`、`staticScope=true`，**无 `assets/xposed_init`**） |
 | 入口 | `dev.ganvivo.vivoworkbench.LibXposedEntry`（`META-INF/xposed/java_init.list`） |
 | 作用域 | `com.android.systemui`、`com.vivo.recents`、`com.bbk.launcher2`、`com.vivo.smartshot`、`com.vivo.vportal`、`com.vivo.ai.ime.nex`（**不含 `system`**） |
