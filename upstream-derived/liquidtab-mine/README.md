@@ -4,6 +4,6 @@
 
 动手前先读仓库规则和设备红线。[AGENTS.md](../../AGENTS.md)
 
-上游功能和使用说明见 [LiquidTab v2.1.2 README](https://github.com/big-dictator/LiquidTab/blob/03ee88b/README.md)。
+上游功能和使用说明见 [LiquidTab v2.2.0 README](https://github.com/big-dictator/LiquidTab/blob/v2.2.0/README.md)。
 
-LiquidTab 采用 GPL-3.0，其玻璃折射方案借鉴了 kyant0 的 AndroidLiquidGlass（Apache-2.0）。许可、致谢与第三方素材说明见 [LICENSE](LICENSE)、[NOTICE.md](NOTICE.md) 和 [THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md)。
+LiquidTab 采用 GPL-3.0，其玻璃折射方案借鉴了 kyant0 的 AndroidLiquidGlass（Apache-2.0）。许可与致谢说明见 [LICENSE](LICENSE) 和 [NOTICE.md](NOTICE.md)。

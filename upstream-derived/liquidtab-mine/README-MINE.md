@@ -2,7 +2,8 @@
 
 > 仓库规则与设备红线见 [AGENTS.md](../../AGENTS.md)。
 
-> **当前基线**为 [LiquidTab v2.1.2](https://github.com/big-dictator/LiquidTab/tree/03ee88b)（`03ee88b`，上游 versionCode 225）。2026-11-23 合入本地补丁，从 versionCode 280 起。构建版本见 [app/build.gradle.kts](app/build.gradle.kts)。
+> **当前基线**为 [LiquidTab v2.2.0](https://github.com/big-dictator/LiquidTab/releases/tag/v2.2.0)（`82982c17`，上游 versionCode 226）。2026-11-30 将本地 `293 / 2.1.2-mine13` 与上游 `v2.2.0` 三方合并，推进至 **`294 / 2.2.0-mine1`**。构建版本见 [app/build.gradle.kts](app/build.gradle.kts)。
+> 最新本地编译版本：**294 / `2.2.0-mine1`**（2026-11-30 Release R8 构建并同签名验签通过，未装机；基于上游 `v2.2.0` 三方合并：引入上游底栏自动折叠动画 `feedScrollCollapse` / `xhsScrollCollapse` / `douyinAutoCollapse`、小红书/抖音/B 站独立搜索胶囊、红果短剧、Apple Classical、Apple Music 播放控制、小米桌面原生液态玻璃 Dock 及静态顶/底渐变替代旧 RenderNode 面纱，同时 100% 完整保留本地 `280–293` 全部特性与无冲突删除策略；8/8 本地测试全部通过，详见下节）。
 > 当前机上版本：**293 / `2.1.2-mine13`**（2026-11-28 15:41 同签名覆盖安装成功，机上 SHA-256 `9f9000e3…` 与产物一致，`system_server`/`lspd`/`zygote64` PID 不变；修复折叠屏内屏抖音双栏聊天 `MessageFragmentPad` 右侧聊天输入栏被 LiquidTab 悬浮底栏遮挡的问题：动态将右栏聊天容器抬高到玻璃底栏顶部以上，保持与原生一致的间距，并在弹起输入法时自动隐藏底栏与恢复原生高度避让，待重启抖音真机验收，详见下节）。
 > 上一机上版本：**292 / `2.1.2-mine12`**（2026-11-27 21:02 同签名覆盖安装成功，机上 SHA-256 `d14e88f1…` 与产物一致，`system_server`/`lspd`/`zygote64` PID 不变，首页已确认 `607,2285-1704,2440 live=true`；彻底修复淘宝切 Tab 液态玻璃丢白与进入购物车时底栏宽度暴涨占满整屏两个根因，并同步修正内屏购物车结账双玻璃胶囊宽度比例，待全 Tab 切换真机验收，详见下节）。
 > 上一机上版本：**291 / `2.1.2-mine11`**（2026-11-27 20:31 同签名覆盖安装成功，机上 SHA-256 `5f1b8339…` 与产物一致，`system_server`/`lspd`/`zygote64` PID 不变；修复折叠屏内屏下淘宝底栏图标与文字被按全宽原生槽宽 `2312/5=462.4px` 错误缩小至 `57.9%` 及未读消息 `99+` 角标向槽中心偏移遮挡图标的比例失调问题，含 290 X 底栏修复，真机内屏截图已验，详见下节）。
@@ -42,6 +43,22 @@
 > 本机保留的签名构建产物见 `cache/liquidtab-mine/gradle-apks/`。台账中的旧 `build/` 路径用于辨认历史记录。
 
 ## 本地变更台账
+
+### 合并上游 LiquidTab v2.2.0（294 / `2.2.0-mine1`）◎ 已编译验签未装机
+
+- **上游基线推进**：`v2.1.2` (`03ee88b`, vc `225`) → **`v2.2.0`** (`82982c17`, vc `226`)，LF 归一化三方合并（上游变更 1,235 文件、本地变更 84 文件，精确收敛至 19 个冲突文件 + 15 个共同修改文件逐项语义审查）。
+- **完整合入上游 `v2.2.0` 新能力**：
+  - 底栏滚动/静置自动折叠动画（`feedScrollCollapse` / `xhsScrollCollapse` / `douyinAutoCollapse` / `douyinCollapseSeconds`）、B 站 / 小红书 / 抖音独立搜索胶囊（`xhsDetachedSearch` 等）、B 站轻量化静态顶/底渐变替代旧 RenderNode 面纱（随上游删除 `BilibiliHomeTopVeil.kt` / `HomeTopGradientVeil.kt`）、小红书侧栏滑出联动、`DouyinCommentLayoutHooks` 评论弹窗避让、红果短剧、Apple Classical、Apple Music 播放列表控制、小米桌面原生液态玻璃 Dock（并修补 `app/build.gradle.kts` 与 `mi_home/native/inprocess/build.py` 支持跨机自动探测 Python 与本地 Android NDK r30，且 `.gitignore` 屏蔽构建生成的 `mi_home_inprocess/` 与 `jniLibs/arm64-v8a/` 避免 `.so` 误入主仓）。
+- **100% 保留本地 `280–293` 全部特性且零冲突**：
+  - `293` 抖音折叠屏双栏聊天右栏抬高与弹键盘自动避让（`DouyinPadChatPages` / `DouyinPadChatLayout` 与上游 `onHostFrame` 搜索胶囊动画、`commentSheetVisible`、`DouyinTopBar` 融合共存）；
+  - `292`/`291` 淘宝 120Hz GPU 玻璃、宽锁 5 槽、内屏图标等比缩放（`sourceTransformForSlot` 兼顾 `nativeContentWidth = min(nativeSlotWidth, sourceHeight)` 与上游动态 `visualSlotWidth` 参数）与购物车双胶囊宽比；
+  - `290` X 帖子详情/非 Tab 页与内屏大屏侧栏模式自动隐藏底栏；
+  - `289`/`286` 移除小红书 `XhsOriginalImageExport` / `XhsImageSaveContract` / `XhsSplashAdsHooks` 与知乎 `ZhihuSplashAds` / `ZhihuApkContract` 的无冲突策略保持 100% 干净（DEX 核验均为 `0`）；
+  - `288` YouTube `21.46.522` `YouTubePivotBinding`；`287`/`285`/`286` 小红书内屏双栏笔记顶栏、返回颜色不闪黑、`XhsNavigationRenderer` 消息角标（接入上游 `opacity` 折叠淡出并改用 `XhsBottomTabs` 零反射绑定）、`xhsTopHeight`/`xhsDetailGlass`/`xhsImmersionWrites`；
+  - `283` 贴吧 `TiebaMainTabGate`；`282` B 站宽频道条（与上游 `TopBarTabMeasure` 窄屏自动测宽互补）及原生 Tab 图稿（融合 `beginFeedArtwork` 折叠动效且区分独立搜索按钮）；`MainActivity.onResume` 同时保留 `ModernSettingsBridge.tryPublish` 与 `HomeRootController.synchronize`；继续使用 `shared/signing/debug-115ed9.keystore`（debug B）同签覆盖。
+- **验证**：
+  - 全量 8 项本地测试 PASS：`DouyinPadChatLayoutTest`、`XhsNavigationLogicTest`、`XhsNoteTopLayoutTest`、`BilibiliBottomIconFitTest`、`BilibiliComposeTabContractTest`、`BilibiliHomeChannelsTrimTest`、`YouTubePivotRolesTest`、`test_douyin_first_feed.py`（4/4）；
+  - Release R8 构建一次性通过（10 个 NDK r30 `.so` + 全量 Kotlin/Java + R8 混淆）：产物 `cache/scratch/LiquidTab-294-v2.2.0-mine1.apk`（28,823,794 B，SHA-256 `907A89C5A0AFF79494BE5AAC54C0A2293411294712C9197CE89CD182E78DE139`，`zipalign -c -p 4` 通过，`apksigner verify` V2 同签 `115ed98e…8408fa3` 通过）；DEX 核验 6 项禁用符号均为 `0`，本地与上游配置键均存在。
 
 ### 修复抖音折叠屏内屏双栏聊天输入栏被玻璃底栏遮挡（293 / `2.1.2-mine13`）◐ 已装机待验收
 

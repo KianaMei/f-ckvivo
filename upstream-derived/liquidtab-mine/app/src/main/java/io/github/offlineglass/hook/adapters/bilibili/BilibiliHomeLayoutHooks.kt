@@ -12,9 +12,6 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.graphics.RenderEffect
-import android.graphics.RenderNode
-import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.os.SystemClock
 import android.view.Gravity
@@ -37,6 +34,7 @@ import io.github.offlineglass.hook.topbar.TopBarTabMeasure
 import io.github.offlineglass.hook.GlassHostLayout
 import io.github.offlineglass.hook.HookConfigReader
 import io.github.offlineglass.hook.symmetricGlassSideMarginPx
+import io.github.offlineglass.hook.adapters.AdapterBarLayout
 import io.github.offlineglass.hook.adapters.AdapterNavigationFrame
 import io.github.offlineglass.hook.adapters.AdapterOwnedOverlay
 import io.github.offlineglass.hook.adapters.AppNavigationState
@@ -53,6 +51,7 @@ import java.lang.reflect.Proxy
 import kotlin.math.roundToInt
 
 internal const val BILIBILI_HOME_TOP_CLEARANCE_DP = 6f
+internal const val BILIBILI_HOME_TOP_FADE_DP = 64f
 
 /** Feature-bound domestic homepage: legacy Views and native Compose share one glass renderer. */
 internal object BilibiliHomeLayoutHooks {
@@ -61,8 +60,6 @@ internal object BilibiliHomeLayoutHooks {
     private const val MAX_CHANNEL_SLOTS = Int.SIZE_BITS
     private val sessions = WeakHashMap<Activity, Session>()
     private val pins = listOf("直播", "推荐", "影视")
-    private val overscanFeeds = WeakHashMap<Any, ViewGroup>()
-    private val confirmedOverscan = WeakHashMap<Any, Boolean>()
     private val behaviorSetters = HashSet<java.lang.reflect.Method>()
     private val writingBehavior = ThreadLocal<Boolean>()
 
@@ -87,18 +84,6 @@ internal object BilibiliHomeLayoutHooks {
     }
 
     fun install(loader: ClassLoader) {
-        // RecyclerView normally recycles against its padded viewport. Retain
-        // only this home's rows needed by the top blur's offscreen kernel.
-        runCatching { XposedBridge.hookAllMethods(loader.loadClass("androidx.recyclerview.widget.LinearLayoutManager"), "calculateExtraLayoutSpace", object : XC_MethodHook() {
-            override fun afterHookedMethod(param: MethodHookParam) {
-                val feed = overscanFeeds[param.thisObject]?.takeIf { it.isShown } ?: return
-                val space = param.args.lastOrNull() as? IntArray ?: return
-                if (space.size < 2) return
-                val buffer = (96f * feed.resources.displayMetrics.density).roundToInt()
-                space[0] = maxOf(space[0], feed.paddingTop + buffer)
-                confirmedOverscan[param.thisObject] = true
-            }
-        }) }.onFailure { XposedBridge.log("LiquidTab Bilibili optional home overscan: $it") }
         for (name in listOf("tv.danmaku.bili.ui.main2.HomeFragmentV2", "tv.danmaku.bili.home.page.BaseHomeFrameFragment")) runCatching {
         XposedBridge.hookAllMethods(loader.loadClass(name), "onViewCreated", object : XC_MethodHook() {
             override fun afterHookedMethod(param: MethodHookParam) {
@@ -146,13 +131,6 @@ internal object BilibiliHomeLayoutHooks {
         Session(activity, content, page).also { sessions[activity] = it; it.start() }
     }
 
-    fun openSearch(root: View): Boolean {
-        val session = sessions.values.firstOrNull { it.content.rootView === root && !it.isStopped }
-        if (io.github.offlineglass.BuildConfig.DEBUG)
-            android.util.Log.i("LiquidTabBiliSearch", "session matched=${session != null}")
-        return session?.openSearch() == true
-    }
-
     private class Overlay(context: Context) : FrameLayout(context), AdapterOwnedOverlay
 
     /** Adapter-local soft outer halo; shape and transform come from the live glass host. */
@@ -174,7 +152,6 @@ internal object BilibiliHomeLayoutHooks {
         val originalTop: Int,
         val originalBottom: Int,
         val originalClipToPadding: Boolean,
-        val originalClipChildren: Boolean,
         var appliedWindowTop: Int,
         var appliedTop: Int,
         var appliedBottom: Int,
@@ -200,7 +177,11 @@ internal object BilibiliHomeLayoutHooks {
 
     private class Session(val activity: Activity, val content: FrameLayout, val page: ViewGroup) : ViewTreeObserver.OnPreDrawListener {
         private val overlay = Overlay(activity).apply { clipChildren = false; clipToPadding = false }
-        private val topVeil = BilibiliHomeTopVeil(activity, page)
+        private val topGradient = BilibiliHomeColorGradient(top = true)
+        private val topVeil = View(activity).apply {
+            background = topGradient
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
         private val bottomGradient = BilibiliHomeColorGradient(top = false)
         private val bottomVeil = View(activity).apply {
             background = bottomGradient
@@ -212,7 +193,6 @@ internal object BilibiliHomeLayoutHooks {
         private val inputs = WeakHashMap<View, Input>()
         private val paddings = WeakHashMap<View, Padding>()
         private val clipToPaddingStates = WeakHashMap<ViewGroup, Boolean>()
-        private val layoutManagerGetters = HashMap<Class<*>, java.lang.reflect.Method?>()
         private var refreshBinding: RefreshBinding? = null
         private var lastRefreshDiagnostic = 0L
         private var lastClipDiagnostic = 0L
@@ -253,6 +233,8 @@ internal object BilibiliHomeLayoutHooks {
         private var tabsLayout: View? = null
         private var tabs: ViewGroup? = null
         private var search: View? = null
+        private var searchIcon: View? = null
+        private var searchLabel: TextView? = null
         private var avatar: View? = null
         private var message: View? = null
         private var compose: BilibiliHomeComposeBinding? = null
@@ -318,6 +300,7 @@ internal object BilibiliHomeLayoutHooks {
         private var searchDisplayText = ""
         private var bottomHost: GlassHostLayout? = null
         private val searchFeedback = BilibiliSearchFeedback(wholeView = true)
+        private val searchDock = BilibiliSearchDock()
         private val resourceIds = HashMap<String, Int>()
 
         private fun find(name: String, root: View = content): View? = root.findViewById(
@@ -372,7 +355,7 @@ internal object BilibiliHomeLayoutHooks {
             if (toolbar !== header || tabs !== row) {
                 restore()
                 compose = null
-                toolbar = header; tabs = row; tabsLayout = strip; search = searchView
+                toolbar = header; tabs = row; tabsLayout = strip
                 originalToolbarAlpha = header.alpha
                 originalAccessibility = header.importantForAccessibility
                 originalTabsHeight = strip.layoutParams.height
@@ -383,8 +366,11 @@ internal object BilibiliHomeLayoutHooks {
                 lastScan = 0L
             }
             val now = SystemClock.uptimeMillis()
-            if (cells.isEmpty() || now - lastScan > 300L) {
+            if (search !== searchView || cells.isEmpty() || now - lastScan > 300L) {
                 lastScan = now
+                search = searchView
+                searchIcon = find("search_icon", searchView)
+                searchLabel = find("search_text", searchView) as? TextView
                 val actions = ArrayList<View>()
                 fun walkActions(view: View) {
                     if (actionType?.isInstance(view) == true) { actions += view; return }
@@ -453,7 +439,8 @@ internal object BilibiliHomeLayoutHooks {
                 cells.clear(); cells += binding.tabs.map { Tab(it.cell, it.title) }
                 channelsDirty = true
                 avatar = binding.avatar; message = binding.message; game = binding.game
-                search = binding.search; category = binding.category
+                search = binding.search; searchIcon = null; searchLabel = binding.searchText as? TextView
+                category = binding.category
             }
             updateChannels()
             return pins.all { pin -> cells.any { it.title.text.toString() == pin } } && avatar != null && search != null
@@ -601,7 +588,9 @@ internal object BilibiliHomeLayoutHooks {
                 page.isAttachedToWindow && page.isShown && page.getGlobalVisibleRect(visible) &&
                 visible.width() >= content.width * .8f
             if (!active || !bind()) {
-                active = false; overlay.visibility = View.GONE; closeMenu(); restore(); updateMineInsets(); return
+                active = false; overlay.visibility = View.GONE
+                resetSearchPress(resetGeometry = !config.enabled || !config.bilibiliTopBar || !config.feedScrollCollapse)
+                closeMenu(); restore(); updateMineInsets(); return
             }
             restoreMineInsets()
             if (panels.isEmpty()) {
@@ -640,14 +629,17 @@ internal object BilibiliHomeLayoutHooks {
             val side: Int
             val width: Int
             val barTop: Int
+            val barLeft: Int
             if (bar != null) {
                 bar.getLocationInWindow(position)
                 side = position[0] - contentPosition[0]; width = bar.width
                 barTop = position[1] - contentPosition[1]
+                barLeft = position[0] - contentPosition[0]
             } else {
                 side = symmetricGlassSideMarginPx(content, d)
                 width = content.width - side * 2
                 barTop = content.height - glassHostBottomMarginPx(content, config) - glassHostHeightPx(d, config, activity.packageName)
+                barLeft = 0
             }
             val maxChannelWidth = content.width - 2 * (circle + gap)
             if (maxChannelWidth <= 0) { active = false; restore(); overlay.visibility = View.GONE; return }
@@ -665,15 +657,12 @@ internal object BilibiliHomeLayoutHooks {
                 WindowInsets.Type.displayCutout() or WindowInsets.Type.captionBar())?.top ?: 0
             val top = (systemTop - contentPosition[1]).coerceAtLeast(0)
             val dark = dark()
-            topVeil.setAppearance(config.bilibiliSolidTopGradient, dark)
+            topGradient.setDark(dark)
             bottomGradient.setDark(dark)
-            bottomVeil.visibility = if (config.bilibiliBottomColorGradient) View.VISIBLE else View.GONE
-            val topFadeDp = if (config.bilibiliSolidTopGradient) 64f else 12f
-            place(topVeil, 0, 0, content.width, top + h + (topFadeDp * d).roundToInt())
+            place(topVeil, 0, 0, content.width, top + h + (BILIBILI_HOME_TOP_FADE_DP * d).roundToInt())
             // Wide posture grows the top cluster to the measured full-channel
-            // row, centred on screen. `side` is the centred BAR's left offset,
-            // not a margin — clamping against it could never exceed the bar.
-            // The compressed fallback keeps the bar-mirrored cluster.
+            // row, centred on screen. Narrow posture falls back to upstream's
+            // dynamic channelMeasure sizing (channelWidth / channelLeft).
             val clusterWidth: Int
             val clusterLeft: Int
             if (channelStripSpan > 0) {
@@ -681,7 +670,8 @@ internal object BilibiliHomeLayoutHooks {
                     channelStripSpan + (circle + gap) * 2)
                 clusterLeft = (content.width - clusterWidth) / 2
             } else {
-                clusterWidth = width; clusterLeft = side
+                clusterWidth = channelWidth + (circle + gap) * 2
+                clusterLeft = channelLeft - gap - circle
             }
             place(panels[0], clusterLeft, top + (h - circle) / 2, circle, circle)
             panels[1].updateTopBarTabs(sizing)
@@ -690,15 +680,20 @@ internal object BilibiliHomeLayoutHooks {
             val searchTop = if (config.bilibiliDetachedSearch) barTop else barTop - gap - h
             val bottomVeilTop = (searchTop - h / 2 - gap).coerceAtLeast(0)
             place(bottomVeil, 0, bottomVeilTop, content.width, (content.height - bottomVeilTop).coerceAtLeast(1))
-            place(panels[3], searchLeft, searchTop, searchWidth, h)
+            val searchDockAction = when {
+                !config.feedScrollCollapse || config.bilibiliDetachedSearch -> null
+                config.detachedPublish -> BilibiliAdapter.PUBLISH_INDEX
+                else -> -1
+            }
+            place(panels[3], searchLeft, searchTop, searchWidth, searchDock.hostHeight(bar, searchDockAction, h))
+            searchDock.update(panels[3], bar, searchDockAction, barLeft, barTop, searchLeft, searchTop, searchWidth, h, gap)
             if (config.bilibiliDetachedSearch) searchFeedback.reset()
             panels[3].visibility = if (config.bilibiliDetachedSearch) View.GONE else View.VISIBLE
-            haloLayer.bind(panels, config.cornerSmoothing, dark, config.enabled && config.liquidGlassEnabled)
+            haloLayer.bind(panels, config.cornerSmoothing, dark, config.enabled && config.liquidGlassEnabled,
+                searchDock.width, searchDock.height)
             val topBarBottom = contentPosition[1] + top + h
             val feedTop = topBarBottom + (BILIBILI_HOME_TOP_CLEARANCE_DP * d).roundToInt()
             safeInsets(feedTop, searchTop + contentPosition[1], d)
-            topVeil.bindFeed(activeFeed)
-            topVeil.updateFrame()
             updateRefreshContainer(topBarBottom + (24f * d).roundToInt(), d)
         }
 
@@ -848,7 +843,7 @@ internal object BilibiliHomeLayoutHooks {
                     view.getGlobalVisibleRect(visible) && visible.width() >= content.width * .8f) {
                     view.getLocationInWindow(position)
                     val padding = paddings.getOrPut(view) {
-                        Padding(view.paddingTop, view.paddingBottom, view.clipToPadding, view.clipChildren, position[1],
+                        Padding(view.paddingTop, view.paddingBottom, view.clipToPadding, position[1],
                             view.paddingTop, view.paddingBottom, view.height, Int.MIN_VALUE, Int.MIN_VALUE)
                     }
                     // The startup origin is provisional until native header
@@ -881,29 +876,6 @@ internal object BilibiliHomeLayoutHooks {
                         padding.appliedBottomTarget = searchWindowTop
                     }
                     activeFeed = view
-                    // Capture this list directly, without relaxing ancestor or
-                    // ViewPager clipping. Native on-screen clipping stays in
-                    // those parents while the blur sees its padded source.
-                    if (!config.bilibiliSolidTopGradient) {
-                        if (view.clipChildren) view.clipChildren = false
-                        val getter = layoutManagerGetters.getOrPut(view.javaClass) {
-                            runCatching { view.javaClass.getMethod("getLayoutManager") }.getOrNull()
-                        }
-                        val manager = getter?.invoke(view)
-                        if (manager != null && overscanFeeds[manager] !== view) {
-                            overscanFeeds.entries.removeAll { it.value === view }
-                            overscanFeeds[manager] = view
-                            view.requestLayout()
-                            deferFrameForInsets = true
-                        }
-                    } else {
-                        if (view.clipChildren != padding.originalClipChildren) view.clipChildren = padding.originalClipChildren
-                        if (overscanFeeds.entries.removeAll { it.value === view }) {
-                            confirmedOverscan.keys.retainAll(overscanFeeds.keys)
-                            view.requestLayout()
-                            deferFrameForInsets = true
-                        }
-                    }
                     if (view.clipToPadding) view.clipToPadding = false
                     var parent = view.parent
                     while (parent is ViewGroup) {
@@ -1059,12 +1031,11 @@ internal object BilibiliHomeLayoutHooks {
                 node = node.parent
             }
             runCatching {
-                val manager = overscanFeeds.entries.firstOrNull { it.value === feed }?.key
                 val firstBounds = (0 until minOf(feed.childCount, 3)).joinToString { index ->
                     feed.getChildAt(index).let { "${it.top}..${it.bottom}" }
                 }
                 java.io.File(activity.getExternalFilesDir(null), "liquidtab-home-layout-diag.txt")
-                    .writeText("feed=${feed.javaClass.name}[${feed.top},${feed.bottom}] manager=${manager?.javaClass?.name} overscan=${confirmedOverscan[manager]} firstChildren=$firstBounds padding=${feed.paddingTop},${feed.paddingBottom} top=$topWindow bottom=$bottomWindow nav=${activity.window.navigationBarColor}/${activity.window.isNavigationBarContrastEnforced}; ${rows.joinToString(" <- ")}\n")
+                    .writeText("feed=${feed.javaClass.name}[${feed.top},${feed.bottom}] firstChildren=$firstBounds padding=${feed.paddingTop},${feed.paddingBottom} top=$topWindow bottom=$bottomWindow nav=${activity.window.navigationBarColor}/${activity.window.isNavigationBarContrastEnforced}; ${rows.joinToString(" <- ")}\n")
             }
         }
 
@@ -1107,7 +1078,6 @@ internal object BilibiliHomeLayoutHooks {
         }
 
         private fun restore() {
-            topVeil.restoreSourceClipping()
             restoreRefreshContainer()
             if (suppressed) {
                 toolbar?.alpha = originalToolbarAlpha
@@ -1145,10 +1115,6 @@ internal object BilibiliHomeLayoutHooks {
                     view.setPadding(view.paddingLeft, padding.originalTop, view.paddingRight, padding.originalBottom)
                 if (view is ViewGroup && view.clipToPadding != padding.originalClipToPadding)
                     view.clipToPadding = padding.originalClipToPadding
-                if (view is ViewGroup && view.clipChildren != padding.originalClipChildren)
-                    view.clipChildren = padding.originalClipChildren
-                overscanFeeds.entries.removeAll { it.value === view }
-                confirmedOverscan.keys.retainAll(overscanFeeds.keys)
             }
             paddings.clear()
             clipToPaddingStates.forEach { (view, original) -> if (view.clipToPadding != original) view.clipToPadding = original }
@@ -1164,14 +1130,6 @@ internal object BilibiliHomeLayoutHooks {
                 if (saved != null && active) { view.isClickable = false; view.isLongClickable = false; view.isFocusable = false }
                 panels.forEach { it.invalidate() }
             }
-        }
-
-        fun openSearch(): Boolean {
-            val ready = toolbar?.isAttachedToWindow == true && !isStopped
-            val opened = ready && click(search)
-            if (io.github.offlineglass.BuildConfig.DEBUG) android.util.Log.i("LiquidTabBiliSearch",
-                "native ready=$ready target=${search?.javaClass?.name} opened=$opened")
-            return opened
         }
 
         fun tap(role: Int, index: Int): Boolean {
@@ -1314,19 +1272,20 @@ internal object BilibiliHomeLayoutHooks {
                     }
                 } else drawMessageIcon(canvas, frame)
                 3 -> {
-                    val source = search ?: return
+                    if (search == null) return
+                    val height = frame.barLayout?.mainHeight ?: frame.height.toFloat()
+                    val width = frame.barLayout?.mainWidth ?: frame.width.toFloat()
                     if (compose != null) {
                         // Draw only the glyph: sampling the Compose image also copied its search-container background.
                         messagePaint.color = if (frame.darkGlass) 0xFFBBBBBB.toInt() else 0xFF777777.toInt()
                         messagePaint.style = Paint.Style.STROKE
                         messagePaint.strokeWidth = 1.75f*d
                         messagePaint.strokeCap = Paint.Cap.ROUND
-                        val cx = 24.5f*d; val cy = frame.height/2f - 1.25f*d
+                        val cx = 24.5f*d; val cy = height/2f - 1.25f*d
                         canvas.drawCircle(cx, cy, 5.75f*d, messagePaint)
                         canvas.drawLine(cx+4.1f*d, cy+4.1f*d, cx+8.2f*d, cy+8.2f*d, messagePaint)
-                    } else native(find("search_icon", source), 17*d, frame.height/2f - 9*d, 18*d, 18*d)
-                    val text = compose?.searchText ?: find("search_text", source)
-                    if (text is TextView) drawSearchText(canvas, text, 45*d, frame.height/2f, frame.width - 61*d, frame.scaledDensity)
+                    } else native(searchIcon, 17*d, height/2f - 9*d, 18*d, 18*d)
+                    searchLabel?.let { drawSearchText(canvas, it, 45*d, height/2f, width - 61*d, frame.scaledDensity) }
                 }
                 1 -> {
                     val color = if (frame.darkGlass) Color.WHITE else 0xFF202020.toInt()
@@ -1445,8 +1404,9 @@ internal object BilibiliHomeLayoutHooks {
             canvas.restoreToCount(save)
         }
 
-        private fun resetSearchPress() {
+        private fun resetSearchPress(resetGeometry: Boolean = false) {
             searchFeedback.reset()
+            if (resetGeometry) searchDock.reset(panels.getOrNull(3))
         }
 
         fun covered() { channelAnimator?.end(); channelGestureActive = false; foreground = false; active = false; resetSearchPress(); closeMenu(); overlay.visibility = View.GONE; haloLayer.visibility = View.GONE }
@@ -1455,11 +1415,10 @@ internal object BilibiliHomeLayoutHooks {
             if (stopped) return
             stopped = true; active = false
             channelAnimator?.end(); channelGestureActive = false
-            resetSearchPress()
+            resetSearchPress(resetGeometry = true)
             if (content.viewTreeObserver.isAlive) content.viewTreeObserver.removeOnPreDrawListener(this)
             restore()
             restoreMineInsets()
-            topVeil.release()
             content.post { closeMenu(); (overlay.parent as? ViewGroup)?.removeView(overlay); panels.clear() }
         }
 
@@ -1468,10 +1427,10 @@ internal object BilibiliHomeLayoutHooks {
             val role: Int,
             val scene: BilibiliHomeGlassScene = BilibiliHomeGlassScene(session.page),
         ) : AppNavigationState by scene {
-            override fun interceptNavigationTouch(host: View, event: android.view.MotionEvent): Boolean? {
-                if (role == 3) session.searchFeedback.touch(host, event)
-                return null
-            }
+            override fun interceptNavigationTouch(host: View, event: android.view.MotionEvent): Boolean? =
+                if (role == 3) session.searchDock.touch(host, event, session.searchFeedback) else null
+            override fun animatedBarLayout(base: AdapterBarLayout?, width: Int, height: Int) =
+                if (role == 3) session.searchDock.layout else base
             override fun onHostDetached() {
                 scene.onHostDetached()
                 if (role == 3) session.searchFeedback.reset()
