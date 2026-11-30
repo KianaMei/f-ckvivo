@@ -187,6 +187,28 @@ def version_tuple(v: str) -> tuple[int, ...] | None:
     return tuple(int(x) for x in nums[:5])
 
 
+def _is_pre_tag(v: str) -> bool:
+    vl = norm_ver(v).lower()
+    return any(k in vl for k in ("alpha", "beta", "rc", "dev", "preview", "snapshot"))
+
+
+def _base_numeric_tuple(v: str) -> tuple[int, ...] | None:
+    core = re.split(r"[-+]", norm_ver(v), maxsplit=1)[0]
+    nums = re.findall(r"\d+", core)
+    if not nums:
+        return None
+    return tuple(int(x) for x in nums[:5])
+
+
+def is_newer_prerelease(pre_ver: str, base_ver: str | None, pre_vc: int | None = None, base_vc: int | None = None) -> bool:
+    """Compare a prerelease against baseline: never re-flag a prerelease of an already-reviewed stable version."""
+    if base_ver and not _is_pre_tag(base_ver):
+        pt, bt = _base_numeric_tuple(pre_ver), _base_numeric_tuple(base_ver)
+        if pt and bt and pt <= bt:
+            return False
+    return is_newer_version(pre_ver, base_ver, pre_vc, base_vc)
+
+
 def is_newer_version(remote_ver: str, base_ver: str | None, remote_vc: int | None = None, base_vc: int | None = None) -> bool:
     if remote_vc is not None and base_vc is not None:
         if remote_vc > base_vc:
@@ -433,7 +455,7 @@ def check_github_source(src: dict[str, Any], baseline: dict[str, Any], token: st
                 result["latest_prerelease_date"] = ppub
                 result["latest_prerelease_url"] = pre.get("html_url", "")
                 result["latest_prerelease_notes"] = (pre.get("body") or "").strip()[:2500]
-                if result["status"] != "UPDATE_RELEASE" and is_newer_version(
+                if result["status"] != "UPDATE_RELEASE" and is_newer_prerelease(
                     pt_vn if pt_vc is not None else ptag, eff_base_ver, pt_vc, eff_base_vc if pt_vc is not None else None
                 ):
                     if not stable or ppub >= (stable.get("published_at") or "")[:10]:
@@ -489,7 +511,7 @@ def check_xposed_repo_source(src: dict[str, Any], baseline: dict[str, Any], toke
         result["latest_prerelease"] = ptag
         result["latest_prerelease_date"] = ppub
         result["latest_prerelease_notes"] = (pre.get("body") or "").strip()[:2500]
-        if result["status"] != "UPDATE_RELEASE" and is_newer_version(p_vn, base_ver, p_vc, base_vc):
+        if result["status"] != "UPDATE_RELEASE" and is_newer_prerelease(p_vn, base_ver, p_vc, base_vc):
             if not stable or ppub >= (stable.get("published_at") or "")[:10]:
                 result["status"] = "UPDATE_PRERELEASE"
 
@@ -775,27 +797,50 @@ def render_markdown_report(report: dict[str, Any], only_changed: bool = False) -
     return "\n".join(lines) + "\n"
 
 
+def filter_entries(entries: list[dict[str, Any]], args: argparse.Namespace, device_pkgs: dict[str, Any]) -> list[dict[str, Any]]:
+    out = list(entries)
+    if getattr(args, "category", None):
+        cats = set(args.category)
+        out = [e for e in out if e["category"] in cats]
+    if getattr(args, "id", None):
+        ids = set(args.id)
+        out = [e for e in out if e["id"] in ids]
+    if getattr(args, "target", None):
+        targets = [t.lower() for t in args.target]
+        out = [
+            e
+            for e in out
+            if e.get("target_module")
+            and any(t == e["target_module"].lower() or t in e["target_module"].lower() for t in targets)
+        ]
+    if getattr(args, "scope", None):
+        scopes = [s.lower() for s in args.scope]
+        out = [
+            e
+            for e in out
+            if any(
+                any(s == sc.lower() or s in sc.lower() for s in scopes)
+                for sc in (e.get("scope") or [])
+            )
+        ]
+    if getattr(args, "enabled_only", False):
+        out = [
+            e
+            for e in out
+            if (e.get("package") in device_pkgs and device_pkgs[e["package"]].get("enabled") == "enabled")
+            or any(p in device_pkgs and device_pkgs[p].get("enabled") == "enabled" for p in (e.get("alt_packages") or []))
+            or e["category"] == "upstream-derived"
+        ]
+    return out
+
+
 def cmd_scan(args: argparse.Namespace) -> int:
     reg = load_registry(Path(args.registry))
     token = get_github_token()
     device_state = load_device_state()
     device_pkgs = device_state.get("packages") or {}
 
-    entries = reg["entries"]
-    if args.category:
-        cats = set(args.category)
-        entries = [e for e in entries if e["category"] in cats]
-    if args.id:
-        ids = set(args.id)
-        entries = [e for e in entries if e["id"] in ids]
-    if args.enabled_only:
-        entries = [
-            e
-            for e in entries
-            if (e.get("package") in device_pkgs and device_pkgs[e["package"]].get("enabled") == "enabled")
-            or any(p in device_pkgs and device_pkgs[p].get("enabled") == "enabled" for p in (e.get("alt_packages") or []))
-            or e["category"] == "upstream-derived"
-        ]
+    entries = filter_entries(reg["entries"], args, device_pkgs)
 
     if not entries:
         print("没有匹配到任何注册表条目。", file=sys.stderr)
@@ -863,7 +908,17 @@ def cmd_inspect(args: argparse.Namespace) -> int:
     device_pkgs = (load_device_state().get("packages") or {})
     diffs_dir = CACHE_ROOT / "diffs"
 
-    for eid in args.ids:
+    target_ids: list[str] = list(args.ids or [])
+    if getattr(args, "target", None) or getattr(args, "scope", None):
+        matched = filter_entries(reg["entries"], args, device_pkgs)
+        for e in matched:
+            if e["id"] not in target_ids:
+                target_ids.append(e["id"])
+    if not target_ids:
+        print("请提供条目 id，或使用 --target / --scope 按战线/宿主包名批量审查。", file=sys.stderr)
+        return 1
+
+    for eid in target_ids:
         entry = by_id.get(eid)
         if not entry:
             print(f"[ERR] 未找到 id={eid}", file=sys.stderr)
@@ -1056,6 +1111,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp_scan = sub.add_parser("scan", help="并发扫描所有上游版本与提交")
     sp_scan.add_argument("--category", action="append", choices=list(CATEGORY_LABELS.keys()), help="按分类过滤（可多次传入）")
     sp_scan.add_argument("--id", action="append", help="按条目 id 过滤（可多次传入）")
+    sp_scan.add_argument("--target", action="append", help="按目标战线过滤（子串匹配，如 nuke / xhook / liquidtab / vivo-workbench）")
+    sp_scan.add_argument("--scope", action="append", help="按宿主包名过滤（子串匹配，如 com.ss.android.ugc.aweme / com.twitter.android）")
     sp_scan.add_argument("--only-changed", action="store_true", help="Markdown 表格仅展示有更新/异常条目")
     sp_scan.add_argument("--enabled-only", action="store_true", help="仅扫设备已启用模块与全部上游二改模块")
     sp_scan.add_argument("--format", choices=["md", "json"], default="md", help="输出格式")
@@ -1063,7 +1120,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp_scan.add_argument("--no-save", action="store_true", help="不写入 cache/upstream-radar/latest-report.*")
 
     sp_insp = sub.add_parser("inspect", help="深度查看指定条目的 Release Notes / 提交 / 变更文件")
-    sp_insp.add_argument("ids", nargs="+", help="条目 id 列表")
+    sp_insp.add_argument("ids", nargs="*", help="条目 id 列表（与 --target / --scope 至少给其一）")
+    sp_insp.add_argument("--target", action="append", help="按目标战线批量展开审查（如 --target nuke 会展开全部抖音生态）")
+    sp_insp.add_argument("--scope", action="append", help="按宿主包名批量展开审查（如 --scope com.ss.android.ugc.aweme）")
     sp_insp.add_argument("--fetch-diff", action="store_true", help="将 GitHub compare diff 保存到 cache/upstream-radar/diffs/<id>.patch")
 
     sp_sync = sub.add_parser("sync-forks", help="快进更新 forks/ 下干净的只读参考仓")

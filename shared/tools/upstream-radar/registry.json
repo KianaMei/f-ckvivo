@@ -993,12 +993,161 @@
         "version": "1.7.8",
         "version_code": 30,
         "reviewed_at": "2026-11-30",
-        "notes": "核实 nuke 0.1.24 已 100% 融合 1.7.8 核心特性（19 项单测全过）"
+        "notes": "核实 nuke 0.1.24 已 100% 融合 1.7.8 核心特性（19 项单测全过）",
+        "commit": "58b07e2f42"
       },
       "sources": [
         {
+          "type": "github",
+          "repo": "1zzzzzlll/douyim",
+          "branch": "master",
+          "check_releases": true,
+          "include_prerelease": false
+        },
+        {
           "type": "xposed_repo",
           "pkg": "com.zz.douyin"
+        }
+      ]
+    },
+    {
+      "id": "ref-nuke-douyinenhancer",
+      "name": "抖柚 DouyinEnhancer (抖音增强 · 融合源)",
+      "category": "original-reference",
+      "target_module": "upstream-derived/nuke",
+      "package": "io.github.twyora.douyinenhancer",
+      "scope": [
+        "com.ss.android.ugc.aweme"
+      ],
+      "fusion_role": "fuse",
+      "baseline": {
+        "version": "0.0.0",
+        "reviewed_at": "2026-11-30",
+        "notes": "新纳入抖音全生态雷达：含切换内容保留倍速、限时日常保存解限、评论语音下载、隐藏关注防误触、自定义混淆映射表，待评估融合进 nuke"
+      },
+      "sources": [
+        {
+          "type": "github",
+          "repo": "twyora/DouyinEnhancer",
+          "branch": "main",
+          "check_releases": true,
+          "include_prerelease": false
+        },
+        {
+          "type": "xposed_repo",
+          "pkg": "io.github.twyora.douyinenhancer"
+        }
+      ]
+    },
+    {
+      "id": "ref-nuke-douyinnocrop",
+      "name": "抖音不裁剪 DouyinNoCrop (原始比例/API 102 热重载 · 融合源)",
+      "category": "original-reference",
+      "target_module": "upstream-derived/nuke",
+      "package": "io.github.dunxuan.douyinnocrop",
+      "scope": [
+        "com.ss.android.ugc.aweme"
+      ],
+      "fusion_role": "fuse",
+      "baseline": {
+        "version": "0.0.0",
+        "reviewed_at": "2026-11-30",
+        "notes": "新纳入抖音全生态雷达：视频/图文按原始比例完整显示不裁剪 + API 102 autoHotReload 参考，待评估融合进 nuke"
+      },
+      "sources": [
+        {
+          "type": "github",
+          "repo": "dunxuan/io.github.dunxuan.douyinnocrop",
+          "branch": "master",
+          "check_releases": false
+        },
+        {
+          "type": "xposed_repo",
+          "pkg": "io.github.dunxuan.douyinnocrop"
+        }
+      ]
+    },
+    {
+      "id": "ref-nuke-douyinspark",
+      "name": "抖音续火花cc DouyinSpark (自动续火 · 融合源)",
+      "category": "original-reference",
+      "target_module": "upstream-derived/nuke",
+      "package": "io.github.tiantong007.douyinspark",
+      "scope": [
+        "com.ss.android.ugc.aweme"
+      ],
+      "fusion_role": "fuse",
+      "baseline": {
+        "version": "0.0.0",
+        "reviewed_at": "2026-11-30",
+        "notes": "新纳入抖音全生态雷达：定时唤醒、运行静音、待燃补发与进度看板，供 nuke AutoStreak 参考融合"
+      },
+      "sources": [
+        {
+          "type": "github",
+          "repo": "tiantong007/io.github.tiantong007.douyinspark",
+          "branch": "main",
+          "check_releases": true,
+          "include_prerelease": false
+        },
+        {
+          "type": "xposed_repo",
+          "pkg": "io.github.tiantong007.douyinspark"
+        }
+      ]
+    },
+    {
+      "id": "ref-nuke-sparkflame",
+      "name": "星火燎原 SparkFlame (抖音自动续火 · 融合源)",
+      "category": "original-reference",
+      "target_module": "upstream-derived/nuke",
+      "package": "io.github.worldmargin.sparkflame",
+      "scope": [
+        "com.ss.android.ugc.aweme"
+      ],
+      "fusion_role": "fuse",
+      "baseline": {
+        "version": "0.0.0",
+        "reviewed_at": "2026-11-30",
+        "notes": "新纳入抖音全生态雷达：自动续火花与日志降噪/拉起策略参考"
+      },
+      "sources": [
+        {
+          "type": "github",
+          "repo": "WorldMargin/SparkFlame",
+          "branch": "main",
+          "check_releases": true,
+          "include_prerelease": false
+        },
+        {
+          "type": "xposed_repo",
+          "pkg": "io.github.worldmargin.sparkflame"
+        }
+      ]
+    },
+    {
+      "id": "ref-vivo-fucsuperx",
+      "name": "FucSuperX (OriginOS 7 原子岛 & 系统液态玻璃模块)",
+      "category": "original-reference",
+      "target_module": "original-modules/origin-tweaks",
+      "package": null,
+      "scope": [
+        "com.android.systemui"
+      ],
+      "fusion_role": "reference",
+      "baseline": {
+        "version": "v3.6",
+        "commit": "c67b3733e9",
+        "reviewed_at": "2026-11-30",
+        "notes": "GPL-3.0 专为 OriginOS 7 打造的原子岛玻璃材质、控制中心/通知中心系统液态玻璃调节、背景模糊与通知中心横屏分栏参考"
+      },
+      "sources": [
+        {
+          "type": "github",
+          "repo": "LuZe0y/FucSuperX",
+          "branch": "main",
+          "check_releases": true,
+          "include_prerelease": false
         }
       ]
     },
@@ -1637,7 +1786,7 @@
     },
     {
       "id": "native-fplus",
-      "name": "Freedom+ (抖音老模块)",
+      "name": "Freedom+ / FreedomPlus (抖音增强 · 融合源)",
       "category": "native-installed",
       "target_module": "upstream-derived/nuke",
       "package": "io.github.fplus",
@@ -1649,13 +1798,15 @@
         "version": "1.3.6",
         "version_code": 142,
         "reviewed_at": "2026-11-27",
-        "notes": "已由 nuke 替代，保留对照"
+        "notes": "已由 nuke 替代，开源活跃维护分支 hsien926/FreedomPlus 纳入融合监控（最新 v1.4.0，含沉浸防误触 PR 等）"
       },
       "sources": [
         {
-          "type": "manual",
-          "url": "",
-          "hint": "非 Xposed Repo 分发（已停更/仅留对照）"
+          "type": "github",
+          "repo": "hsien926/FreedomPlus",
+          "branch": "main",
+          "check_releases": true,
+          "include_prerelease": false
         }
       ]
     },

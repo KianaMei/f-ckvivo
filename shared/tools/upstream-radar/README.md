@@ -29,8 +29,13 @@ python shared/tools/upstream-radar/radar.py scan --only-changed
 # 按分类过滤（upstream-derived / original-reference / native-installed / framework-infra）
 python shared/tools/upstream-radar/radar.py scan --category upstream-derived --category native-installed
 
-# 3. 深度查看某条目的 Release Notes / 提交记录 / 变更文件，并拉取完整 diff 供代码级融合分析
-python shared/tools/upstream-radar/radar.py inspect liquidtab-mine bili-innocent ref-nuke-doula --fetch-diff
+# 按目标战线或宿主包名联扫整个同生态竞品矩阵（如巡检抖音必须联扫 Nuke + Doula + 抖仙人 + 抖柚 + FreedomPlus 等全部抖音模块）
+python shared/tools/upstream-radar/radar.py scan --target nuke
+python shared/tools/upstream-radar/radar.py scan --scope com.ss.android.ugc.aweme
+
+# 3. 深度查看某条目或整条战线的 Release Notes / 提交记录 / 变更文件，并拉取完整 diff 供代码级融合分析
+python shared/tools/upstream-radar/radar.py inspect liquidtab-mine bili-innocent --fetch-diff
+python shared/tools/upstream-radar/radar.py inspect --target nuke --fetch-diff
 
 # 4. 快进同步 forks/ 下干净的只读参考仓（自动跳过脏目录与 local/* 分支）
 python shared/tools/upstream-radar/radar.py sync-forks
