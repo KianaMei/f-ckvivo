@@ -18,7 +18,7 @@ import io.github.libxposed.api.XposedModuleInterface;
  */
 public final class LibXposedEntry extends XposedModule {
 
-    static final String VERSION = "0.1.1";
+    static final String VERSION = "0.1.2";
 
     private static volatile String sProcessName;
 

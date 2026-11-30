@@ -12,8 +12,8 @@ detect_toolchain 1
 
 build_dir="$project_dir/build"
 outputs_dir=${OUTPUT_DIR:-"$project_dir/dist"}
-version_code=${VERSION_CODE:-2}
-version_name=${VERSION_NAME:-0.1.1}
+version_code=${VERSION_CODE:-3}
+version_name=${VERSION_NAME:-0.1.2}
 
 keystore=${SIGNING_KEYSTORE:-"$SIGNING_DIR/vivoimagingunlocker.keystore"}
 ks_pass=${SIGNING_STORE_PASSWORD:-vivoimagingunlocker}

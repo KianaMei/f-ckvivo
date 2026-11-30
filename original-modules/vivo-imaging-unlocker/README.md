@@ -8,7 +8,7 @@
 |---|---|
 | 模块名称 | OriginOS 影像全解封（VivoImagingUnlocker） |
 | 包名 | `dev.ganvivo.imagingunlocker` |
-| 当前版本 | `0.1.1`（`versionCode=2`） |
+| 当前版本 | `0.1.2`（`versionCode=3`） |
 | 作用域（仅 2 个 App） | `com.android.camera`、`com.vivo.gallery`（**绝不勾选系统框架**） |
 | 签名 Keystore | `shared/signing/vivoimagingunlocker.keystore` |
 | 日志标签 | `VivoImagingUnlocker`（仅 logcat，零设备临时文件） |
@@ -23,10 +23,17 @@
   - 独立算法与编解码：`/odm/etc/camera/VideoLogLUT.cube` 原生存在、`init.svc.dolbycodec2=running`（杜比视界编码服务运行中）、HAL 元数据自带 `SupportStarrySkyPortrait`；
   - 前置双 `OV32D`：具备 `CUSTOM_CAMERA_SCENARIO_REMOSAIC`（32MP 高像素）；
   - 全部解封水印均已核实在本机 APK `assets/` 内自带完整渲染资产。
-- **硬件缺失或负向开关（严格排除、绝不强开）**：
+- **硬件/APK 缺失或负向开关（严格排除、绝不强开）**：
   - `V3+ / VS1` 独立影像芯片（`persist.vendor.vivo.imagingic.ver` 为空）：`displayICConfig` / `isSupportDisplayIC` 保持原厂 `false`；
   - 非本机物理镜头名（`Tele3P5x` / `Tele2P5x`）：绝不篡改 `isSupportCameraType`；
   - 前置 4K 录像：`OV32D` 实测 HAL 最大流宽为 `2560` 且 `media_profiles` `cameraId=1` 上限 `1080p@30`，保持 `frontCameraRecordMaxSize=1080`；
+  - **PD2545 Fold APK（`16.2.1.312`）未编入的类、模块与枚举（`0.1.2` 全量清理）**：
+    - `isSupportUsbHandle`：启动阶段 `AdditionManager.configGlobalAddition()` 反射创建 `UsbHandleDeviceAddition`（Fold APK 已裁剪该包，`0` 个类），强开会导致每次冷启动/三方调起相机必现 `ClassNotFoundException` 闪退；
+    - `isSupportBirdFlowerDetect`：`PhotoFunctionApiImpl` / `AiAgentFunctionApiImpl` 会加载已被裁剪的 `BirdFlowerEnableAddition` 与 `BirdFlowerBlurUI`；
+    - `getExternalTeleVersion=2`：实机原厂已对 10 个模式开放 `Tele3xLongExternal`，但强升 `2` 会令 `StagePhotoFunctionApiImpl_Fold`、`StageVideoFunctionApiImpl_Fold` 等尝试反射已裁剪的 `ExternalTeleSelectGuideAdditionUI`；
+    - `humanities`、`tilt_shift`、`spatial_photo`、`spatial_video`：四个独立模式包与对应 `FunctionApiImpl` 均未编入 Fold DEX，`ServiceManager.getFunctionApi()` 返回 `null` 会导致切换模式 NPE；
+    - `ATTITUDE_PHOTO` / `HUMANITIES_SIMPLE_BORDER_IQOO` 水印 ID：不在 `WMTmplID` 枚举中，`WMTmplID.valueOf()` 会抛 `IllegalArgumentException`；
+    - `sceneryConfiguration`：PD2545 原厂已是 `V5`（原生自带 `isSupportSceneryPro`、`isSupportAdvancedRaw`、`isSupportMovieSize`、`isSupportForceOpenTripodMode`），不再降级回 `V4`。
   - 相册负向/付费/降级开关：`100054`（AIGC 付费）、`100057`（强制 AI 编辑水印，已核实 `ov.c` 控制 `settings_default_AIEditorMark`）、`100026`（减弱动效）、`100021`（跳过最佳人像算法）、`100014`（温升体验降频）、`100070`（低端隐藏 4K 动图提示）、`500014`（默认动效）；
   - 相册当前固件不可用或已下线开关：
     - `500021`（相册 AI Agent 2.0 / 灵感修图「AI 助手大模型」）：原厂仅放行国内 **vivo X500 / X500 Pro / X500 Pro Max**（`PD2609` / `PD2608` / `PD2602`）；X Fold6 当前固件同时受限于三道硬门槛：① `on-device-ai.vivo.com.cn/deploy/get` 按 `mdName` 白名单对 `algo_agent_photo_edit` / `algo_agent_vg_common_0_6B` 返回空数组；② 本机缺 `/vendor/camera3rd/nti/model.json` 模型安装注册表；③ 本机 `/system/app/Vivo3rdAlgoService/Vivo3rdAlgoService.apk` 与 `/vendor/lib64/libvivo.vas.*.so` 均未编入 `agent-engine` / `agent-seedlpr` 服务端后端（原生「相册 Agent 搜索 `100065`」本身就在 X Fold6 白名单内，不受影响）；
@@ -38,11 +45,11 @@
 
 | 分组 | Settings.Global Key | 作用域 | 解封内容 |
 |---|---|---|---|
-| 1. 相机全系限定水印 | `ganvivo_img_cam_watermark` | `com.android.camera` | 原生 27 款基础上追加 APK 内实存资产的 19 款水印（`LIVE_4K`、2026 迪士尼五大联名、2025 迪士尼/疯狂动物城、罗小黑、周杰伦《晴天》、iQOO 定制 5 款、S 系列柔光环 3 款、态度、印度婚礼）+ 落日/胶片水印 |
-| 2. 人文街拍 V3 & 影调 | `ganvivo_img_cam_humanities` | `com.android.camera` | 人文街拍相机 V3（上滑/更多双入口 + 三摄全焦段 + 调色盘 + 快拍对焦）、蔡司移轴 V2 深度对焦、后置人像补齐「光影人像 `portrait_shadow`」、风光全量 BIT 影调、专业模式富士 NC、CCVB LUT v3、电影人像 LUT v7、视频胶片影调与多风格 |
+| 1. 相机全系限定水印 | `ganvivo_img_cam_watermark` | `com.android.camera` | 原生 27 款基础上追加 APK 与 `WMTmplID` 均已核实的 17 款水印（`LIVE_4K`、2026 迪士尼五大联名、2025 迪士尼/疯狂动物城、罗小黑、周杰伦《晴天》、iQOO 定制 4 款、S 系列柔光环 3 款、印度婚礼）+ 落日/胶片水印 |
+| 2. 大师影调与电影色彩 | `ganvivo_img_cam_humanities` | `com.android.camera` | 后置人像补齐「光影人像 `portrait_shadow`」、专业模式补齐 `STYLE_ADVANCE_V1`（富士 NC）、风光保留原厂 V4 与 Remosaic 分支、CCVB LUT v3、电影人像 LUT v7、ARRI 视频胶片与多风格、人像 EIS 与风光/快摄 ISO 扩展 |
 | 3. 专业视频 LOG / DCG HDR | `ganvivo_img_cam_pro_video` | `com.android.camera` | 专业模式 V4、专业视频 LOG V2 + HDR 下 LUT 监看 + 三摄 SAT 切换、DCG HDR（`V23_1→V23_2`）、4K120 杜比/LOG、APV LOG 编码、高帧率 ISO 扩展、RAW 保存模式、4K60 录像切镜、延时 4K SAT、视频虚化美颜同开、音频空间降噪与主摄 8K |
-| 4. 风光 Pro & 拍照 AI | `ganvivo_img_cam_photo_ai` | `com.android.camera` | `SceneryConfiguration` V5→V4（解封风光专业模式 + SuperRAW + 长焦地平线矫正）、艺术月亮、星空人像、烟花人像/观鸟花卉识别、AI 动态照片（P3 色域 + XDR + 5 帧抓拍）、前置 32MP 人像高像素、全模式等效焦距、USB 手柄与抓拍 V9 |
-| 5. 空间照片/视频 & 25MP | `ganvivo_img_cam_experimental` | `com.android.camera` | 空间照片/空间视频 V2（基于主摄+超广角双摄标定）+ 拍照/风光 25MP 融合输出（独立开关，异常可一键单关） |
+| 4. 星空人像 / 艺术月亮 / AI 动态照片 | `ganvivo_img_cam_photo_ai` | `com.android.camera` | 艺术月亮、星空人像、烟花人像、AI 动态照片（P3 色域 + XDR + 5 帧抓拍）、前置 32MP 人像高像素、前置夜景推荐与圆环变焦、长焦画中画与全模式等效焦距、抓拍 V9（保留原厂风光 `V5` Pro/RAW/三脚架） |
+| 5. 25MP 高解析融合 | `ganvivo_img_cam_experimental` | `com.android.camera` | 拍照与风光模式开放 25MP 融合输出（独立开关，异常可一键单关；已排除未编入 Fold APK 的空间相机） |
 | 6. 相册核心开关 28 项 | `ganvivo_img_gal_switches` | `com.vivo.gallery` | `CommonSwitchDataManager` 精准放行 28 项正向能力：全量 BIT 影调（`500017` 大师日光/大师夜景/理光正负片/富士 CC&NC/人文银盐）、晴天影调与拼图音乐（`500022/500023`）、LOG 监看（`100063`）、杜比视界编辑（`100033`）、原画质（`100051`）、AI 构图/风格（`100058/100068`）、定制美颜/一键换妆（`100055/100003`）、去摩尔纹/炫光减弱/证照隐私（`100009/500005/500018`）、空间视效 3D/4D（`100067/100069`）、动态贴纸/描边/Live 涂鸦（`100066/100071/100072`）等 |
 | 7. 相册 7.0 全系限定水印 | `ganvivo_img_gal_watermarks` | `com.vivo.gallery` | `WatermarkTemplatesUtils7` 解除机型白名单与时间过期限制，解封蔡司蓝标内嵌（`BLUE_ZEISS_INSIDE_PHOTO`）、迪士尼 2026 五款、迪士尼 2025、`LIVE_4K`，并自动合入本机相册内置的罗小黑、周杰伦《晴天》、CMF、iQOO 参数及海外限定模板 |
 
@@ -72,4 +79,4 @@
 sh original-modules/vivo-imaging-unlocker/build.sh
 ```
 
-产物输出至 `original-modules/vivo-imaging-unlocker/dist/VivoImagingUnlocker-0.1.1.apk`（不入库）。安装后在 LSPosed 仅勾选「相机」与「相册」，划掉后台重开即可，**无需重启手机**。
+产物输出至 `original-modules/vivo-imaging-unlocker/dist/VivoImagingUnlocker-0.1.2.apk`（不入库）。安装后在 LSPosed 仅勾选「相机」与「相册」，划掉后台重开即可，**无需重启手机**。

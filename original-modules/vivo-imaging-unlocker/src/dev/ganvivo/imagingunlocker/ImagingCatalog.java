@@ -59,7 +59,7 @@ final class ImagingCatalog {
                     SCOPE_CAMERA,
                     FeatureSwitches.KEY_CAM_WATERMARK,
                     "全系限定与联名水印",
-                    "补齐 19 款本机内置限定、联名与跨系列水印",
+                    "补齐 17 款本机内置限定、联名与跨系列水印",
                     null,
                     UiKit.ICON_WATERMARK,
                     UiKit.ACCENT_CORAL,
@@ -69,24 +69,24 @@ final class ImagingCatalog {
                     new String[] {
                             "2026 迪士尼五大联名、2025 迪士尼与疯狂动物城限定边框",
                             "罗小黑、周杰伦《晴天》、4K 动态照片水印与落日/胶片水印",
-                            "iQOO 定制 5 款、S 系列柔光环 3 款、态度与旅拍限定样式"
+                            "iQOO 定制 4 款、S 系列柔光环 3 款与旅拍限定样式"
                     }
             ),
             new FeatureGroup(
                     SCOPE_CAMERA,
                     FeatureSwitches.KEY_CAM_HUMANITIES,
-                    "人文街拍 V3 与大师影调",
-                    "开启完整街拍相机、移轴对焦与全套电影色彩风格",
+                    "大师影调与电影风格",
+                    "解锁后置光影人像、专业模式富士 NC 与录像胶片多风格",
                     null,
                     UiKit.ICON_STREET,
                     UiKit.ACCENT_INDIGO,
                     UiKit.ACCENT_INDIGO_BG,
-                    new String[] { "人文街拍 V3", "蔡司移轴 V2", "光影人像", "富士 NC / 电影 LUT" },
-                    "取景框底部上滑 / 更多 › 人文街拍、移轴；人像与风光顶部影调栏",
+                    new String[] { "光影人像", "富士 NC", "电影 LUT", "视频胶片" },
+                    "人像 / 专业 / 录像 › 顶部影调与电影风格栏",
                     new String[] {
-                            "人文街拍 V3：支持上滑与「更多」双入口、三摄全焦段、调色盘与快拍对焦",
-                            "蔡司移轴 V2 深度对焦，支持后置三摄焦段自由切换",
-                            "人像补齐「光影人像」，风光开放全量影调，专业模式支持富士 NC 与电影 LUT"
+                            "人像补齐「光影人像」，风光保留原厂 V4 与 Remosaic 影调分支",
+                            "专业模式支持富士 NC 与大师影调，CCVB LUT 升级 v3、电影人像 LUT 升级 v7",
+                            "录像开放 ARRI 胶片色彩与多风格影调，支持人像 EIS 与风光/快摄 ISO 扩展"
                     }
             ),
             new FeatureGroup(
@@ -109,34 +109,34 @@ final class ImagingCatalog {
             new FeatureGroup(
                     SCOPE_CAMERA,
                     FeatureSwitches.KEY_CAM_PHOTO_AI,
-                    "风光专业 Pro 与星空人像",
-                    "解锁风光专业控制、艺术月亮、星空人像与 AI 动态照片",
+                    "星空人像、艺术月亮与 AI 动态照片",
+                    "解锁艺术月亮、星空人像、P3+XDR 动态照片与抓拍 V9（保留原厂风光 V5）",
                     null,
                     UiKit.ICON_MOUNTAIN,
                     UiKit.ACCENT_EMERALD,
                     UiKit.ACCENT_EMERALD_BG,
-                    new String[] { "风光 Pro", "SuperRAW", "星空人像", "艺术月亮", "AI 动态照片" },
-                    "风光 › 专业切换（Pro）；拍照 / 夜景 › 顶部功能栏与焦段环",
+                    new String[] { "星空人像", "艺术月亮", "AI 动态照片", "32MP 前置", "抓拍 V9" },
+                    "风光 / 夜景 / 拍照 › 顶部功能栏与焦段环",
                     new String[] {
-                            "风光专业模式解锁手动参数、SuperRAW 与长焦地平线矫正",
-                            "开启艺术月亮、星空人像、烟花人像与观鸟/花卉智能识别",
-                            "AI 动态照片支持 P3 广色域、XDR 与 5 帧抓拍，前置人像开放 32MP 高像素"
+                            "开启艺术月亮、星空人像与烟花人像智能识别（风光保留原厂 V5 Pro/RAW/三脚架）",
+                            "AI 动态照片支持 P3 广色域、XDR 与 5 帧抓拍，开放动态对焦标尺与全模式等效焦距",
+                            "前置人像开放 32MP 高像素、圆环变焦与夜景推荐，支持长焦画中画与抓拍 V9"
                     }
             ),
             new FeatureGroup(
                     SCOPE_CAMERA,
                     FeatureSwitches.KEY_CAM_EXPERIMENTAL,
-                    "空间影像与 25MP 融合输出",
-                    "基于主摄与超广角双摄标定的空间照片、空间视频及 25MP",
+                    "25MP 高解析融合输出",
+                    "拍照与风光模式开放 2500 万像素高解析融合档位",
                     "扩展项",
                     UiKit.ICON_SPATIAL,
                     UiKit.ACCENT_TEAL,
                     UiKit.ACCENT_TEAL_BG,
-                    new String[] { "空间照片 V2", "空间视频 V2", "25MP 融合" },
-                    "更多 › 空间照片 / 空间视频；拍照与风光 › 顶部分辨率切换",
+                    new String[] { "25MP 融合", "高解析拍照" },
+                    "拍照 / 风光 › 顶部分辨率切换",
                     new String[] {
-                            "使用主摄 + 超广角双摄拍摄空间照片与空间视频",
-                            "拍照与风光模式新增 2500 万像素高解析融合档位",
+                            "拍照与风光模式新增 2500 万像素高解析融合输出档位",
+                            "Fold 版原厂相机 APK 未编入空间相机组件，已严格排除以免异常",
                             "作为独立扩展开关，如遇场景不需要可随时单独关闭"
                     }
             )
@@ -271,28 +271,14 @@ final class ImagingCatalog {
                     SCOPE_CAMERA,
                     "全系限定、联名与落日/胶片水印",
                     "相机右上角设置 › 水印",
-                    "在原厂水印基础上直接新增 19 款联名、iQOO 定制与 S 系列柔光环水印",
+                    "在原厂水印基础上直接新增 17 款联名、iQOO 定制与 S 系列柔光环水印",
                     null
             ),
             new EntryItem(
                     SCOPE_CAMERA,
-                    "人文街拍相机 V3",
-                    "取景框底部上滑 / 更多 › 人文街拍",
-                    "支持后置三摄全焦段、调色盘、快拍对焦与街拍测距提示",
-                    null
-            ),
-            new EntryItem(
-                    SCOPE_CAMERA,
-                    "蔡司移轴 V2",
-                    "更多 › 移轴",
-                    "升级 V2 深度对焦移轴，支持后置主摄、超广角与 3x 长焦",
-                    null
-            ),
-            new EntryItem(
-                    SCOPE_CAMERA,
-                    "光影人像、风光影调与电影 LUT",
-                    "人像 / 风光 / 专业 / 录像 › 顶部影调与风格",
-                    "人像补齐「光影人像」，风光与专业模式补齐大师影调与富士 NC，录像补齐胶片多风格",
+                    "光影人像、专业富士 NC 与电影 LUT",
+                    "人像 / 专业 / 录像 › 顶部影调与风格",
+                    "人像补齐「光影人像」，专业模式补齐富士 NC 与大师影调，录像补齐 ARRI 胶片与多风格",
                     null
             ),
             new EntryItem(
@@ -304,22 +290,15 @@ final class ImagingCatalog {
             ),
             new EntryItem(
                     SCOPE_CAMERA,
-                    "风光专业模式（Pro）与 SuperRAW",
-                    "风光 › 顶部 Pro 切换",
-                    "开启风光专业手动参数、SuperRAW 与长焦地平线矫正",
-                    null
-            ),
-            new EntryItem(
-                    SCOPE_CAMERA,
                     "艺术月亮、星空人像与 AI 动态照片",
                     "风光 / 夜景 / 拍照 › 顶部功能栏",
-                    "包含星空人像、艺术月亮、烟花/观鸟识别、P3+XDR 动态照片及前置 32MP 人像高像素",
+                    "包含星空人像、艺术月亮、烟花人像、P3+XDR 动态照片、前置 32MP 人像及抓拍 V9（保留风光 V5 原厂 Pro/RAW）",
                     null
             ),
             new EntryItem(
                     SCOPE_CAMERA,
-                    "空间照片/视频与 25MP 融合",
-                    "更多 › 空间照片 / 空间视频 · 拍照 › 分辨率",
+                    "25MP 高解析融合",
+                    "拍照 / 风光 › 顶部分辨率",
                     "由独立扩展开关控制，随时可单独关闭而不影响其他功能",
                     null
             )

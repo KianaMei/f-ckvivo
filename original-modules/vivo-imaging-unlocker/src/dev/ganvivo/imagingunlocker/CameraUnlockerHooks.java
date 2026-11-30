@@ -3,7 +3,6 @@ package dev.ganvivo.imagingunlocker;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -24,7 +23,8 @@ import io.github.libxposed.api.XposedModule;
 final class CameraUnlockerHooks {
 
     /**
-     * 已逐一核实存在于实机 VivoCamera.apk/assets/ 的隐藏/限定水印模板 ID（+20 款）。
+     * 已逐一核实存在于实机 VivoCamera.apk（assets/ 与 WMTmplID 枚举）的隐藏/限定水印模板 ID（+17 款）。
+     * 已排除枚举中不存在的 ATTITUDE_PHOTO 与 HUMANITIES_SIMPLE_BORDER_IQOO（避免 WMTmplID.valueOf 抛异常）。
      */
     private static final String[] EXTRA_CAMERA_WATERMARKS = new String[] {
             "LIVE_4K",
@@ -44,18 +44,13 @@ final class CameraUnlockerHooks {
             "BRAND_PHOTO_IQOO",
             "BORDER_ZEISS_TOP_IQOO",
             "MASTER_PHOTO_IQOO",
-            "HUMANITIES_SIMPLE_BORDER_IQOO",
             // S 系列柔光环水印
             "BORDER_PHOTO_AURALIGHT",
             "MASTER_PHOTO_AURALIGHT",
             "FEATURE_PHOTO_AURALIGHT",
             // 创意限定
-            "ATTITUDE_PHOTO",
             "BORDER_INDIA_WEDDING"
     };
-
-    private static final Set<String> REAR_LENS_TYPES = Collections.unmodifiableSet(
-            new LinkedHashSet<String>(Arrays.asList("SAT", "Wide", "Tele3xLong", "Master")));
 
     private CameraUnlockerHooks() {
     }
@@ -104,104 +99,14 @@ final class CameraUnlockerHooks {
                 FeatureSwitches.KEY_CAM_WATERMARK);
 
         // ============================================================
-        // 2. 人文街拍相机 V3 + 移轴 V2 + 全套大师影调/风格
+        // 2. 大师影调、电影 LUT 与录像多风格（humanities/tilt_shift 未编入 Fold APK，仅放行已编译模块）
         // ============================================================
-        count += hookMethod(module, cfgClass, "isSupportModule",
-                new Class<?>[] { boolean.class, String.class },
-                new XposedInterface.Hooker() {
-                    @Override
-                    public Object intercept(XposedInterface.Chain chain) throws Throwable {
-                        boolean isFront = ((Boolean) chain.getArg(0)).booleanValue();
-                        String mod = (String) chain.getArg(1);
-                        if (!isFront && mod != null) {
-                            if (FeatureSwitches.isEnabled(FeatureSwitches.KEY_CAM_HUMANITIES)
-                                    && ("humanities".equals(mod) || "tilt_shift".equals(mod))) {
-                                return Boolean.TRUE;
-                            }
-                            if (FeatureSwitches.isEnabled(FeatureSwitches.KEY_CAM_EXPERIMENTAL)
-                                    && ("spatial_photo".equals(mod) || "spatial_video".equals(mod))) {
-                                return Boolean.TRUE;
-                            }
-                        }
-                        return chain.proceed();
-                    }
-                });
-
-        count += hookMethod(module, cfgClass, "isModuleSupportCameraType",
-                new Class<?>[] { boolean.class, String.class, String.class },
-                new XposedInterface.Hooker() {
-                    @Override
-                    public Object intercept(XposedInterface.Chain chain) throws Throwable {
-                        boolean isFront = ((Boolean) chain.getArg(0)).booleanValue();
-                        String mod = (String) chain.getArg(1);
-                        String camType = (String) chain.getArg(2);
-                        if (!isFront && mod != null && camType != null) {
-                            if (FeatureSwitches.isEnabled(FeatureSwitches.KEY_CAM_HUMANITIES)
-                                    && ("humanities".equals(mod) || "tilt_shift".equals(mod))
-                                    && REAR_LENS_TYPES.contains(camType)) {
-                                return Boolean.TRUE;
-                            }
-                            if (FeatureSwitches.isEnabled(FeatureSwitches.KEY_CAM_EXPERIMENTAL)
-                                    && ("spatial_photo".equals(mod) || "spatial_video".equals(mod))
-                                    && ("Master".equals(camType) || "Wide".equals(camType))) {
-                                return Boolean.TRUE;
-                            }
-                        }
-                        return chain.proceed();
-                    }
-                });
-
-        count += hookMethod(module, cfgClass, "getNewMoreModuleOrder", new Class<?>[0],
-                new XposedInterface.Hooker() {
-                    @Override
-                    public Object intercept(XposedInterface.Chain chain) throws Throwable {
-                        Object orig = chain.proceed();
-                        if (!FeatureSwitches.isEnabled(FeatureSwitches.KEY_CAM_HUMANITIES)
-                                || !(orig instanceof String)) {
-                            return orig;
-                        }
-                        String s = (String) orig;
-                        if (!s.contains("humanities")) {
-                            return "humanities," + s;
-                        }
-                        return s;
-                    }
-                });
-
-        count += hookIntConst(module, cfgClass, "getHumanitiesVersion", 3,
-                FeatureSwitches.KEY_CAM_HUMANITIES);
-
-        count += hookMethod(module, cfgClass, "isSupportColorfulButton",
-                new Class<?>[] { boolean.class, String.class },
-                new XposedInterface.Hooker() {
-                    @Override
-                    public Object intercept(XposedInterface.Chain chain) throws Throwable {
-                        if (FeatureSwitches.isEnabled(FeatureSwitches.KEY_CAM_HUMANITIES)) {
-                            boolean isFront = ((Boolean) chain.getArg(0)).booleanValue();
-                            String mod = (String) chain.getArg(1);
-                            if ("humanities".equals(mod)) {
-                                return Boolean.valueOf(!isFront);
-                            }
-                        }
-                        return chain.proceed();
-                    }
-                });
-
-        count += hookBoolTrue(module, cfgClass, "isHumanitiesColorfulFilter",
-                FeatureSwitches.KEY_CAM_HUMANITIES);
-        count += hookBoolTrue(module, cfgClass, "isHumanitiesSupportFilmColorStyle",
-                FeatureSwitches.KEY_CAM_HUMANITIES);
-        count += hookBoolTrue(module, cfgClass, "isSupportHumanitySnapFocus",
-                FeatureSwitches.KEY_CAM_HUMANITIES);
-
         count += hookStringPredicateTrue(module, cfgClass, "isSupportFilterAndStyleIconChange",
-                FeatureSwitches.KEY_CAM_HUMANITIES, "humanities", "video");
-        count += hookStringPredicateTrue(module, cfgClass, "isSupportQuickVideoRecord",
-                FeatureSwitches.KEY_CAM_HUMANITIES, "humanities");
+                FeatureSwitches.KEY_CAM_HUMANITIES, "video");
         count += hookStringPredicateTrue(module, cfgClass, "isSupportPhotoEis",
-                FeatureSwitches.KEY_CAM_HUMANITIES, "humanities", "portrait");
+                FeatureSwitches.KEY_CAM_HUMANITIES, "portrait");
         count += hookStringPredicateTrue(module, cfgClass, "isSupportIsoExtend",
-                FeatureSwitches.KEY_CAM_HUMANITIES, "humanities", "scenery", "video_fast");
+                FeatureSwitches.KEY_CAM_HUMANITIES, "scenery", "video_fast");
 
         count += hookMethod(module, cfgClass, "isSupportPreviewReference",
                 new Class<?>[] { boolean.class, String.class },
@@ -210,7 +115,7 @@ final class CameraUnlockerHooks {
                     public Object intercept(XposedInterface.Chain chain) throws Throwable {
                         if (FeatureSwitches.isEnabled(FeatureSwitches.KEY_CAM_HUMANITIES)) {
                             String mod = (String) chain.getArg(1);
-                            if ("humanities".equals(mod) || "video".equals(mod)) {
+                            if ("video".equals(mod)) {
                                 return Boolean.TRUE;
                             }
                         }
@@ -218,23 +123,7 @@ final class CameraUnlockerHooks {
                     }
                 });
 
-        count += hookMethod(module, cfgClass, "isNeedShowDistanceTips",
-                new Class<?>[] { String.class, boolean.class },
-                new XposedInterface.Hooker() {
-                    @Override
-                    public Object intercept(XposedInterface.Chain chain) throws Throwable {
-                        if (FeatureSwitches.isEnabled(FeatureSwitches.KEY_CAM_HUMANITIES)) {
-                            String mod = (String) chain.getArg(0);
-                            boolean isFront = ((Boolean) chain.getArg(1)).booleanValue();
-                            if (!isFront && "humanities".equals(mod)) {
-                                return Boolean.TRUE;
-                            }
-                        }
-                        return chain.proceed();
-                    }
-                });
-
-        // 影调与滤镜列表升级：人像补齐「光影人像 portrait_shadow」，风光全量 BIT，专业模式补齐 STYLE_ADVANCE_V1
+        // 影调与滤镜列表升级：人像补齐「光影人像 portrait_shadow」，专业模式补齐 STYLE_ADVANCE_V1（scenery 保留原厂 V4 + Remosaic 分支）
         count += hookMethod(module, cfgClass, "getStyleVersion",
                 new Class<?>[] { String.class, boolean.class, String.class, Object[].class },
                 new XposedInterface.Hooker() {
@@ -268,11 +157,6 @@ final class CameraUnlockerHooks {
                                         }
                                         return list;
                                     }
-                                }
-                            } else if ("scenery".equals(mod)) {
-                                ArrayList<String> list = copyStringListField(styleDb, "STYLE_SCENERY_V4");
-                                if (list != null) {
-                                    return list;
                                 }
                             } else if ("advanced".equals(mod)) {
                                 ArrayList<String> list = copyStringListField(styleDb, "STYLE_ADVANCE_V1");
@@ -321,10 +205,6 @@ final class CameraUnlockerHooks {
 
         count += hookBoolTrue(module, cfgClass, "isSupportVideoMultiStyle",
                 FeatureSwitches.KEY_CAM_HUMANITIES);
-
-        count += hookEnumReturn(module, cfgClass, "getTiltShiftConf",
-                "com.android.camera.featureconfig.configuration.tiltShift.TiltShiftConfiguration",
-                "V2", cl, FeatureSwitches.KEY_CAM_HUMANITIES);
 
         // ============================================================
         // 3. 专业视频 LOG / DCG HDR / 高阶 Pro & 录像能力
@@ -434,42 +314,16 @@ final class CameraUnlockerHooks {
                 });
 
         // ============================================================
-        // 4. 风光专业 Pro / 星空人像 / 艺术月亮 / AI LivePhoto / 抓拍变焦
+        // 4. 星空人像 / 艺术月亮 / AI LivePhoto / 抓拍变焦（风光保留原厂 V5：已开启 SceneryPro + AdvancedRaw + 三脚架）
+        //    严格排除本机 APK 已裁剪类的门禁：isSupportUsbHandle（UsbHandleDeviceAddition）、
+        //    isSupportBirdFlowerDetect（BirdFlowerEnableAddition/BirdFlowerBlurUI）、
+        //    getExternalTeleVersion=2（ExternalTeleSelectGuideAdditionUI）
         // ============================================================
-        // SceneryConfiguration V5 -> V4：解封风光专业模式 SceneryPro + SuperRAW + 长焦地平线矫正
-        count += hookMethod(module, cfgClass, "sceneryConfiguration", new Class<?>[0],
-                new XposedInterface.Hooker() {
-                    @Override
-                    public Object intercept(XposedInterface.Chain chain) throws Throwable {
-                        if (FeatureSwitches.isEnabled(FeatureSwitches.KEY_CAM_PHOTO_AI)) {
-                            try {
-                                Class<?> scCls = Hooks.loadClassOrNull(
-                                        "com.android.camera.featureconfig.configuration.scenery.SceneryConfiguration", cl);
-                                Class<?> verCls = Hooks.loadClassOrNull(
-                                        "com.android.camera.featureconfig.configuration.scenery.SceneryConfiguration$VERSION", cl);
-                                if (scCls != null && verCls != null) {
-                                    @SuppressWarnings("unchecked")
-                                    Object v4 = Enum.valueOf((Class<Enum>) verCls, "V4");
-                                    Method build = Hooks.findMethodOrNull(scCls, "build", verCls);
-                                    if (build != null) {
-                                        return build.invoke(null, v4);
-                                    }
-                                }
-                            } catch (Throwable t) {
-                                Logx.w("Camera: sceneryConfiguration V4 failed", t);
-                            }
-                        }
-                        return chain.proceed();
-                    }
-                });
-
         count += hookBoolTrue(module, cfgClass, "isSupportArtMoon",
                 FeatureSwitches.KEY_CAM_PHOTO_AI);
         count += hookBoolTrue(module, cfgClass, "isSupportStarrySkyPortrait",
                 FeatureSwitches.KEY_CAM_PHOTO_AI);
         count += hookBoolTrue(module, cfgClass, "isSupportFireworksPortraitRecommend",
-                FeatureSwitches.KEY_CAM_PHOTO_AI);
-        count += hookBoolTrue(module, cfgClass, "isSupportBirdFlowerDetect",
                 FeatureSwitches.KEY_CAM_PHOTO_AI);
         count += hookBoolTrue(module, cfgClass, "isSupportAiLivephoto",
                 FeatureSwitches.KEY_CAM_PHOTO_AI);
@@ -479,13 +333,9 @@ final class CameraUnlockerHooks {
                 FeatureSwitches.KEY_CAM_PHOTO_AI);
         count += hookBoolTrue(module, cfgClass, "isSupportSelectZoomRatioAppearance",
                 FeatureSwitches.KEY_CAM_PHOTO_AI);
-        count += hookBoolTrue(module, cfgClass, "isSupportUsbHandle",
-                FeatureSwitches.KEY_CAM_PHOTO_AI);
         count += hookBoolTrue(module, cfgClass, "isSupportZoomCircleFront",
                 FeatureSwitches.KEY_CAM_PHOTO_AI);
         count += hookIntConst(module, cfgClass, "getLivePhotoCaptureCount", 5,
-                FeatureSwitches.KEY_CAM_PHOTO_AI);
-        count += hookIntConst(module, cfgClass, "getExternalTeleVersion", 2,
                 FeatureSwitches.KEY_CAM_PHOTO_AI);
         count += hookIntConst(module, cfgClass, "getDistanceValueVersion", 1,
                 FeatureSwitches.KEY_CAM_PHOTO_AI);
@@ -618,10 +468,8 @@ final class CameraUnlockerHooks {
                 });
 
         // ============================================================
-        // 5. 独立可切扩展项：空间照片/空间视频 V2 + 25MP 融合模式
+        // 5. 独立可切扩展项：25MP 融合模式（spatial_photo/spatial_video 未编入 Fold APK，已移除）
         // ============================================================
-        count += hookIntConst(module, cfgClass, "getSpatialCameraVersion", 2,
-                FeatureSwitches.KEY_CAM_EXPERIMENTAL);
         count += hookStringPredicateTrue(module, cfgClass, "isSupport25MP",
                 FeatureSwitches.KEY_CAM_EXPERIMENTAL, "photo", "scenery");
 
