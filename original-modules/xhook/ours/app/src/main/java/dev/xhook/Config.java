@@ -11,6 +11,9 @@ public final class Config {
     public static final String KEY_LARGE_SCREEN_DM_SPLIT = "large_screen_dm_split";
     public static final String KEY_GLASS_BOTTOM_NAV = "glass_bottom_nav";
     public static final String KEY_PERSISTENT_NAV = "persistent_nav";
+    public static final String KEY_SHARED_ELEMENT_TRANSITIONS = "shared_element_transitions";
+    public static final String KEY_LOGO_PULL_TO_REFRESH = "logo_pull_to_refresh";
+    public static final String KEY_OPEN_POST_LINKS_SETTING = "open_post_links_setting";
     public static final String KEY_PREVENT_JUMP_HOME = "prevent_jump_home";
     public static final String KEY_BROWSING_HISTORY = "browsing_history";
     public static final String KEY_SPAM_FILTER = "spam_filter";

@@ -78,6 +78,27 @@ public final class FeatureSwitchHook {
     public static final String NATIVE_HISTORY_TAB_SWITCH =
             "android_history_enabled";
 
+    /** 在 X 设置 → 时间线中暴露原生「打开帖子链接」选项（融合 Re:X 1.9.2，已在 X 12.46.1 DEX 核实）。 */
+    public static final String OPEN_POST_LINKS_SETTING_SWITCH =
+            "android_home_timeline_status_injections_opt_out_setting_enabled";
+
+    /** 图片/视频/帖子/FAB 共享元素无缝缩放过渡开关（融合 Re:X 1.9.2，5 键全部已在 X 12.46.1 DEX 核实）。 */
+    private static final Set<String> SHARED_ELEMENT_TRANSITION_SWITCHES = Collections.unmodifiableSet(
+            new HashSet<>(Arrays.asList(
+                    "android_xlite_shared_element_transitions_enabled",
+                    "android_xlite_shared_element_video_transitions_enabled",
+                    "android_xlite_shared_element_post_zoom_transitions_enabled",
+                    "android_xlite_shared_element_post_zoom_in_flight_enabled",
+                    "android_xlite_composer_fab_zoom_transition_enabled"
+            )));
+
+    /** 新版首页 X Logo 下拉刷新指示器开关（融合 Re:X 1.9.2，已在 X 12.46.1 DEX 核实）。 */
+    private static final Set<String> LOGO_PULL_TO_REFRESH_SWITCHES = Collections.unmodifiableSet(
+            new HashSet<>(Arrays.asList(
+                    "android_home_timeline_logo_pull_to_refresh_enabled",
+                    "android_home_timeline_logo_pull_to_refresh_finish_loop_pass_enabled"
+            )));
+
     /** 约 12.4 天（Integer.MAX_VALUE / 2），避免在毫秒时间戳加法中触发 int 溢出。 */
     public static final int FOREGROUND_REFRESH_TIMEOUT_MS = Integer.MAX_VALUE / 2;
 
@@ -273,6 +294,15 @@ public final class FeatureSwitchHook {
                 || PERSISTENT_BOTTOM_NAV_DM_SWITCH.equals(key)
                 || SETTINGS_REDESIGN_SWITCH.equals(key)) {
             return Runtime.bool(Config.KEY_PERSISTENT_NAV, true);
+        }
+        if (SHARED_ELEMENT_TRANSITION_SWITCHES.contains(key)) {
+            return Runtime.bool(Config.KEY_SHARED_ELEMENT_TRANSITIONS, true);
+        }
+        if (LOGO_PULL_TO_REFRESH_SWITCHES.contains(key)) {
+            return Runtime.bool(Config.KEY_LOGO_PULL_TO_REFRESH, true);
+        }
+        if (OPEN_POST_LINKS_SETTING_SWITCH.equals(key)) {
+            return Runtime.bool(Config.KEY_OPEN_POST_LINKS_SETTING, true);
         }
         return false;
     }

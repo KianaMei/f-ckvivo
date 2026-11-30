@@ -51,6 +51,9 @@ public final class SettingsActivity extends Activity {
     private Switch largeScreenDmSplit;
     private Switch glassBottomNav;
     private Switch persistentNav;
+    private Switch sharedElementTransitions;
+    private Switch logoPullToRefresh;
+    private Switch openPostLinksSetting;
     private Switch preventJumpHome;
     private Switch browsingHistory;
     private Switch cleanShareLinks;
@@ -75,7 +78,7 @@ public final class SettingsActivity extends Activity {
         scroll.addView(root);
 
         TextView title = new TextView(this);
-        title.setText("XHook 0.5.2");
+        title.setText("XHook 0.5.3");
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f);
         title.setTextColor(Color.BLACK);
         root.addView(title);
@@ -121,6 +124,15 @@ public final class SettingsActivity extends Activity {
         persistentNav = addSwitch(root, "二级页右侧嵌套渲染 + 常驻导航栏",
                 "强制开启 android_x_lite_persistent_bottom_nav_enabled（含 DM）并放行未订阅 Premium 等侧栏页：内屏点书签/主页/设置/Premium 等留在右半边渲染不盖住左栏，外屏底栏常驻。",
                 Config.KEY_PERSISTENT_NAV, true);
+        sharedElementTransitions = addSwitch(root, "共享元素无缝缩放过渡（图片 / 视频 / 帖子）",
+                "强制开启 android_xlite_shared_element_* 系列开关，启用图片、视频、帖子与发帖按钮的原生无缝缩放过渡动画。",
+                Config.KEY_SHARED_ELEMENT_TRANSITIONS, true);
+        logoPullToRefresh = addSwitch(root, "新版 X Logo 下拉刷新指示器",
+                "强制开启 android_home_timeline_logo_pull_to_refresh_enabled，启用新版首页 X 徽标下拉刷新动效。",
+                Config.KEY_LOGO_PULL_TO_REFRESH, true);
+        openPostLinksSetting = addSwitch(root, "在时间线设置中显示「打开帖子链接」选项",
+                "开启 android_home_timeline_status_injections_opt_out_setting_enabled，可在 X 原生设置 → 时间线内直接开关链接嵌入行为。",
+                Config.KEY_OPEN_POST_LINKS_SETTING, true);
 
         addSection(root, "防弹回首页与永久浏览历史（重启 X 生效）");
         preventJumpHome = addSwitch(root, "禁止后台 / 锁屏后自动弹回首页",
@@ -321,6 +333,9 @@ public final class SettingsActivity extends Activity {
         editor.putBoolean(Config.KEY_LARGE_SCREEN_DM_SPLIT, local.getBoolean(Config.KEY_LARGE_SCREEN_DM_SPLIT, true));
         editor.putBoolean(Config.KEY_GLASS_BOTTOM_NAV, local.getBoolean(Config.KEY_GLASS_BOTTOM_NAV, true));
         editor.putBoolean(Config.KEY_PERSISTENT_NAV, local.getBoolean(Config.KEY_PERSISTENT_NAV, true));
+        editor.putBoolean(Config.KEY_SHARED_ELEMENT_TRANSITIONS, local.getBoolean(Config.KEY_SHARED_ELEMENT_TRANSITIONS, true));
+        editor.putBoolean(Config.KEY_LOGO_PULL_TO_REFRESH, local.getBoolean(Config.KEY_LOGO_PULL_TO_REFRESH, true));
+        editor.putBoolean(Config.KEY_OPEN_POST_LINKS_SETTING, local.getBoolean(Config.KEY_OPEN_POST_LINKS_SETTING, true));
         editor.putBoolean(Config.KEY_PREVENT_JUMP_HOME, local.getBoolean(Config.KEY_PREVENT_JUMP_HOME, true));
         editor.putBoolean(Config.KEY_BROWSING_HISTORY, local.getBoolean(Config.KEY_BROWSING_HISTORY, true));
         editor.putBoolean(Config.KEY_CLEAN_SHARE_LINKS, local.getBoolean(Config.KEY_CLEAN_SHARE_LINKS, true));
@@ -346,6 +361,9 @@ public final class SettingsActivity extends Activity {
             largeScreenDmSplit.setChecked(preferences.getBoolean(Config.KEY_LARGE_SCREEN_DM_SPLIT, true));
             glassBottomNav.setChecked(preferences.getBoolean(Config.KEY_GLASS_BOTTOM_NAV, true));
             persistentNav.setChecked(preferences.getBoolean(Config.KEY_PERSISTENT_NAV, true));
+            sharedElementTransitions.setChecked(preferences.getBoolean(Config.KEY_SHARED_ELEMENT_TRANSITIONS, true));
+            logoPullToRefresh.setChecked(preferences.getBoolean(Config.KEY_LOGO_PULL_TO_REFRESH, true));
+            openPostLinksSetting.setChecked(preferences.getBoolean(Config.KEY_OPEN_POST_LINKS_SETTING, true));
             preventJumpHome.setChecked(preferences.getBoolean(Config.KEY_PREVENT_JUMP_HOME, true));
             browsingHistory.setChecked(preferences.getBoolean(Config.KEY_BROWSING_HISTORY, true));
             cleanShareLinks.setChecked(preferences.getBoolean(Config.KEY_CLEAN_SHARE_LINKS, true));

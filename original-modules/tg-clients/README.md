@@ -4,6 +4,10 @@
 
 > **状态：活跃维护（主战线为本地维护版 `side_panel.py` + 跨客户端插件生态研究）。**
 >
+> **2026-11-30 上游 `ExteraLess v13.3.1` (`996db78c7b`) 源码级兼容性全检通过**：
+> - **沙箱与插件引擎（`6bb42cbf` / `a3d8415d` / `650803d9` / `75685eed`）**：`6bb42cbf` 沙箱加固仅拦截进程派生（`ProcessImpl`/`UNIXProcess`）、NIO Socket、`sqlite3.load_extension` 与原生扩展加载，**不阻断** `InMemoryDexClassLoader`（`liquid_glass_global.py v3.0.1` 与 `advanced_search.py v3.56.2` 完全兼容）；`a3d8415d` / `650803d9` 的 `UItemFactory.refresh`/`unregister` 与关闭设置页回收回调机制对 `side_panel.py` / `advanced_search.py` 均为正向防泄漏改善。
+> - **核心 Hook 锚点逐文件核验**：`BlurredBackgroundDrawable`（统一使用 `renderNodeImpl.onColorsChanged()`，与 `liquid_glass_global.py v3.0.1` / `LiquidGlassCore.java` 完全一致）、`BlurredBackgroundDrawableViewFactory`、`BlurredBackgroundProviderImpl`、`MessageDrawable`（全部字段与 2/3 参 `drawCached` / `setAlpha` / `PathDrawParams.lastRect`）、`ChatMessageCell`、`LaunchActivity`（`launchLayout` / `rightActionBarLayout` / `needPresentFragment`，且仍未内置 `TabletSplitUiHelper`）、`MessagesController`（`sortDialogs` / `updateFilterDialogs` / `dialogsByFolder` / `selectedDialogFilter` / `DIALOG_FILTER_FLAG_EXCLUDE_ARCHIVED=0x80`）、`MessagesStorage`（`dialogFilters` / `calcUnreadCounters(boolean)`）全部 100% 匹配，5 个本地 `.py` 插件 `py_compile` 全过，无需改动代码即可直接平滑承接 ExteraLess `v13.3.1`。
+>
 > 本目录归口管理设备上各类 Telegram 第三方客户端的机制研究、插件系统逆向、既有插件审计以及本地维护插件开发。
 > 本轮核心对象：**ExteraLess（`com.exteraless.app`）与 NagramXF（`fork.risin42.nagramx`）插件系统**及本地维护插件 **`Chats Menu`（`side_panel.py` v3.2.1）**。
 

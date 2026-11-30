@@ -2,7 +2,14 @@
 
 > 仓库规则与设备红线见 [AGENTS.md](../../AGENTS.md)。
 
-> **最新进度（2026-11-29，XHook `0.5.2` / `versionCode 20`，已编译验签待授权装机）**：
+> **最新进度（2026-11-30，XHook `0.5.3` / `versionCode 21`，已编译验签，未装机）**：
+> - **`0.5.3` 上游融合更新（融合 Re:X `1.9.2` 经 X `12.46.1` 字节码实证的 3 组原生 FeatureSwitch 开关，100% 保留 `0.5.2` 全部自有特性）**：
+>   1. **图片/视频/帖子/发帖键共享元素无缝缩放过渡（`shared_element_transitions`，默认开）**：在 `FeatureSwitchHook` 强制开启全部 5 项已在 `X 12.46.1` DEX 核实存在的开关（`android_xlite_shared_element_transitions_enabled`、`android_xlite_shared_element_video_transitions_enabled`、`android_xlite_shared_element_post_zoom_transitions_enabled`、`android_xlite_shared_element_post_zoom_in_flight_enabled`、`android_xlite_composer_fab_zoom_transition_enabled`）；
+>   2. **新版首页 X Logo 下拉刷新动画（`logo_pull_to_refresh`，默认开）**：强制开启 `android_home_timeline_logo_pull_to_refresh_enabled` 与 `android_home_timeline_logo_pull_to_refresh_finish_loop_pass_enabled`；
+>   3. **X 设置页暴露原生「打开帖子链接」选项（`open_post_links_setting`，默认开）**：强制开启 `android_home_timeline_status_injections_opt_out_setting_enabled`；
+>   4. **上游 `piko@v3.12.0-dev.7` 审查结论**：新增的 `ServerLoggingPatch` 属于 Piko 自身的报错日志导出工具而非拦截 X 遥测，按需跳过；
+>   5. **编译与验证**：Gradle 9.6.1 `:app:assembleDebug` 通过，产物 `cache/scratch/XHook-0.5.3-debug.apk`（SHA-256 `35CE680233BEAEAE69905B5A03E59A3C937CF3B7F6DBA775302EBB3296E45E0A`），`zipalign -c -p 4` 与 `apksigner verify` 同签 `1990df77…7212fb` 通过，27 个 Java 文件 `syntax_check.py` 全过，20 项 `FeatureSwitchHook` JVM 断言全过。
+> - **历史进展（2026-11-29，XHook `0.5.2` / `versionCode 20`）**：
 > - **`0.5.2` 全面修复与深度挖掘（侧栏 SubcomposeKey 闪退 + 内屏私信/设置分栏两道断点解锁 + 全屏无黑边 + 独立历史入口 + 零日常日志）**：
 >   1. **修复 `0.5.1` 内屏启动闪退（`Key "class com.x.main.largescreen.u" was already used`）**：
 >      - 根因：`com.x.main.largescreen.h0#b`（由 `com.x.list.members.x#invoke` 驱动的侧栏 `SubcomposeLayout`）将 `Reflection.a.b(((e0) g0Var).a.getClass())` 作为 `SubcomposeMeasureScope.u0(slotId, content)` 的 `slotId`；当侧栏同时存在原厂 `Premium(u)` 与注入的「浏览历史(`u`)」两个 `u` 实例时触发重复 `slotId` 抛 `IllegalArgumentException`；
