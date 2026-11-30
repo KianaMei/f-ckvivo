@@ -15,6 +15,7 @@ import io.github.offlineglass.hook.compat.XposedHelpers
 import io.github.offlineglass.hook.adapters.AdapterNavigationFrame
 import io.github.offlineglass.hook.adapters.AppNavigationState
 import io.github.offlineglass.hook.adapters.localizeNavigationLabel
+import java.lang.ref.WeakReference
 
 /** Per-host NetEase navigation artwork and geometry. */
 internal class NeteaseNavigationState(
@@ -26,6 +27,10 @@ internal class NeteaseNavigationState(
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
     private var navigationHeightPx = 0
+    private var cachedLabelSource: WeakReference<ViewGroup>? = null
+    private var cachedLabelSlots = 0
+    private var nextLabelRefreshAt = 0L
+    private var resolvedLabels: List<String> = emptyList()
     private var lastWallpaperThemeCheck = 0L
     private var customWallpaperTheme = false
     private var wallpaperThemeGetter: java.lang.reflect.Method? = null
@@ -46,6 +51,11 @@ internal class NeteaseNavigationState(
         return customWallpaperTheme
     }
 
+    override fun prepare(source: ViewGroup?, schedule: (Long, () -> Unit) -> Unit) {
+        val count = source?.let(NeteaseNavigationTabs::resolveTabCount) ?: return
+        refreshLabels(source, count, force = true)
+    }
+
     override fun onHostPreDraw(
         host: View,
         source: ViewGroup?,
@@ -62,6 +72,7 @@ internal class NeteaseNavigationState(
             playerState.bind(it)
             it.adjustNeteaseMiniPlayer()
             it.suppressNativeNeteaseBottomChrome(source)
+            refreshLabels(source, it.adapterSlotCount, force = false)
         }
     }
 
@@ -124,9 +135,10 @@ internal class NeteaseNavigationState(
 
     override fun resolveSelectedIndex(source: ViewGroup?, slotCount: Int): Int? {
         if (source?.javaClass?.name != "com.netease.cloudmusic.theme.ui.NavigationTabLayout") return null
-        return runCatching {
+        val selectedPos = runCatching {
             (XposedHelpers.callMethod(source, "getSelectedTabPosition") as? Number)?.toInt()
         }.getOrNull()?.takeIf { it in 0 until slotCount }
+        return selectedPos ?: NeteaseNavigationTabs.fallbackSelectedIndex(source, slotCount)
     }
 
     override fun pageAllowsNavigation(root: View?): Boolean? {
@@ -166,10 +178,36 @@ internal class NeteaseNavigationState(
     override fun onHostDetached() {
         activeHost?.removeCallbacks(playerState.homeIdleHideRunnable)
         activeHost = null
+        cachedLabelSource = null
+        cachedLabelSlots = 0
+        nextLabelRefreshAt = 0L
+        resolvedLabels = emptyList()
+    }
+
+    private fun refreshLabels(source: ViewGroup?, slotCount: Int, force: Boolean) {
+        if (slotCount <= 0 || source?.javaClass?.name != "com.netease.cloudmusic.theme.ui.NavigationTabLayout") return
+        val now = SystemClock.uptimeMillis()
+        val sameSource = cachedLabelSource?.get() === source
+        val missingAny = resolvedLabels.size != slotCount || resolvedLabels.any(String::isEmpty)
+        if (!force && sameSource && cachedLabelSlots == slotCount && !missingAny && now < nextLabelRefreshAt) {
+            return
+        }
+        cachedLabelSource = WeakReference(source)
+        cachedLabelSlots = slotCount
+        nextLabelRefreshAt = now + LABEL_REFRESH_INTERVAL_MS
+        resolvedLabels = NeteaseNavigationTabs.extractLabels(source, slotCount)
     }
 
     override fun draw(canvas: Canvas, frame: AdapterNavigationFrame) {
-        if (frame.slotCount != LABELS.size || frame.width <= 0 || frame.height <= 0) return
+        if (!NeteaseNavigationLogic.shouldDrawNavigation(frame.slotCount, frame.width, frame.height)) return
+        if (resolvedLabels.size != frame.slotCount || resolvedLabels.any(String::isEmpty)) {
+            refreshLabels(activeHost?.adapterNavigationSource, frame.slotCount, force = true)
+        }
+        val labels = if (resolvedLabels.size == frame.slotCount) {
+            resolvedLabels
+        } else {
+            NeteaseNavigationLogic.resolveSlotLabels(frame.slotCount, resolvedLabels)
+        }
         val navHeight = navigationHeightPx.takeIf { it > 0 }?.toFloat() ?: frame.height.toFloat()
         val navTop = (frame.height - navHeight).coerceAtLeast(0f)
         val horizontalPadding = 4f * frame.density
@@ -177,14 +215,20 @@ internal class NeteaseNavigationState(
         labelPaint.textSize = LABEL_TEXT_SP * LABEL_SCALE * frame.scaledDensity
         val metrics = labelPaint.fontMetrics
         val baseline = navTop + navHeight / 2f - (metrics.ascent + metrics.descent) / 2f
+        val maxSlotWidth = (frame.slotWidth - 6f * frame.density).coerceAtLeast(1f)
         val normalColor = if (frame.darkGlass) NeteaseStyle.inactiveLabelDark else Color.BLACK
         frame.enabledIndices.forEachIndexed { visualIndex, index ->
+            val rawLabel = labels.getOrElse(index) { "" }
+            if (rawLabel.isEmpty()) return@forEachIndexed
+            val label = frame.localizeNavigationLabel(rawLabel)
             val centerX = horizontalPadding + (visualIndex + 0.5f) * frame.slotWidth
+            val fitScale = NeteaseNavigationLogic.labelFitScale(labelPaint.measureText(label), maxSlotWidth)
+            val drawScale = itemScale * fitScale
             labelPaint.color = if (index == frame.selectedIndex) frame.accentColor else normalColor
             labelPaint.alpha = 255
             canvas.save()
-            canvas.scale(itemScale, itemScale, centerX, navTop + navHeight / 2f)
-            canvas.drawText(frame.localizeNavigationLabel(LABELS.getOrElse(index) { "" }), centerX, baseline, labelPaint)
+            canvas.scale(drawScale, drawScale, centerX, navTop + navHeight / 2f)
+            canvas.drawText(label, centerX, baseline, labelPaint)
             canvas.restore()
         }
     }
@@ -192,6 +236,6 @@ internal class NeteaseNavigationState(
     private companion object {
         const val LABEL_TEXT_SP = 16.8f
         const val LABEL_SCALE = 1.1f
-        val LABELS = arrayOf("首页", "搜索", "笔记", "我的")
+        const val LABEL_REFRESH_INTERVAL_MS = 320L
     }
 }

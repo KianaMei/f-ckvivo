@@ -2,6 +2,7 @@ package io.github.offlineglass.hook.adapters.netease
 
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import android.content.Context
 import android.app.Activity
 import android.os.Bundle
@@ -37,12 +38,14 @@ internal object NeteaseAdapter : TargetAdapter {
 
     override fun findNavigation(root: View, spec: TargetSpec): NavigationCandidate? {
         val navigation = AdapterNavigationSearch.findFirst(root) { view ->
-            view.javaClass.name == "com.netease.cloudmusic.theme.ui.NavigationTabLayout" &&
+            view.javaClass.name == NAVIGATION_TAB_LAYOUT_CLASS &&
                 view.isAttachedToWindow && view.visibility == View.VISIBLE &&
-                view.width > 0 && view.height > 0 && view.childCount in 3..6
+                view.width > 0 && view.height > 0 &&
+                NeteaseNavigationTabs.resolveTabCount(view) != null
         }
         if (navigation != null) {
-            return NavigationCandidate(navigation, navigation.childCount.coerceIn(2, 7), 1_000)
+            val slotCount = NeteaseNavigationTabs.resolveTabCount(navigation) ?: 4
+            return NavigationCandidate(navigation, slotCount, 1_000)
         }
         val miniPlayerIds = setOf("minPlayerBarContainer", "minPlayerBar", "miniPlayBarReallyRoot")
         val miniPlayer = AdapterNavigationSearch.findFirst(root) { view ->
@@ -52,6 +55,15 @@ internal object NeteaseAdapter : TargetAdapter {
         }
         return miniPlayer?.let { NavigationCandidate(it, 4, 900) }
     }
+
+    override fun estimateSlotCount(group: ViewGroup, spec: TargetSpec): Int? =
+        if (group.javaClass.name == NAVIGATION_TAB_LAYOUT_CLASS) {
+            NeteaseNavigationTabs.resolveTabCount(group)
+        } else {
+            null
+        }
+
+    private const val NAVIGATION_TAB_LAYOUT_CLASS = "com.netease.cloudmusic.theme.ui.NavigationTabLayout"
 
     override fun hookSignals() = listOf(
         TargetHookSignal("com.netease.cloudmusic.theme.ui.NavigationTabLayout", listOf("onAttachedToWindow")),
@@ -273,5 +285,126 @@ internal object NeteasePromoVisibilityGuard {
             ancestor = current.parent as? View
         }
         wrapper?.let(::hide)
+    }
+}
+
+/** Extracts live tab counts, tab views, and semantic labels from NetEase NavigationTabLayout. */
+internal object NeteaseNavigationTabs {
+    private val BADGE_ID_HINTS = arrayOf("badge", "dot", "red", "count", "num", "bubble", "subscript", "hint", "tag")
+    private val TITLE_GETTERS = arrayOf("getTitle", "getText", "getLabel", "getTabTitle")
+
+    fun resolveTabCount(navigation: ViewGroup): Int? {
+        val direct = navigation.childCount
+        val firstChildGroup = if (direct == 1) (navigation.getChildAt(0) as? ViewGroup)?.childCount ?: 0 else 0
+        val tabCountApi = runCatching {
+            (XposedHelpers.callMethod(navigation, "getTabCount") as? Number)?.toInt() ?: 0
+        }.getOrDefault(0)
+        return NeteaseNavigationLogic.resolveSlotCount(direct, firstChildGroup, tabCountApi)
+            .takeIf { it >= NeteaseNavigationLogic.MIN_SLOTS }
+    }
+
+    fun resolveTabViews(source: ViewGroup, slotCount: Int): List<View?> {
+        if (slotCount <= 0) return emptyList()
+        if (source.childCount == slotCount) {
+            return (0 until slotCount).map { source.getChildAt(it) }
+        }
+        if (source.childCount == 1) {
+            val strip = source.getChildAt(0) as? ViewGroup
+            if (strip != null && strip.childCount == slotCount) {
+                return (0 until slotCount).map { strip.getChildAt(it) }
+            }
+        }
+        return (0 until slotCount).map { index ->
+            val tab = runCatching { XposedHelpers.callMethod(source, "getTabAt", index) }.getOrNull()
+            (runCatching { tab?.let { XposedHelpers.callMethod(it, "getCustomView") as? View } }.getOrNull()
+                ?: runCatching { tab?.let(::readTabViewField) }.getOrNull())
+        }
+    }
+
+    private fun readTabViewField(tab: Any): View? {
+        var cls: Class<*>? = tab.javaClass
+        while (cls != null && cls != Any::class.java) {
+            val field = runCatching { cls.getDeclaredField("view") }.getOrNull()
+            if (field != null) {
+                field.isAccessible = true
+                return field.get(tab) as? View
+            }
+            cls = cls.superclass
+        }
+        return null
+    }
+
+    fun extractLabels(source: ViewGroup?, slotCount: Int): List<String> {
+        if (source == null || slotCount <= 0) {
+            return NeteaseNavigationLogic.resolveSlotLabels(slotCount, emptyList())
+        }
+        val tabViews = resolveTabViews(source, slotCount)
+        val raw = ArrayList<String>(slotCount)
+        for (index in 0 until slotCount) {
+            val candidates = ArrayList<NeteaseNavigationLogic.LabelCandidate>(6)
+            val tabView = tabViews.getOrNull(index)
+            if (tabView != null) {
+                collectViewCandidates(tabView, candidates)
+            }
+            val tabObj = runCatching { XposedHelpers.callMethod(source, "getTabAt", index) }.getOrNull()
+            if (tabObj != null) {
+                (runCatching { XposedHelpers.callMethod(tabObj, "getText") as? CharSequence }.getOrNull())
+                    ?.toString()?.let { candidates += NeteaseNavigationLogic.LabelCandidate(it, false, 0f) }
+                (runCatching { XposedHelpers.callMethod(tabObj, "getContentDescription") as? CharSequence }.getOrNull())
+                    ?.toString()?.let { candidates += NeteaseNavigationLogic.LabelCandidate(it, false, -1f) }
+            }
+            raw += NeteaseNavigationLogic.pickBestLabel(candidates).orEmpty()
+        }
+        return NeteaseNavigationLogic.resolveSlotLabels(slotCount, raw)
+    }
+
+    fun fallbackSelectedIndex(source: ViewGroup, slotCount: Int): Int? {
+        for (index in 0 until slotCount) {
+            val selectedByTab = runCatching {
+                val tab = XposedHelpers.callMethod(source, "getTabAt", index) ?: return@runCatching false
+                XposedHelpers.callMethod(tab, "isSelected") == true
+            }.getOrDefault(false)
+            if (selectedByTab) return index
+        }
+        val tabViews = resolveTabViews(source, slotCount)
+        return tabViews.indexOfFirst { it?.isSelected == true }.takeIf { it in 0 until slotCount }
+    }
+
+    private fun collectViewCandidates(
+        root: View,
+        out: MutableList<NeteaseNavigationLogic.LabelCandidate>,
+    ) {
+        val stack = ArrayDeque<Pair<View, Int>>()
+        stack += root to 0
+        var visited = 0
+        while (stack.isNotEmpty() && visited++ < 48) {
+            val (view, depth) = stack.removeLast()
+            if (view.visibility == View.GONE) continue
+            val entryName = AdapterNavigationSearch.resourceEntryName(view)?.lowercase().orEmpty()
+            val badgeHint = BADGE_ID_HINTS.any(entryName::contains)
+            if (view is TextView) {
+                view.text?.toString()?.let {
+                    out += NeteaseNavigationLogic.LabelCandidate(it, badgeHint, view.textSize)
+                }
+            } else if (depth <= 2) {
+                for (getter in TITLE_GETTERS) {
+                    val value = runCatching {
+                        view.javaClass.getMethod(getter).invoke(view) as? CharSequence
+                    }.getOrNull()
+                    if (!value.isNullOrBlank()) {
+                        out += NeteaseNavigationLogic.LabelCandidate(value.toString(), badgeHint, 0f)
+                        break
+                    }
+                }
+            }
+            view.contentDescription?.toString()?.let {
+                out += NeteaseNavigationLogic.LabelCandidate(it, badgeHint, -1f)
+            }
+            if (view is ViewGroup && depth < 5) {
+                for (i in view.childCount - 1 downTo 0) {
+                    stack += view.getChildAt(i) to (depth + 1)
+                }
+            }
+        }
     }
 }

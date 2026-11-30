@@ -3,7 +3,7 @@
 > 仓库规则与设备红线见 [AGENTS.md](../../AGENTS.md)。
 
 > **当前基线**为 [LiquidTab v2.2.0](https://github.com/big-dictator/LiquidTab/releases/tag/v2.2.0)（`82982c17`，上游 versionCode 226）+ 深度融合 OriginOS 7 原生液态玻璃（参考 [LuZe0y/FucSuperX](https://github.com/LuZe0y/FucSuperX) `v3.6` GPL-3.0 与 X Fold6 `vivo-framework.jar` / `com.bbk.launcher2` 实机逆向）。构建版本见 [app/build.gradle.kts](app/build.gradle.kts)。
-> 最新本地编译版本：**297 / `2.2.0-mine4`**（2026-11-30 Release R8 构建并同签名验签通过，未装机；原子岛亮底高对比方案 A：补齐 `BlurMaterial.resolveGlassEffectBlurGeometryByStyle` 几何 Hook 与 `onConfigurationChanged` 深浅色实时重绘、修复折叠屏 `displayId != 0` 永久禁用亮度采样及改为指数退避重试、迟滞降至 `0.48/0.38`；白天亮底自动将 `strong`/`medium`（`409`/`410`）及文件夹配方切为深色烟熏液态玻璃（`411` + 微暗外描边 `0x2E000000` + `≥0.06f` 微磨砂下限），彻底保留原生白色文字/图标/彩色徽章且无 RGB 反色失真，并新增「全天候深色玻璃（411）」样式选项；9/9 本地单测全过，详见下节）。
+> 最新本地编译版本：**297 / `2.2.0-mine4`**（2026-11-30 Release R8 构建并同签名验签通过，未装机；原子岛亮底高对比方案 A：补齐 `BlurMaterial.resolveGlassEffectBlurGeometryByStyle` 几何 Hook 与 `onConfigurationChanged` 深浅色实时重绘、修复折叠屏 `displayId != 0` 永久禁用亮度采样及改为指数退避重试、迟滞降至 `0.48/0.38`；白天亮底自动将 `strong`/`medium`（`409`/`410`）及文件夹配方切为深色烟熏液态玻璃（`411` + 微暗外描边 `0x2E000000` + `≥0.06f` 微磨砂下限），彻底保留原生白色文字/图标/彩色徽章且无 RGB 反色失真，并新增「全天候深色玻璃（411）」样式选项；同日追加网易云音乐可变底栏 Tab（2–7 槽）与实时标签/窄槽自适应缩放修复，10/10 本地单测全过，详见下节）。
 > 当前机上版本：**296 / `2.2.0-mine3`**（2026-11-30 18:45 同签名无线 ADB 覆盖安装成功，机上 SHA-256 `7b12d586…` 与产物一致，`system_server`/`lspd`/`zygote64` PID 不变；修复 Miuix 界面 `Scaffold(popupHost = {})` 下三处 `OverlayDropdownPreference` 弹窗被静默丢弃导致点击无响应的问题：统一替换为独立窗口渲染的 `WindowDropdownPreference`，覆盖原子岛「原子岛液态玻璃样式」「材质采样刷新率」及效果页「底栏明暗模式」，9/9 本地单测全过，详见下节）。
 > 历史本地编译版本：**295 / `2.2.0-mine2`**（2026-11-30 Release R8 构建并同签名验签通过，未装机；在完整保留全部小米适配与本地 `280–294` 特性的基础上，深度融合三大 OriginOS 7 原生液态玻璃系统目标：`com.android.systemui` 系统界面、`com.vivo.systemuiplugin` 原子岛与 `com.bbk.launcher2` OriginOS 桌面，含无漂移光学倍率、下拉背景模糊防崩下限、原生硬件色散解锁 `setGlassEffectDispersion`、原子岛原生 `409..412`/文件夹配方与亮背景自动反色、Dock 圆角倍率及 Miuix/Material 双端一键预设页，9/9 本地单测全过，详见下节）。
 > 历史本地编译版本：**294 / `2.2.0-mine1`**（2026-11-30 Release R8 构建并同签名验签通过，未装机；基于上游 `v2.2.0` 三方合并：引入上游底栏自动折叠动画 `feedScrollCollapse` / `xhsScrollCollapse` / `douyinAutoCollapse`、小红书/抖音/B 站独立搜索胶囊、红果短剧、Apple Classical、Apple Music 播放控制、小米桌面原生液态玻璃 Dock 及静态顶/底渐变替代旧 RenderNode 面纱，同时 100% 完整保留本地 `280–293` 全部特性与无冲突删除策略；8/8 本地测试全部通过，详见下节）。
@@ -46,6 +46,15 @@
 > 本机保留的签名构建产物见 `cache/liquidtab-mine/gradle-apks/`。台账中的旧 `build/` 路径用于辨认历史记录。
 
 ## 本地变更台账
+
+### 网易云音乐可变底栏 Tab 与实时标签适配（297 / `2.2.0-mine4` 增补）◎ 已编译未装机
+
+- **根因**：[NeteaseAdapter.kt](app/src/main/java/io/github/offlineglass/hook/adapters/netease/NeteaseAdapter.kt) 原先只按 `NavigationTabLayout` 直接子视图 `childCount in 3..6` 判断槽数，且 [NeteaseNavigationState.kt](app/src/main/java/io/github/offlineglass/hook/adapters/netease/NeteaseNavigationState.kt) 写死 4 槽常量 `LABELS = arrayOf("首页", "搜索", "笔记", "我的")` 并在 `frame.slotCount != LABELS.size` 时直接放弃绘制；遇到自定义 5/6 Tab（含内屏多槽）、TabLayout 单层包裹容器或新版动态文案（如「推荐」「播客」「漫游」）时，玻璃底栏会直接不绘制或文案错位/溢出。
+- **修法**：
+  1. **抽离纯 JVM 逻辑求解器**：新增 [NeteaseNavigationLogic.java](app/src/main/java/io/github/offlineglass/hook/adapters/netease/NeteaseNavigationLogic.java)，覆盖 2–7 槽多路径识别（`resolveSlotCount` 支持直接子视图、单层 strip 容器与 `getTabCount()` API 兜底）、绘制门控（`shouldDrawNavigation`）、角标数字与图标字体 PUA 字形过滤（`isNonLabelText`）、最优标签挑选（`pickBestLabel`）、实时标签补齐与 4 槽默认兜底（`resolveSlotLabels`）以及外屏 5/6 槽窄宽等比缩放（`labelFitScale`，最小 `0.62f`）；
+  2. **实时槽数与标签提取**：在 [NeteaseAdapter.kt](app/src/main/java/io/github/offlineglass/hook/adapters/netease/NeteaseAdapter.kt) 新增 `NeteaseNavigationTabs` 并覆写 `estimateSlotCount`，支持从子视图、`TextView`/标题 getter/`contentDescription` 与 `getTabAt(i)` 实时抽取语义标签及 `fallbackSelectedIndex` 兜底选中态；
+  3. **绘制接入与缓存节流**：[NeteaseNavigationState.kt](app/src/main/java/io/github/offlineglass/hook/adapters/netease/NeteaseNavigationState.kt) 接入 `prepare` / `onHostPreDraw` 节流刷新（`320ms`）与 `onHostDetached` 清理，支持任意 2–7 槽动态绘制与单槽自适应缩放。
+- **验证**：新增 JVM 单测 [NeteaseNavigationLogicTest.java](tools/NeteaseNavigationLogicTest.java)，全量 10/10 本地单测 PASS；Windows 原生 Release R8 构建产物 `app/build/outputs/apk/release/app-release.apk`（`versionCode 297 / 2.2.0-mine4`，`29,004,166` B，SHA-256 `6A3D7BE39DD1CB3E6E0695F9C0E60A2A58CB5507A6543256B5AD4D3181A3D687`，DEX 已含 `NeteaseNavigationLogic`）。
 
 ### 原子岛亮底自动深色烟熏玻璃与光学管线补齐（297 / `2.2.0-mine4`）◎ 已编译验签未装机
 
