@@ -68,7 +68,7 @@ fuckmyphone/
 | `upstream-derived/ding-vector/` | 钉钉 Ding 1.18 上游全量保留 + Vector 放行补丁合体版 | 活跃 | [upstream-derived/ding-vector/README.md](upstream-derived/ding-vector/README.md) |
 | `upstream-derived/zhihu-zhiliao/` | 知了（Zhiliao）× 知乎 11.14.0 源码补丁构建（驱动 `forks/zhiliao`，当前 `26.02.03-adapt1` 全量 15 项修复） | 活跃 | [upstream-derived/zhihu-zhiliao/README.md](upstream-derived/zhihu-zhiliao/README.md) |
 | `upstream-derived/qqmod/` | QQ/TIM 增强模块战线：TCQT / FunBox 的仓库、TG 频道、签名指纹与版本门槛（当前仅登记，补丁位预留） | 参考 | [upstream-derived/qqmod/README.md](upstream-derived/qqmod/README.md) |
-| `upstream-derived/liquidtab-mine/` | LiquidTab 本地维护源码（当前 `2.2.0-mine1` / `294`，基于上游 `v2.2.0` 融合全部本地 `280–293` 特性） | 活跃 | [README-MINE.md](upstream-derived/liquidtab-mine/README-MINE.md) |
+| `upstream-derived/liquidtab-mine/` | LiquidTab 本地维护源码（当前 `2.2.0-mine2` / `295`，基于上游 `v2.2.0` 保留全部小米与本地 `280–293` 特性，并深度融合 OriginOS 7 系统界面/原子岛/桌面原生液态玻璃） | 活跃 | [README-MINE.md](upstream-derived/liquidtab-mine/README-MINE.md) |
 | `upstream-derived/nuke/` | NukeApp 本地维护源码，构建仅限 LSPosed 模块 `:apps:module` | 活跃 | [UPSTREAM.md](upstream-derived/nuke/UPSTREAM.md) |
 
 ## 0.1 上游 Fork 与参考项目仓库清单（换机找回指南）

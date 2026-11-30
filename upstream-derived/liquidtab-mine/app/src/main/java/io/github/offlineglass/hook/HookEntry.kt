@@ -14,6 +14,11 @@ import io.github.offlineglass.hook.adapters.TargetAdapterRegistry
 class HookEntry {
     fun handleLoadPackage(lpparam: XC_LoadPackage.LoadPackageParam) {
         if (!io.github.offlineglass.targets.XiaomiSystemTargets.isAvailable(lpparam.packageName)) return
+        if (!io.github.offlineglass.targets.OriginOsSystemTargets.isAvailable(lpparam.packageName)) return
+        if (io.github.offlineglass.targets.OriginOsSystemTargets.isOriginOsTarget(lpparam.packageName)) {
+            io.github.offlineglass.hook.adapters.originos.OriginOsGlassBootstrap.install(lpparam)
+            return
+        }
         if (lpparam.packageName == "com.miui.home" && lpparam.processName == "com.miui.home") {
             io.github.offlineglass.hook.adapters.mi_home.HomeLspBootstrap.install(lpparam)
             return

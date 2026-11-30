@@ -536,6 +536,31 @@ object LocalSettings {
         bottomGradientBlurEnabled = defaults.bottomGradientBlurEnabled,
         solidBarEnabled = defaults.solidBarEnabled,
         outlineEnabled = defaults.outlineEnabled,
+        originGlassTint = p.getFloat(prefix + ConfigContract.KEY_ORIGIN_GLASS_TINT, defaults.originGlassTint),
+        originGlassBlur = p.getFloat(prefix + ConfigContract.KEY_ORIGIN_GLASS_BLUR, defaults.originGlassBlur),
+        originGlassSat = p.getFloat(prefix + ConfigContract.KEY_ORIGIN_GLASS_SAT, defaults.originGlassSat),
+        originGlassAlpha = p.getFloat(prefix + ConfigContract.KEY_ORIGIN_GLASS_ALPHA, defaults.originGlassAlpha),
+        originGlassRefraction = p.getFloat(prefix + ConfigContract.KEY_ORIGIN_GLASS_REFRACTION, defaults.originGlassRefraction),
+        originGlassRefractionRange = p.getFloat(prefix + ConfigContract.KEY_ORIGIN_GLASS_REFRACTION_RANGE, defaults.originGlassRefractionRange),
+        originGlassLight = p.getFloat(prefix + ConfigContract.KEY_ORIGIN_GLASS_LIGHT, defaults.originGlassLight),
+        originGlassLightWidth = p.getFloat(prefix + ConfigContract.KEY_ORIGIN_GLASS_LIGHT_WIDTH, defaults.originGlassLightWidth),
+        originGlassDispersion = p.getFloat(prefix + ConfigContract.KEY_ORIGIN_GLASS_DISPERSION, defaults.originGlassDispersion),
+        originCcTint = p.getFloat(prefix + ConfigContract.KEY_ORIGIN_CC_TINT, defaults.originCcTint),
+        originCcBlur = p.getFloat(prefix + ConfigContract.KEY_ORIGIN_CC_BLUR, defaults.originCcBlur),
+        originBgBlur = p.getFloat(prefix + ConfigContract.KEY_ORIGIN_BG_BLUR, defaults.originBgBlur),
+        originExcludeOtherWindows = p.getBoolean(prefix + ConfigContract.KEY_ORIGIN_EXCLUDE_OTHER_WINDOWS, defaults.originExcludeOtherWindows),
+        originNcTextGlass = p.getBoolean(prefix + ConfigContract.KEY_ORIGIN_NC_TEXT_GLASS, defaults.originNcTextGlass),
+        originIslandStyle = p.getString(prefix + ConfigContract.KEY_ORIGIN_ISLAND_STYLE, defaults.originIslandStyle) ?: defaults.originIslandStyle,
+        originIslandBlur = p.getFloat(prefix + ConfigContract.KEY_ORIGIN_ISLAND_BLUR, defaults.originIslandBlur),
+        originIslandRefraction = p.getFloat(prefix + ConfigContract.KEY_ORIGIN_ISLAND_REFRACTION, defaults.originIslandRefraction),
+        originIslandRefractionRange = p.getFloat(prefix + ConfigContract.KEY_ORIGIN_ISLAND_REFRACTION_RANGE, defaults.originIslandRefractionRange),
+        originIslandLight = p.getFloat(prefix + ConfigContract.KEY_ORIGIN_ISLAND_LIGHT, defaults.originIslandLight),
+        originIslandFps = p.getInt(prefix + ConfigContract.KEY_ORIGIN_ISLAND_FPS, defaults.originIslandFps),
+        originIslandAutoInvert = p.getBoolean(prefix + ConfigContract.KEY_ORIGIN_ISLAND_AUTO_INVERT, defaults.originIslandAutoInvert),
+        originLauncherDockGlass = p.getBoolean(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_DOCK_GLASS, defaults.originLauncherDockGlass),
+        originLauncherFolderGlass = p.getBoolean(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_FOLDER_GLASS, defaults.originLauncherFolderGlass),
+        originLauncherOtherGlass = p.getBoolean(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_OTHER_GLASS, defaults.originLauncherOtherGlass),
+        originLauncherDockRadius = p.getFloat(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_DOCK_RADIUS, defaults.originLauncherDockRadius),
     ).normalized()
 
     private fun SharedPreferences.Editor.writeConfig(prefix: String, value: GlassConfig) {
@@ -629,6 +654,31 @@ object LocalSettings {
         putBoolean(prefix + ConfigContract.KEY_MI_HEALTH_IOS_ICONS, value.miHealthIosIcons)
         putBoolean(prefix + ConfigContract.KEY_SPOTIFY_THREE_TAB_FULL_WIDTH, value.spotifyThreeTabFullWidth)
         putBoolean(prefix + ConfigContract.KEY_SPOTIFY_PREMIUM_AVAILABLE, value.spotifyPremiumAvailable)
+        putFloat(prefix + ConfigContract.KEY_ORIGIN_GLASS_TINT, value.originGlassTint)
+        putFloat(prefix + ConfigContract.KEY_ORIGIN_GLASS_BLUR, value.originGlassBlur)
+        putFloat(prefix + ConfigContract.KEY_ORIGIN_GLASS_SAT, value.originGlassSat)
+        putFloat(prefix + ConfigContract.KEY_ORIGIN_GLASS_ALPHA, value.originGlassAlpha)
+        putFloat(prefix + ConfigContract.KEY_ORIGIN_GLASS_REFRACTION, value.originGlassRefraction)
+        putFloat(prefix + ConfigContract.KEY_ORIGIN_GLASS_REFRACTION_RANGE, value.originGlassRefractionRange)
+        putFloat(prefix + ConfigContract.KEY_ORIGIN_GLASS_LIGHT, value.originGlassLight)
+        putFloat(prefix + ConfigContract.KEY_ORIGIN_GLASS_LIGHT_WIDTH, value.originGlassLightWidth)
+        putFloat(prefix + ConfigContract.KEY_ORIGIN_GLASS_DISPERSION, value.originGlassDispersion)
+        putFloat(prefix + ConfigContract.KEY_ORIGIN_CC_TINT, value.originCcTint)
+        putFloat(prefix + ConfigContract.KEY_ORIGIN_CC_BLUR, value.originCcBlur)
+        putFloat(prefix + ConfigContract.KEY_ORIGIN_BG_BLUR, value.originBgBlur)
+        putBoolean(prefix + ConfigContract.KEY_ORIGIN_EXCLUDE_OTHER_WINDOWS, value.originExcludeOtherWindows)
+        putBoolean(prefix + ConfigContract.KEY_ORIGIN_NC_TEXT_GLASS, value.originNcTextGlass)
+        putString(prefix + ConfigContract.KEY_ORIGIN_ISLAND_STYLE, value.originIslandStyle)
+        putFloat(prefix + ConfigContract.KEY_ORIGIN_ISLAND_BLUR, value.originIslandBlur)
+        putFloat(prefix + ConfigContract.KEY_ORIGIN_ISLAND_REFRACTION, value.originIslandRefraction)
+        putFloat(prefix + ConfigContract.KEY_ORIGIN_ISLAND_REFRACTION_RANGE, value.originIslandRefractionRange)
+        putFloat(prefix + ConfigContract.KEY_ORIGIN_ISLAND_LIGHT, value.originIslandLight)
+        putInt(prefix + ConfigContract.KEY_ORIGIN_ISLAND_FPS, value.originIslandFps)
+        putBoolean(prefix + ConfigContract.KEY_ORIGIN_ISLAND_AUTO_INVERT, value.originIslandAutoInvert)
+        putBoolean(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_DOCK_GLASS, value.originLauncherDockGlass)
+        putBoolean(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_FOLDER_GLASS, value.originLauncherFolderGlass)
+        putBoolean(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_OTHER_GLASS, value.originLauncherOtherGlass)
+        putFloat(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_DOCK_RADIUS, value.originLauncherDockRadius)
     }
 
     private inline fun edit(context: Context, block: SharedPreferences.Editor.() -> Unit) {

@@ -386,6 +386,7 @@ private fun MaterialHomeSubpage(page: ManagerHomeSubpage, padding: PaddingValues
             item { AcknowledgementCard("AndroidX Graphics Shapes", "连续曲线与几何形状支持（1.1.0）") }
             item { AcknowledgementCard("Miuix KMP", "UI、图标、Preference、Blur、Squircle 与 Navigation 3 UI（均为 0.9.3）") }
             item { AcknowledgementCard("kyant0 / AndroidLiquidGlass", "感谢 Kyant 的开源液态玻璃实现。本模块参考 LiquidButton，并改编其折射着色器用于原生 View 控件渲染。许可证：Apache-2.0。点击查看开源项目。", "https://github.com/Kyant0/AndroidLiquidGlass") }
+            item { AcknowledgementCard("LuZe0y / FucSuperX", "感谢 FucSuperX 开源项目对 OriginOS 7 原生系统液态玻璃、原子岛材质与通知中心玻璃字形的逆向与实现。许可证：GPL-3.0。点击查看开源项目。", "https://github.com/LuZe0y/FucSuperX") }
             item { AcknowledgementCard("LSPosed HiddenApiBypass", "隐藏 API 访问兼容层（6.1）") }
             item { AcknowledgementCard("LSPosed API", "模块接口由项目内的编译期桩提供，运行时由 LSPosed 环境承载") }
         }
@@ -470,6 +471,7 @@ private fun MaterialAppList(
     val targets = remember(query, settings.appEnabled, settings.installedPackages) {
         AppCatalog.uiTargets.filter {
             io.github.offlineglass.targets.XiaomiSystemTargets.isVisibleInManager(it, settings.installedPackages) &&
+                io.github.offlineglass.targets.OriginOsSystemTargets.isVisibleInManager(it, settings.installedPackages) &&
                 (query.isBlank() || it.displayName.contains(query, true) || it.packageName.contains(query, true))
         }.sortedBy { settings.appEnabled[it.packageName] == false }
     }
@@ -728,6 +730,9 @@ private fun MaterialAppOverride(target: TargetSpec, settings: ManagerSettings, p
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (io.github.offlineglass.targets.OriginOsSystemTargets.isOriginOsTarget(target.packageName)) {
+            materialOriginOsItems(target, config, actions)
+        }
         if (target.key == "mi_home") {
             item {
                 Button(onClick = { requestHomeRestart(context) }, modifier = Modifier.fillMaxWidth()) {
@@ -1223,7 +1228,7 @@ private fun MaterialSwitchCard(title: String, summary: String, checked: Boolean,
 }
 
 @Composable
-private fun MaterialSwitchRow(title: String, summary: String, checked: Boolean,
+internal fun MaterialSwitchRow(title: String, summary: String, checked: Boolean,
     enabled: Boolean = true, onChecked: (Boolean) -> Unit) {
     ListItem(
         headlineContent = { Text(title) },
@@ -1233,7 +1238,7 @@ private fun MaterialSwitchRow(title: String, summary: String, checked: Boolean,
 }
 
 @Composable
-private fun MaterialEffectSlider(
+internal fun MaterialEffectSlider(
     title: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,

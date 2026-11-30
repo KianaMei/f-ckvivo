@@ -69,7 +69,9 @@ class MainActivity : ComponentActivity() {
             LocalSettings.setAppEnabled(this, packageName, enabled)
             if (packageName == "com.miui.home") io.github.offlineglass.hook.adapters.mi_home.HomeRootController.synchronize(this)
             refresh()
-            if (packageName != "com.miui.home") stopTargetAfterSwitch(packageName)
+            if (packageName != "com.miui.home" &&
+                !io.github.offlineglass.targets.OriginOsSystemTargets.isLiveSystemPackage(packageName)
+            ) stopTargetAfterSwitch(packageName)
         },
         setMiMarketTabEnabled = { key, enabled ->
             LocalSettings.setMiMarketTabEnabled(this, key, enabled)
@@ -138,6 +140,7 @@ class MainActivity : ComponentActivity() {
      * only when it comes from our fixed catalog.
      */
     private fun stopTargetAfterSwitch(packageName: String) {
+        if (io.github.offlineglass.targets.OriginOsSystemTargets.isLiveSystemPackage(packageName)) return
         if (io.github.offlineglass.targets.AppCatalog.forPackage(packageName) == null) return
         sendBroadcast(
             android.content.Intent(AppMasterSwitchReceiver.ACTION_DISABLE_APP)

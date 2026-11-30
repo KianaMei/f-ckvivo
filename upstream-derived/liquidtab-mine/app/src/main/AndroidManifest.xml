@@ -14,6 +14,9 @@
          AppCatalog before, so declare launcher visibility once for all apps. -->
     <queries>
         <package android:name="com.miui.home" />
+        <package android:name="com.android.systemui" />
+        <package android:name="com.vivo.systemuiplugin" />
+        <package android:name="com.bbk.launcher2" />
         <package android:name="com.android.calendar" />
         <package android:name="com.mi.health" />
         <package android:name="com.ss.android.ugc.aweme" />

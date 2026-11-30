@@ -391,6 +391,7 @@ private fun MiuixHomeSubpage(page: ManagerHomeSubpage, padding: PaddingValues, s
                 item { MiuixAcknowledgementCard("AndroidX Graphics Shapes", "连续曲线与几何形状支持（1.1.0）") }
                 item { MiuixAcknowledgementCard("Miuix KMP", "UI、图标、Preference、Blur、Squircle 与 Navigation 3 UI（均为 0.9.3）") }
                 item { MiuixAcknowledgementCard("kyant0 / AndroidLiquidGlass", "感谢 Kyant 的开源液态玻璃实现。本模块参考 LiquidButton，改编折射着色器，并使用 LiquidToggle、LiquidSlider 示例实现可选的 iOS 风格控件。许可证：Apache-2.0。点击查看开源项目。", "https://github.com/Kyant0/AndroidLiquidGlass") }
+                item { MiuixAcknowledgementCard("LuZe0y / FucSuperX", "感谢 FucSuperX 开源项目对 OriginOS 7 原生系统液态玻璃、原子岛材质与通知中心玻璃字形的逆向与实现。许可证：GPL-3.0。点击查看开源项目。", "https://github.com/LuZe0y/FucSuperX") }
                 item { MiuixAcknowledgementCard("LSPosed HiddenApiBypass", "隐藏 API 访问兼容层（6.1）") }
                 item { MiuixAcknowledgementCard("LSPosed API", "模块接口由项目内的编译期桩提供，运行时由 LSPosed 环境承载") }
             }
@@ -475,6 +476,7 @@ private fun MiuixAppList(
     val targets = remember(query, settings.appEnabled, settings.installedPackages) {
         AppCatalog.uiTargets.filter {
             io.github.offlineglass.targets.XiaomiSystemTargets.isVisibleInManager(it, settings.installedPackages) &&
+                io.github.offlineglass.targets.OriginOsSystemTargets.isVisibleInManager(it, settings.installedPackages) &&
                 (query.isBlank() || it.displayName.contains(query, true) || it.packageName.contains(query, true))
         }.sortedBy { settings.appEnabled[it.packageName] == false }
     }
@@ -488,7 +490,7 @@ private fun MiuixAppList(
             Card(Modifier.fillMaxWidth(), allowTilt = false) {
                 ArrowPreference(
                     title = target.displayName,
-                    summary = when (target.key) {
+                    summary = originOsTargetSummary(target) ?: when (target.key) {
                         "mi_home" -> "${target.packageName} · 桌面材质与长按菜单"
                         else -> "${target.packageName} · 底栏入口设置"
                     },
@@ -660,6 +662,9 @@ private fun MiuixAppOverride(target: TargetSpec, settings: ManagerSettings, padd
     val toggleIndices = labels.indices.filter { labels[it].isNotBlank() }
     val enabledCount = toggleIndices.count { it !in target.automaticEntryIndices && config.hiddenMask and (1 shl it) == 0 }
     MiuixList(padding) {
+        if (io.github.offlineglass.targets.OriginOsSystemTargets.isOriginOsTarget(target.packageName)) {
+            miuixOriginOsItems(target, config, actions)
+        }
         if (target.key == "mi_home") {
             item {
                 TextButton(text = "重载桌面", onClick = { requestHomeRestart(context) }, modifier = Modifier.fillMaxWidth())
@@ -1311,7 +1316,7 @@ private fun MiuixEffects(settings: ManagerSettings, padding: PaddingValues, acti
 }
 
 @Composable
-private fun MiuixEffectSlider(
+internal fun MiuixEffectSlider(
     title: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,

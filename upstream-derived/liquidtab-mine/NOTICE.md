@@ -63,3 +63,21 @@ The original notice is retained in
 `app/src/main/java/io/github/offlineglass/hook/adapters/mi_home/native/inprocess/xz/COPYING`.
 The decoder performs bounded, local initialization only; it has no online or
 external-command dependency.
+
+## OriginOS 7 native Liquid Glass attribution: LuZe0y / FucSuperX
+
+Special thanks to LuZe0y, author of FucSuperX:
+https://github.com/LuZe0y/FucSuperX (GPL-3.0)
+
+The OriginOS 7 native Liquid Glass integration in `hook/adapters/originos/`
+(`OriginOsSystemGlassHook`, `OriginOsIslandGlassHook`, `OriginOsIslandGlassPaint`,
+`OriginOsNcTextGlassHook`, and the compile-time stub
+`src/stubs/java/android/view/CompositionSamplingListener.java`) adapts and builds
+upon FucSuperX's GPL-3.0 research and implementation for OriginOS 7 `BlurMaterial`
+presets (`401..434`), `VivoViewImpl` live replay, `VivoDynamicBlurBg` backdrop blur
+safety clamping, Atom Island native glass presets & bright-background sampling, and
+Notification Center glass clock glyphs. LiquidTab adds unified `libxposed` live
+configuration sync, `OriginOsLauncherGlassHook` for BBKLauncher2 (`com.bbk.launcher2`)
+Dock/Folders/Widgets with native GPU dispersion (`setGlassEffectDispersion`), one-tap
+optical presets, and host JVM verification tests. Both projects are licensed under
+GNU GPL v3.

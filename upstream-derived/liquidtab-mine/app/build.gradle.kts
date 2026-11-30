@@ -31,8 +31,8 @@ android {
         applicationId = "io.github.offlineglass"
         minSdk = 35
         targetSdk = 37
-        versionCode = 294
-        versionName = "2.2.0-mine1"
+        versionCode = 295
+        versionName = "2.2.0-mine2"
         buildConfigField("Boolean", "BETA_BUILD", "false")
 
         vectorDrawables.useSupportLibrary = true
@@ -118,9 +118,26 @@ val buildHomeLspNative by tasks.registering(Exec::class) {
     outputs.dir(file("src/main/assets/mi_home_inprocess"))
     outputs.dir(file("src/main/jniLibs/arm64-v8a"))
 }
-tasks.named("preBuild").configure { dependsOn(buildHomeLspNative, generateLiquidTabScope) }
+val hiddenStubsSrc = layout.projectDirectory.dir("src/stubs/java")
+val hiddenStubsClasses = layout.buildDirectory.dir("generated/hiddenStubsClasses")
+val compileHiddenStubs = tasks.register<JavaCompile>("compileHiddenStubs") {
+    source = fileTree(hiddenStubsSrc)
+    destinationDirectory.set(hiddenStubsClasses)
+    classpath = files(androidComponents.sdkComponents.bootClasspath)
+    sourceCompatibility = JavaVersion.VERSION_21.toString()
+    targetCompatibility = JavaVersion.VERSION_21.toString()
+}
+val packageHiddenStubsJar = tasks.register<Jar>("packageHiddenStubsJar") {
+    dependsOn(compileHiddenStubs)
+    from(hiddenStubsClasses)
+    archiveFileName.set("hidden-stubs.jar")
+    destinationDirectory.set(layout.buildDirectory.dir("generated/hiddenStubsJar"))
+}
+
+tasks.named("preBuild").configure { dependsOn(buildHomeLspNative, generateLiquidTabScope, packageHiddenStubsJar) }
 
 dependencies {
+    compileOnly(files(packageHiddenStubsJar))
     implementation(platform("androidx.compose:compose-bom:2026.06.01"))
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.compose.animation:animation")

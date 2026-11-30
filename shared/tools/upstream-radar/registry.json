@@ -203,9 +203,9 @@
         "version": "v2.2.0",
         "version_code": 226,
         "commit": "82982c17",
-        "local_version": "2.2.0-mine1 (294)",
+        "local_version": "2.2.0-mine2 (295)",
         "reviewed_at": "2026-11-30",
-        "notes": "三方合并上游 v2.2.0（自动折叠/独立搜索/小米 Dock 等），100% 保留本地 280-293 特性与去冲突策略"
+        "notes": "Built 295 / 2.2.0-mine2 with full OriginOS 7 native Liquid Glass fusion"
       },
       "sources": [
         {
@@ -1139,7 +1139,7 @@
         "version": "v3.6",
         "commit": "c67b3733e9",
         "reviewed_at": "2026-11-30",
-        "notes": "GPL-3.0 专为 OriginOS 7 打造的原子岛玻璃材质、控制中心/通知中心系统液态玻璃调节、背景模糊与通知中心横屏分栏参考"
+        "notes": "Fused FucSuperX v3.6 (c67b3733e9) SystemGlass/Island/NcTextGlass + original BBKLauncher2 glass into liquidtab-mine 295 (2.2.0-mine2)"
       },
       "sources": [
         {

@@ -118,6 +118,32 @@ data class GlassConfig(
     val bottomBarIconOnly: Boolean = true,
     /** Live device dark state, stamped by the module-side provider. */
     val systemDark: Boolean = false,
+    /** OriginOS 7 native Liquid Glass optical multipliers & controls. */
+    val originGlassTint: Float = 1.0f,
+    val originGlassBlur: Float = 1.0f,
+    val originGlassSat: Float = 1.0f,
+    val originGlassAlpha: Float = 1.0f,
+    val originGlassRefraction: Float = 1.0f,
+    val originGlassRefractionRange: Float = 1.0f,
+    val originGlassLight: Float = 1.0f,
+    val originGlassLightWidth: Float = 1.0f,
+    val originGlassDispersion: Float = 0.0f,
+    val originCcTint: Float = 1.0f,
+    val originCcBlur: Float = 1.0f,
+    val originBgBlur: Float = 1.0f,
+    val originExcludeOtherWindows: Boolean = true,
+    val originNcTextGlass: Boolean = false,
+    val originIslandStyle: String = "strong",
+    val originIslandBlur: Float = 0.0f,
+    val originIslandRefraction: Float = -1.0f,
+    val originIslandRefractionRange: Float = -1.0f,
+    val originIslandLight: Float = 0.2f,
+    val originIslandFps: Int = 0,
+    val originIslandAutoInvert: Boolean = true,
+    val originLauncherDockGlass: Boolean = true,
+    val originLauncherFolderGlass: Boolean = true,
+    val originLauncherOtherGlass: Boolean = true,
+    val originLauncherDockRadius: Float = 1.0f,
 ) {
     /** One physical tint alpha in both themes; RGB may still follow the theme. */
     fun surfaceTintColor(dark: Boolean): Int {
@@ -196,6 +222,31 @@ data class GlassConfig(
         textSize = textSize.coerceIn(9f, 14f),
         customAccentColor = customAccentColor or Color.BLACK,
         bottomGradientBlurEnabled = false,
+        originGlassTint = if (originGlassTint.isFinite()) originGlassTint.coerceIn(0f, 3f) else 1f,
+        originGlassBlur = if (originGlassBlur.isFinite()) originGlassBlur.coerceIn(0f, 3f) else 1f,
+        originGlassSat = if (originGlassSat.isFinite()) originGlassSat.coerceIn(0f, 3f) else 1f,
+        originGlassAlpha = if (originGlassAlpha.isFinite()) originGlassAlpha.coerceIn(0f, 1f) else 1f,
+        originGlassRefraction = if (originGlassRefraction.isFinite()) originGlassRefraction.coerceIn(0f, 3f) else 1f,
+        originGlassRefractionRange = if (originGlassRefractionRange.isFinite()) originGlassRefractionRange.coerceIn(0f, 3f) else 1f,
+        originGlassLight = if (originGlassLight.isFinite()) originGlassLight.coerceIn(0f, 3f) else 1f,
+        originGlassLightWidth = if (originGlassLightWidth.isFinite()) originGlassLightWidth.coerceIn(0f, 3f) else 1f,
+        originGlassDispersion = if (originGlassDispersion.isFinite()) originGlassDispersion.coerceIn(0f, 2f) else 0f,
+        originCcTint = if (originCcTint.isFinite()) originCcTint.coerceIn(0f, 3f) else 1f,
+        originCcBlur = if (originCcBlur.isFinite()) originCcBlur.coerceIn(0f, 3f) else 1f,
+        originBgBlur = if (originBgBlur.isFinite()) originBgBlur.coerceIn(0f, 2f) else 1f,
+        originIslandStyle = when (originIslandStyle.lowercase()) {
+            "medium" -> "medium"
+            "folder" -> "folder"
+            else -> "strong"
+        },
+        originIslandBlur = if (originIslandBlur.isFinite()) originIslandBlur.coerceIn(0f, 1f) else 0f,
+        originIslandRefraction = if (originIslandRefraction.isFinite() && originIslandRefraction >= 0f)
+            originIslandRefraction.coerceIn(0f, 300f) else -1f,
+        originIslandRefractionRange = if (originIslandRefractionRange.isFinite() && originIslandRefractionRange >= 0f)
+            originIslandRefractionRange.coerceIn(0f, 120f) else -1f,
+        originIslandLight = if (originIslandLight.isFinite()) originIslandLight.coerceIn(0f, 1f) else 0.2f,
+        originIslandFps = if (originIslandFps in setOf(0, 60, 90, 120, 144)) originIslandFps else 0,
+        originLauncherDockRadius = if (originLauncherDockRadius.isFinite()) originLauncherDockRadius.coerceIn(0.5f, 1.5f) else 1f,
     )
 
     fun toBundle(packageName: String): Bundle = Bundle().apply {
@@ -297,6 +348,31 @@ data class GlassConfig(
         putFloat(ConfigContract.KEY_FLOW_VERTICAL, value.flowVerticalStrength)
         putBoolean(ConfigContract.KEY_CLASSIC_NAVIGATION, value.classicNavigation)
         putBoolean(ConfigContract.KEY_BOTTOM_BAR_ICON_ONLY, value.bottomBarIconOnly)
+        putFloat(ConfigContract.KEY_ORIGIN_GLASS_TINT, value.originGlassTint)
+        putFloat(ConfigContract.KEY_ORIGIN_GLASS_BLUR, value.originGlassBlur)
+        putFloat(ConfigContract.KEY_ORIGIN_GLASS_SAT, value.originGlassSat)
+        putFloat(ConfigContract.KEY_ORIGIN_GLASS_ALPHA, value.originGlassAlpha)
+        putFloat(ConfigContract.KEY_ORIGIN_GLASS_REFRACTION, value.originGlassRefraction)
+        putFloat(ConfigContract.KEY_ORIGIN_GLASS_REFRACTION_RANGE, value.originGlassRefractionRange)
+        putFloat(ConfigContract.KEY_ORIGIN_GLASS_LIGHT, value.originGlassLight)
+        putFloat(ConfigContract.KEY_ORIGIN_GLASS_LIGHT_WIDTH, value.originGlassLightWidth)
+        putFloat(ConfigContract.KEY_ORIGIN_GLASS_DISPERSION, value.originGlassDispersion)
+        putFloat(ConfigContract.KEY_ORIGIN_CC_TINT, value.originCcTint)
+        putFloat(ConfigContract.KEY_ORIGIN_CC_BLUR, value.originCcBlur)
+        putFloat(ConfigContract.KEY_ORIGIN_BG_BLUR, value.originBgBlur)
+        putBoolean(ConfigContract.KEY_ORIGIN_EXCLUDE_OTHER_WINDOWS, value.originExcludeOtherWindows)
+        putBoolean(ConfigContract.KEY_ORIGIN_NC_TEXT_GLASS, value.originNcTextGlass)
+        putString(ConfigContract.KEY_ORIGIN_ISLAND_STYLE, value.originIslandStyle)
+        putFloat(ConfigContract.KEY_ORIGIN_ISLAND_BLUR, value.originIslandBlur)
+        putFloat(ConfigContract.KEY_ORIGIN_ISLAND_REFRACTION, value.originIslandRefraction)
+        putFloat(ConfigContract.KEY_ORIGIN_ISLAND_REFRACTION_RANGE, value.originIslandRefractionRange)
+        putFloat(ConfigContract.KEY_ORIGIN_ISLAND_LIGHT, value.originIslandLight)
+        putInt(ConfigContract.KEY_ORIGIN_ISLAND_FPS, value.originIslandFps)
+        putBoolean(ConfigContract.KEY_ORIGIN_ISLAND_AUTO_INVERT, value.originIslandAutoInvert)
+        putBoolean(ConfigContract.KEY_ORIGIN_LAUNCHER_DOCK_GLASS, value.originLauncherDockGlass)
+        putBoolean(ConfigContract.KEY_ORIGIN_LAUNCHER_FOLDER_GLASS, value.originLauncherFolderGlass)
+        putBoolean(ConfigContract.KEY_ORIGIN_LAUNCHER_OTHER_GLASS, value.originLauncherOtherGlass)
+        putFloat(ConfigContract.KEY_ORIGIN_LAUNCHER_DOCK_RADIUS, value.originLauncherDockRadius)
     }
 
     companion object {
@@ -413,6 +489,31 @@ data class GlassConfig(
                 classicNavigation = bundle.getBoolean(ConfigContract.KEY_CLASSIC_NAVIGATION, false),
                 bottomBarIconOnly = bundle.getBoolean(ConfigContract.KEY_BOTTOM_BAR_ICON_ONLY, true),
                 systemDark = bundle.getBoolean(ConfigContract.KEY_SYSTEM_DARK, false),
+                originGlassTint = bundle.getFloat(ConfigContract.KEY_ORIGIN_GLASS_TINT, homeDefaults.originGlassTint),
+                originGlassBlur = bundle.getFloat(ConfigContract.KEY_ORIGIN_GLASS_BLUR, homeDefaults.originGlassBlur),
+                originGlassSat = bundle.getFloat(ConfigContract.KEY_ORIGIN_GLASS_SAT, homeDefaults.originGlassSat),
+                originGlassAlpha = bundle.getFloat(ConfigContract.KEY_ORIGIN_GLASS_ALPHA, homeDefaults.originGlassAlpha),
+                originGlassRefraction = bundle.getFloat(ConfigContract.KEY_ORIGIN_GLASS_REFRACTION, homeDefaults.originGlassRefraction),
+                originGlassRefractionRange = bundle.getFloat(ConfigContract.KEY_ORIGIN_GLASS_REFRACTION_RANGE, homeDefaults.originGlassRefractionRange),
+                originGlassLight = bundle.getFloat(ConfigContract.KEY_ORIGIN_GLASS_LIGHT, homeDefaults.originGlassLight),
+                originGlassLightWidth = bundle.getFloat(ConfigContract.KEY_ORIGIN_GLASS_LIGHT_WIDTH, homeDefaults.originGlassLightWidth),
+                originGlassDispersion = bundle.getFloat(ConfigContract.KEY_ORIGIN_GLASS_DISPERSION, homeDefaults.originGlassDispersion),
+                originCcTint = bundle.getFloat(ConfigContract.KEY_ORIGIN_CC_TINT, homeDefaults.originCcTint),
+                originCcBlur = bundle.getFloat(ConfigContract.KEY_ORIGIN_CC_BLUR, homeDefaults.originCcBlur),
+                originBgBlur = bundle.getFloat(ConfigContract.KEY_ORIGIN_BG_BLUR, homeDefaults.originBgBlur),
+                originExcludeOtherWindows = bundle.getBoolean(ConfigContract.KEY_ORIGIN_EXCLUDE_OTHER_WINDOWS, homeDefaults.originExcludeOtherWindows),
+                originNcTextGlass = bundle.getBoolean(ConfigContract.KEY_ORIGIN_NC_TEXT_GLASS, homeDefaults.originNcTextGlass),
+                originIslandStyle = bundle.getString(ConfigContract.KEY_ORIGIN_ISLAND_STYLE, homeDefaults.originIslandStyle) ?: homeDefaults.originIslandStyle,
+                originIslandBlur = bundle.getFloat(ConfigContract.KEY_ORIGIN_ISLAND_BLUR, homeDefaults.originIslandBlur),
+                originIslandRefraction = bundle.getFloat(ConfigContract.KEY_ORIGIN_ISLAND_REFRACTION, homeDefaults.originIslandRefraction),
+                originIslandRefractionRange = bundle.getFloat(ConfigContract.KEY_ORIGIN_ISLAND_REFRACTION_RANGE, homeDefaults.originIslandRefractionRange),
+                originIslandLight = bundle.getFloat(ConfigContract.KEY_ORIGIN_ISLAND_LIGHT, homeDefaults.originIslandLight),
+                originIslandFps = bundle.getInt(ConfigContract.KEY_ORIGIN_ISLAND_FPS, homeDefaults.originIslandFps),
+                originIslandAutoInvert = bundle.getBoolean(ConfigContract.KEY_ORIGIN_ISLAND_AUTO_INVERT, homeDefaults.originIslandAutoInvert),
+                originLauncherDockGlass = bundle.getBoolean(ConfigContract.KEY_ORIGIN_LAUNCHER_DOCK_GLASS, homeDefaults.originLauncherDockGlass),
+                originLauncherFolderGlass = bundle.getBoolean(ConfigContract.KEY_ORIGIN_LAUNCHER_FOLDER_GLASS, homeDefaults.originLauncherFolderGlass),
+                originLauncherOtherGlass = bundle.getBoolean(ConfigContract.KEY_ORIGIN_LAUNCHER_OTHER_GLASS, homeDefaults.originLauncherOtherGlass),
+                originLauncherDockRadius = bundle.getFloat(ConfigContract.KEY_ORIGIN_LAUNCHER_DOCK_RADIUS, homeDefaults.originLauncherDockRadius),
             ).normalized(bundle.getString(ConfigContract.KEY_PACKAGE).orEmpty())
         }
     }
