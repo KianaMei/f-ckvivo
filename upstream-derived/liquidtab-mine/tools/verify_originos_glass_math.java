@@ -75,14 +75,58 @@ public final class verify_originos_glass_math {
         check(!OriginOsGlassMath.isCameraDot(280f, 96f), "wide capsule is NOT dot");
         check(!OriginOsGlassMath.isCameraDot(0f, 0f), "empty rect is NOT dot");
 
-        // 5. Atom Island preset style resolver
+        // 5. Atom Island preset style resolver & Plan A bright-backdrop smoked glass
         check(OriginOsGlassMath.resolveIslandStyle("strong", false) == 409, "strong light -> 409");
         check(OriginOsGlassMath.resolveIslandStyle("strong", true) == 411, "strong dark -> 411");
         check(OriginOsGlassMath.resolveIslandStyle("medium", false) == 410, "medium light -> 410");
         check(OriginOsGlassMath.resolveIslandStyle("medium", true) == 412, "medium dark -> 412");
         check(OriginOsGlassMath.resolveIslandStyle("folder", false) == 0, "folder light -> 0");
         check(OriginOsGlassMath.resolveIslandStyle("folder", true) == 0, "folder dark -> 0");
+        check(OriginOsGlassMath.resolveIslandStyle("dark_strong", false) == 411, "dark_strong day -> 411");
+        check(OriginOsGlassMath.resolveIslandStyle("dark_strong", true) == 411, "dark_strong night -> 411");
         check(OriginOsGlassMath.resolveIslandStyle("unknown", false) == 409, "fallback -> strong");
+
+        // Plan A dynamic promotion to smoked dark glass 411 on bright backdrops or displayId!=0 fallback
+        check(OriginOsGlassMath.resolveIslandStyle("strong", false, true, false) == 409, "strong day dark-bg stays 409");
+        check(OriginOsGlassMath.resolveIslandStyle("strong", false, true, true) == 411, "strong day bright-bg -> smoked 411");
+        check(OriginOsGlassMath.resolveIslandStyle("medium", false, true, true) == 411, "medium day bright-bg -> smoked 411");
+        check(OriginOsGlassMath.resolveIslandStyle("strong", false, false, true) == 409, "autoSmoked off stays 409");
+        check(OriginOsGlassMath.resolveIslandStyle("dark_strong", false, false, false) == 411, "dark_strong ignores autoSmoked=false");
+        check(OriginOsGlassMath.useDarkFolderRecipe(false, true, true), "folder day bright-bg uses dark scrim recipe");
+        check(!OriginOsGlassMath.useDarkFolderRecipe(false, true, false), "folder day dark-bg stays light recipe");
+        check(OriginOsGlassMath.isSmokedDarkIsland("strong", false, true, true), "promoted 411 is smoked");
+        check(OriginOsGlassMath.isSmokedDarkIsland("dark_strong", false, false, false), "dark_strong is smoked");
+        check(!OriginOsGlassMath.isSmokedDarkIsland("strong", false, true, false), "day dark-bg 409 is not smoked");
+
+        // Sampling gate (avoid unnecessary SurfaceFlinger sampling in night or all-day dark_strong)
+        check(OriginOsGlassMath.needsBackdropSampling("strong", false, true), "strong day autoSmoked needs sampler");
+        check(OriginOsGlassMath.needsBackdropSampling("medium", false, true), "medium day autoSmoked needs sampler");
+        check(OriginOsGlassMath.needsBackdropSampling("folder", false, true), "folder day autoSmoked needs sampler");
+        check(!OriginOsGlassMath.needsBackdropSampling("dark_strong", false, true), "dark_strong skips sampler");
+        check(!OriginOsGlassMath.needsBackdropSampling("strong", true, true), "night mode skips sampler");
+        check(!OriginOsGlassMath.needsBackdropSampling("strong", false, false), "autoSmoked off skips sampler");
+
+        // Luminance hysteresis (0.48 high / 0.38 low)
+        check(!OriginOsGlassMath.nextBrightBackdropState(false, 0.48f), "luma 0.48 does not trip from dark");
+        check(OriginOsGlassMath.nextBrightBackdropState(false, 0.49f), "luma 0.49 trips to bright");
+        check(OriginOsGlassMath.nextBrightBackdropState(true, 0.40f), "luma 0.40 stays bright inside hysteresis band");
+        check(!OriginOsGlassMath.nextBrightBackdropState(true, 0.38f), "luma 0.38 drops back to dark");
+        check(OriginOsGlassMath.nextBrightBackdropState(true, Float.NaN), "NaN preserves current state");
+
+        // Smoked dark glass blur floor (>= 0.06f even when legacy saved config is 0.0f)
+        checkClose(OriginOsGlassMath.resolveIslandBlurRadius(0.0f, 411, true), 0.06f, "smoked 411 floors legacy 0.0f blur at 0.06f");
+        checkClose(OriginOsGlassMath.resolveIslandBlurRadius(0.15f, 411, true), 0.15f, "smoked 411 respects higher user blur");
+        checkClose(OriginOsGlassMath.resolveIslandBlurRadius(0.0f, 409, false), 0.0f, "light 409 honors 0.0f crystal");
+        checkClose(OriginOsGlassMath.resolveIslandBlurRadius(Float.NaN, 409, false), 0.06f, "NaN blur falls back to 0.06f");
+
+        // Capsule hairline stroke & bounded sampler retry backoff
+        check(OriginOsGlassMath.resolveIslandStrokeColor(false, false, false, false) == OriginOsGlassMath.ISLAND_STROKE_NATIVE, "off restores native stroke");
+        check(OriginOsGlassMath.resolveIslandStrokeColor(true, true, false, true) == OriginOsGlassMath.ISLAND_STROKE_NATIVE, "dot restores native stroke");
+        check(OriginOsGlassMath.resolveIslandStrokeColor(true, false, false, true) == OriginOsGlassMath.ISLAND_STROKE_DARK_HAIRLINE, "bright day uses dark hairline");
+        check(OriginOsGlassMath.resolveIslandStrokeColor(true, false, true, false) == 0, "night dark-bg uses borderless stroke");
+        check(OriginOsGlassMath.samplerBackoffMs(1) == 2_000L, "backoff attempt 1 = 2s");
+        check(OriginOsGlassMath.samplerBackoffMs(2) == 4_000L, "backoff attempt 2 = 4s");
+        check(OriginOsGlassMath.samplerBackoffMs(5) == 30_000L, "backoff capped at 30s");
 
         // 6. BBKLauncher2 surface classification & toggles
         check(OriginOsGlassMath.classifyLauncherSurface("com.bbk.launcher2.ui.hotseat.NinePatchInsideBlurView")

@@ -4,9 +4,9 @@
  */
 package io.github.offlineglass.hook.adapters.originos;
 
+import android.app.Application;
 import android.content.res.Configuration;
 import android.graphics.Color;
-import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -24,9 +24,6 @@ import android.view.SurfaceControl;
 import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ImageView;
-import android.widget.ProgressBar;
-import android.widget.TextView;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -47,25 +44,25 @@ import io.github.offlineglass.hook.compat.XposedBridge;
 import io.github.offlineglass.targets.OriginOsSystemTargets;
 
 /**
- * OriginOS 7 Atom Island native Liquid Glass engine.
+ * OriginOS 7 Atom Island native Liquid Glass engine (Plan A).
  *
  * Replaces DynamicCapsuleContainer's opaque black fill with native OriginOS 7
- * framework glass presets (409/410 light, 411/412 dark, or BBKLauncher2 folder
- * strong-glass recipe 0), with camera-dot exclusion, frame-synced setMaterialRegion,
- * refresh-rate matching, opaque music/charging cleanup, and bright-background
- * auto-inversion via CompositionSamplingListener.
- *
- * Non-destructive live ON/OFF: toggling the switch restores the original opaque
- * capsule and clears material without killing SystemUIPlugin.
+ * framework glass presets (409/410 light, 411/412 smoked dark, or BBKLauncher2
+ * folder recipe 0), with:
+ * - BlurMaterial.resolveGlassEffectBlurGeometryByStyle hook so blur & refraction
+ *   actually apply to preset styles 409..412 (setMaterialBlurRadius is a no-op for style >= 0).
+ * - Plan A bright-backdrop adaptation: promotes daytime light glass to smoked dark
+ *   glass 411 (or dark folder scrim) + subtle dark hairline on bright screens (and on
+ *   non-primary displayId != 0 fallback), keeping native white text, icons, Lottie/PAG,
+ *   and colored badges crisp with zero RGB inversion distortion.
+ * - DynamicCapsuleContainer.onConfigurationChanged live dark/light sync.
+ * - Non-destructive live ON/OFF without killing SystemUIPlugin.
  */
 final class OriginOsIslandGlassHook {
     private static final String TAG = "LiquidTabOriginIsland";
     private static final String CONTAINER_CLASS = "com.vivo.island.view.DynamicCapsuleContainer";
     private static final String ANIMATOR_CLASS = "com.vivo.island.animation.ContainerAnimatorCommon";
     private static final int CONTENT_TYPE = 2;
-    private static final int STROKE_ORIG = 0x26FFFFFF;
-    private static final float INVERT_HI = 0.6f;
-    private static final float INVERT_LO = 0.5f;
 
     private static final String UNBLACK_AGSL =
             "uniform shader content;\n"
@@ -82,6 +79,8 @@ final class OriginOsIslandGlassHook {
     private static final Set<View> OWNED_CONTAINERS =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final ThreadLocal<Boolean> IN_RECIPE = ThreadLocal.withInitial(() -> Boolean.FALSE);
+    private static final ThreadLocal<Boolean> IN_ISLAND_MATERIAL = ThreadLocal.withInitial(() -> Boolean.FALSE);
+    private static final ThreadLocal<Boolean> ISLAND_SMOKED_CTX = ThreadLocal.withInitial(() -> Boolean.FALSE);
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private static final OriginOsIslandGlassHook INSTANCE = new OriginOsIslandGlassHook();
@@ -89,11 +88,16 @@ final class OriginOsIslandGlassHook {
     private volatile GlassConfig config = OriginOsLiveConfig.INSTANCE.current(OriginOsSystemTargets.PKG_ISLAND);
     private final Set<Object> animators =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    private final Map<View, Integer> appliedState =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private final AtomicBoolean configHooked = new AtomicBoolean(false);
+    private final AtomicBoolean reapplyPending = new AtomicBoolean(false);
 
     private Field fBlurVisible, fPaint, fMainCapsule, fContainer, fSmallLight, fBigLight, fStroke;
+    private Field fGeomBlur, fGeomRefr, fGeomRefrRange;
     private Method mSysNeedBlur, mUpdateBlur, mGetDisplayRect, mGetDisplayRadius, mIsAppTransition;
     private Method mSetRegion, mBlurRadius, mGlassCustom, mInnerLight, mCustom13;
-    private Method mTimelineEnable, mTimelineLight, mClearMaterial;
+    private Method mTimelineEnable, mTimelineLight, mClearMaterial, mSetMaterialForce2;
 
     private volatile boolean isDot;
     private final RectF lastRegion = new RectF();
@@ -105,18 +109,18 @@ final class OriginOsIslandGlassHook {
     private final Map<View, RenderEffect> theirFx = new WeakHashMap<>();
     private final Map<View, Integer> keyed = new WeakHashMap<>();
     private final Map<View, Boolean> pagViews = new WeakHashMap<>();
+    private final Map<Integer, String> idNames = new HashMap<>();
     private RenderEffect unblackFx;
     private boolean selfFx;
 
     private CompositionSamplingListener sampler;
     private View samplerHost;
     private final Rect sampleRect = new Rect();
-    private long lastSampleReg, lastTextScan;
+    private long lastSampleReg;
     private volatile boolean lightBg;
-    private boolean invertBroken;
-    private Paint invertPaint;
-    private final Map<View, Integer> inverted = new WeakHashMap<>();
-    private final Map<Integer, String> idNames = new HashMap<>();
+    private volatile boolean samplerFallbackDark;
+    private int samplerFailCount;
+    private long samplerRetryAt;
 
     private OriginOsIslandGlassHook() {}
 
@@ -155,6 +159,11 @@ final class OriginOsIslandGlassHook {
         try {
             mClearMaterial = View.class.getMethod("clearMaterial");
         } catch (NoSuchMethodException ignored) {}
+        try {
+            mSetMaterialForce2 = View.class.getMethod("setMaterialForce", int.class, int.class);
+        } catch (NoSuchMethodException ignored) {}
+
+        installGeometryHook(xposed);
 
         // Intercept View.setMaterialForce(2/3 args) on DynamicCapsuleContainer
         for (Method m : View.class.getDeclaredMethods()) {
@@ -167,18 +176,35 @@ final class OriginOsIslandGlassHook {
                         return chain.proceed();
                     }
                     OWNED_CONTAINERS.add(v);
+                    ensureConfigHook(v.getClass());
                     GlassConfig c = config;
                     if (!c.getEnabled()) return chain.proceed();
-                    int style = resolveStyle(v.getResources().getConfiguration(), c);
+                    boolean night = isNightMode(v.getResources().getConfiguration());
+                    boolean brightOrFallback = lightBg || samplerFallbackDark;
+                    int style = OriginOsGlassMath.resolveIslandStyle(
+                            c.getOriginIslandStyle(), night, c.getOriginIslandAutoInvert(), brightOrFallback);
+                    boolean smoked = OriginOsGlassMath.isSmokedDarkIsland(
+                            c.getOriginIslandStyle(), night, c.getOriginIslandAutoInvert(), brightOrFallback);
                     Object[] args = chain.getArgs().toArray();
                     args[0] = style;
                     args[1] = CONTENT_TYPE;
-                    Object res = chain.proceed(args);
+                    boolean prevIn = Boolean.TRUE.equals(IN_ISLAND_MATERIAL.get());
+                    boolean prevSmoked = Boolean.TRUE.equals(ISLAND_SMOKED_CTX.get());
+                    IN_ISLAND_MATERIAL.set(Boolean.TRUE);
+                    ISLAND_SMOKED_CTX.set(smoked);
+                    Object res;
+                    try {
+                        res = chain.proceed(args);
+                    } finally {
+                        IN_ISLAND_MATERIAL.set(prevIn);
+                        ISLAND_SMOKED_CTX.set(prevSmoked);
+                    }
+                    appliedState.put(v, stateKey(style, smoked));
                     applyFps(v, c);
                     if (style == OriginOsGlassMath.ISLAND_STYLE_FOLDER) {
-                        applyFolderRecipe(v, c);
+                        applyFolderRecipe(v, c, smoked);
                     } else {
-                        tuneEdgeAndOptics(v, c);
+                        tuneEdgeAndOptics(v, c, style, smoked);
                     }
                     return res;
                 });
@@ -191,8 +217,12 @@ final class OriginOsIslandGlassHook {
                     }
                     GlassConfig c = config;
                     if (!c.getEnabled()) return chain.proceed();
-                    // Skip native black mask override so framework glass preset 409..412 stays transparent.
-                    if (resolveStyle(v.getResources().getConfiguration(), c) != OriginOsGlassMath.ISLAND_STYLE_FOLDER) {
+                    boolean night = isNightMode(v.getResources().getConfiguration());
+                    boolean brightOrFallback = lightBg || samplerFallbackDark;
+                    int style = OriginOsGlassMath.resolveIslandStyle(
+                            c.getOriginIslandStyle(), night, c.getOriginIslandAutoInvert(), brightOrFallback);
+                    // Skip native black mask override so framework glass preset 409..412 stays translucent.
+                    if (style != OriginOsGlassMath.ISLAND_STYLE_FOLDER) {
                         return null;
                     }
                     return chain.proceed();
@@ -216,6 +246,93 @@ final class OriginOsIslandGlassHook {
         }
 
         Log.i(TAG, "OriginOS 7 Atom Island view hooks installed");
+    }
+
+    /**
+     * Ported from FucSuperX ModuleEntry.installGeometryHook():
+     * VivoViewImpl.setBlurRadius ignores mBlurGeometry updates when mStyle >= 0,
+     * so preset styles 409..412 must override BlurGeometry fields right after
+     * BlurMaterial.resolveGlassEffectBlurGeometryByStyle().
+     */
+    private void installGeometryHook(XposedInterface xposed) {
+        try {
+            Class<?> bm = Class.forName("android.view.blur.BlurMaterial");
+            Method resolve = null;
+            for (Method m : bm.getDeclaredMethods()) {
+                if ("resolveGlassEffectBlurGeometryByStyle".equals(m.getName()) && m.getParameterCount() == 2) {
+                    resolve = m;
+                    break;
+                }
+            }
+            if (resolve == null) {
+                Log.w(TAG, "BlurMaterial.resolveGlassEffectBlurGeometryByStyle not found");
+                return;
+            }
+            Class<?> gc = resolve.getParameterTypes()[0];
+            fGeomBlur = findField(gc, "mBlurRadius");
+            fGeomRefr = findField(gc, "mRefractionIntensity");
+            fGeomRefrRange = findField(gc, "mRefractionRange");
+            if (fGeomBlur == null || fGeomRefr == null || fGeomRefrRange == null) {
+                Log.w(TAG, "BlurGeometry fields missing; island geometry hook skipped");
+                return;
+            }
+            xposed.hook(resolve).setExceptionMode(ExceptionMode.PROTECTIVE).intercept(chain -> {
+                Object r = chain.proceed();
+                if (!Boolean.TRUE.equals(IN_ISLAND_MATERIAL.get()) && !isIslandProcess()) {
+                    return r;
+                }
+                GlassConfig c = config;
+                if (!c.getEnabled()) return r;
+                Object g = chain.getArg(0);
+                int style = (Integer) chain.getArg(1);
+                if (g == null || style < OriginOsGlassMath.ISLAND_STYLE_LIGHT_STRONG
+                        || style > OriginOsGlassMath.ISLAND_STYLE_DARK_MEDIUM) {
+                    return r;
+                }
+                try {
+                    boolean smoked = Boolean.TRUE.equals(ISLAND_SMOKED_CTX.get())
+                            || style == OriginOsGlassMath.ISLAND_STYLE_DARK_STRONG
+                            || style == OriginOsGlassMath.ISLAND_STYLE_DARK_MEDIUM;
+                    float blur = OriginOsGlassMath.resolveIslandBlurRadius(
+                            c.getOriginIslandBlur(), style, smoked);
+                    fGeomBlur.setFloat(g, blur);
+                    float ri = c.getOriginIslandRefraction();
+                    if (ri >= 0f) fGeomRefr.setFloat(g, ri);
+                    float rr = c.getOriginIslandRefractionRange();
+                    if (rr >= 0f) fGeomRefrRange.setFloat(g, rr);
+                } catch (Throwable t) {
+                    Log.w(TAG, "island geometry override failed: " + t);
+                }
+                return r;
+            });
+            Log.i(TAG, "OriginOS 7 Atom Island BlurGeometry hook installed");
+        } catch (Throwable t) {
+            Log.w(TAG, "island geometry hook failed", t);
+        }
+    }
+
+    private void ensureConfigHook(Class<?> cls) {
+        if (!configHooked.compareAndSet(false, true)) return;
+        try {
+            Class<?> c = cls;
+            while (c != null && !CONTAINER_CLASS.equals(c.getName())) c = c.getSuperclass();
+            if (c == null) {
+                configHooked.set(false);
+                return;
+            }
+            Method onCfg = c.getDeclaredMethod("onConfigurationChanged", Configuration.class);
+            XposedBridge.framework().hook(onCfg).setExceptionMode(ExceptionMode.PROTECTIVE).intercept(chain -> {
+                Object res = chain.proceed();
+                Object self = chain.getThisObject();
+                if (self instanceof View v && config.getEnabled()) {
+                    MAIN.post(() -> reapplyAllAttached(false));
+                }
+                return res;
+            });
+            Log.i(TAG, "DynamicCapsuleContainer.onConfigurationChanged hooked");
+        } catch (Throwable t) {
+            Log.w(TAG, "onConfigurationChanged hook failed: " + t);
+        }
     }
 
     private void installAnimatorHooks(Class<?> cac, ClassLoader cl) {
@@ -277,7 +394,7 @@ final class OriginOsIslandGlassHook {
                 fixEffectLights(anim, blurVisible);
                 fixLumaKey(anim, blurVisible);
                 reviveStuckBlur(anim, blurVisible);
-                updateTextInvert(anim, blurVisible, c);
+                updateBackdropAdaptation(anim, blurVisible, c);
                 return res;
             });
 
@@ -289,6 +406,53 @@ final class OriginOsIslandGlassHook {
 
     private void onConfigChanged() {
         GlassConfig c = config;
+        appliedState.clear();
+        List<Object> list;
+        synchronized (animators) {
+            list = new ArrayList<>(animators);
+        }
+        if (!c.getEnabled()) {
+            stopSampler();
+            for (Object anim : list) {
+                if (anim == null) continue;
+                try {
+                    View container = fContainer == null ? null : (View) fContainer.get(anim);
+                    setPaintTransparent(anim, false);
+                    restoreOpaqueBackgrounds();
+                    restoreEffectLights();
+                    restoreLumaKey();
+                    if (container != null) {
+                        if (mClearMaterial != null) {
+                            try { mClearMaterial.invoke(container); } catch (Throwable ignored) {}
+                        }
+                        container.invalidate();
+                    }
+                    if (fStroke != null) {
+                        Object p = fStroke.get(anim);
+                        if (p instanceof Paint paint) {
+                            paint.setColor(OriginOsGlassMath.ISLAND_STROKE_NATIVE);
+                        }
+                    }
+                } catch (Throwable t) {
+                    Log.w(TAG, "onConfigChanged disable failed", t);
+                }
+            }
+            return;
+        }
+        reapplyAllAttached(true);
+    }
+
+    private void scheduleReapply() {
+        if (!reapplyPending.compareAndSet(false, true)) return;
+        MAIN.post(() -> {
+            reapplyPending.set(false);
+            reapplyAllAttached(false);
+        });
+    }
+
+    private void reapplyAllAttached(boolean force) {
+        GlassConfig c = config;
+        if (!c.getEnabled()) return;
         List<Object> list;
         synchronized (animators) {
             list = new ArrayList<>(animators);
@@ -297,38 +461,45 @@ final class OriginOsIslandGlassHook {
             if (anim == null) continue;
             try {
                 View container = fContainer == null ? null : (View) fContainer.get(anim);
-                if (!c.getEnabled()) {
-                    setPaintTransparent(anim, false);
-                    restoreOpaqueBackgrounds();
-                    restoreEffectLights();
-                    restoreLumaKey();
-                    stopSampler();
-                    if (container != null) {
-                        applyInvert(container, false);
-                        if (mClearMaterial != null) {
-                            try { mClearMaterial.invoke(container); } catch (Throwable ignored) {}
-                        }
-                        container.invalidate();
+                if (container == null || !container.isAttachedToWindow()) continue;
+                boolean blurVisible = fBlurVisible != null && fBlurVisible.getBoolean(anim);
+                boolean night = isNightMode(container.getResources().getConfiguration());
+                if (!OriginOsGlassMath.needsBackdropSampling(
+                        c.getOriginIslandStyle(), night, c.getOriginIslandAutoInvert())) {
+                    if (samplerHost == container) stopSampler();
+                }
+                if (blurVisible && !isDot) {
+                    boolean brightOrFallback = lightBg || samplerFallbackDark;
+                    int wantStyle = OriginOsGlassMath.resolveIslandStyle(
+                            c.getOriginIslandStyle(), night, c.getOriginIslandAutoInvert(), brightOrFallback);
+                    boolean wantSmoked = OriginOsGlassMath.isSmokedDarkIsland(
+                            c.getOriginIslandStyle(), night, c.getOriginIslandAutoInvert(), brightOrFallback);
+                    int wantKey = stateKey(wantStyle, wantSmoked);
+                    if (force || !Integer.valueOf(wantKey).equals(appliedState.get(container))) {
+                        invokeSetMaterialForce(container, wantStyle);
+                        lastRadius = -1f;
+                        syncRegion(anim, true);
                     }
-                    if (fStroke != null) {
-                        Object p = fStroke.get(anim);
-                        if (p instanceof Paint paint) paint.setColor(STROKE_ORIG);
-                    }
-                } else if (container != null && container.isAttachedToWindow()) {
-                    // Re-apply style live on the active container without restarting process.
-                    int style = resolveStyle(container.getResources().getConfiguration(), c);
-                    try {
-                        View.class.getMethod("setMaterialForce", int.class, int.class)
-                                .invoke(container, style, CONTENT_TYPE);
-                    } catch (Throwable ignored) {}
-                    if (mUpdateBlur != null && !fBlurVisible.getBoolean(anim) && shouldForceBlur(anim)) {
-                        try { mUpdateBlur.invoke(anim, Boolean.TRUE); } catch (Throwable ignored) {}
-                    }
-                    container.invalidate();
+                    updateStrokeColor(anim, true);
+                    container.postInvalidateOnAnimation();
+                } else if (force && mUpdateBlur != null && !blurVisible && shouldForceBlur(anim)) {
+                    try { mUpdateBlur.invoke(anim, Boolean.TRUE); } catch (Throwable ignored) {}
+                    container.postInvalidateOnAnimation();
                 }
             } catch (Throwable t) {
-                Log.w(TAG, "onConfigChanged replay failed", t);
+                Log.w(TAG, "reapplyAllAttached failed", t);
             }
+        }
+    }
+
+    private void invokeSetMaterialForce(View container, int style) {
+        try {
+            if (mSetMaterialForce2 == null) {
+                mSetMaterialForce2 = View.class.getMethod("setMaterialForce", int.class, int.class);
+            }
+            mSetMaterialForce2.invoke(container, style, CONTENT_TYPE);
+        } catch (Throwable t) {
+            Log.w(TAG, "setMaterialForce(" + style + ") invoke failed: " + t);
         }
     }
 
@@ -354,7 +525,10 @@ final class OriginOsIslandGlassHook {
             if (fStroke == null) return;
             Object p = fStroke.get(anim);
             if (!(p instanceof Paint paint)) return;
-            int want = (blurVisible && !isDot) ? 0 : STROKE_ORIG;
+            View container = fContainer == null ? null : (View) fContainer.get(anim);
+            boolean night = container != null && isNightMode(container.getResources().getConfiguration());
+            int want = OriginOsGlassMath.resolveIslandStrokeColor(
+                    blurVisible, isDot, night, lightBg || samplerFallbackDark);
             if (paint.getColor() != want) paint.setColor(want);
         } catch (Throwable ignored) {}
     }
@@ -417,9 +591,9 @@ final class OriginOsIslandGlassHook {
         } catch (Throwable ignored) {}
     }
 
-    private void tuneEdgeAndOptics(View v, GlassConfig c) {
+    private void tuneEdgeAndOptics(View v, GlassConfig c, int style, boolean smoked) {
         try {
-            float blur = Math.max(0f, c.getOriginIslandBlur());
+            float blur = OriginOsGlassMath.resolveIslandBlurRadius(c.getOriginIslandBlur(), style, smoked);
             if (mBlurRadius == null) {
                 mBlurRadius = View.class.getMethod("setMaterialBlurRadius", float.class);
             }
@@ -448,9 +622,7 @@ final class OriginOsIslandGlassHook {
         }
     }
 
-    private void applyFolderRecipe(View v, GlassConfig c) {
-        boolean night = (v.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
-                == Configuration.UI_MODE_NIGHT_YES;
+    private void applyFolderRecipe(View v, GlassConfig c, boolean darkRecipe) {
         IN_RECIPE.set(Boolean.TRUE);
         try {
             float ri = c.getOriginIslandRefraction() >= 0f ? c.getOriginIslandRefraction() : 140f;
@@ -459,7 +631,8 @@ final class OriginOsIslandGlassHook {
             tryInvoke(v, "setGlassEffectInnerStrokeLight",
                     new Class<?>[]{int.class, float.class, float.class, float.class, float.class, int.class, float.class},
                     -1, 0.45f, 0f, 1f, 1f, 4, 0.4f);
-            float blur = Math.max(0f, c.getOriginIslandBlur());
+            float blur = OriginOsGlassMath.resolveIslandBlurRadius(
+                    c.getOriginIslandBlur(), OriginOsGlassMath.ISLAND_STYLE_FOLDER, darkRecipe);
             if (mCustom13 == null) {
                 for (Method m : View.class.getMethods()) {
                     if ("setMaterialCustomized".equals(m.getName()) && m.getParameterCount() == 13) {
@@ -469,7 +642,7 @@ final class OriginOsIslandGlassHook {
                 }
             }
             if (mCustom13 != null) {
-                if (night) {
+                if (darkRecipe) {
                     mCustom13.invoke(v, blur, 40f, 0x000000, 0.35f, 2, 0xBFBFBF, 0.08f, 0, 0xFFFFFF, 0f, 0, 1f, 0);
                 } else {
                     mCustom13.invoke(v, blur, 20f, 0xE6E6E6, 0.10f, 0, 0x262626, 0.10f, 7, 0xFFFFFF, 0f, 0, 1f, 0);
@@ -646,26 +819,70 @@ final class OriginOsIslandGlassHook {
         } catch (Throwable ignored) {}
     }
 
-    private void updateTextInvert(Object anim, boolean blurVisible, GlassConfig c) {
-        if (invertBroken) return;
+    /**
+     * Plan A bright-backdrop adaptation:
+     * Samples median luminance behind DynamicCapsuleContainer and promotes daytime
+     * light glass to smoked dark glass (411) when bright (or when displayId != 0
+     * precludes CompositionSamplingListener), keeping native white text/icons crisp
+     * without destructive RGB ColorMatrix inversion.
+     */
+    private void updateBackdropAdaptation(Object anim, boolean blurVisible, GlassConfig c) {
         try {
             View container = fContainer == null ? null : (View) fContainer.get(anim);
             if (container == null) return;
-            RectF r = (c.getOriginIslandAutoInvert() && blurVisible && !isDot) ? readDisplayRect(anim) : null;
+            boolean night = isNightMode(container.getResources().getConfiguration());
+            boolean needSample = blurVisible && !isDot
+                    && OriginOsGlassMath.needsBackdropSampling(
+                            c.getOriginIslandStyle(), night, c.getOriginIslandAutoInvert());
+            if (!needSample) {
+                if (samplerHost != null || lightBg || samplerFallbackDark) {
+                    stopSampler();
+                }
+                if (blurVisible && !isDot && isStyleDrifted(container, c, night)) {
+                    scheduleReapply();
+                }
+                return;
+            }
+            RectF r = readDisplayRect(anim);
             if (r == null || r.isEmpty()) {
                 stopSampler();
-                applyInvert(container, false);
                 return;
             }
             ensureSampler(container, r);
-            applyInvert(container, lightBg);
+            if (isStyleDrifted(container, c, night)) {
+                scheduleReapply();
+            }
         } catch (Throwable t) {
-            invertBroken = true;
-            Log.w(TAG, "bright-bg auto-invert disabled: " + t);
+            Log.w(TAG, "updateBackdropAdaptation failed: " + t);
         }
     }
 
-    private void ensureSampler(View container, RectF r) throws Throwable {
+    private boolean isStyleDrifted(View container, GlassConfig c, boolean night) {
+        boolean brightOrFallback = lightBg || samplerFallbackDark;
+        int wantStyle = OriginOsGlassMath.resolveIslandStyle(
+                c.getOriginIslandStyle(), night, c.getOriginIslandAutoInvert(), brightOrFallback);
+        boolean wantSmoked = OriginOsGlassMath.isSmokedDarkIsland(
+                c.getOriginIslandStyle(), night, c.getOriginIslandAutoInvert(), brightOrFallback);
+        return !Integer.valueOf(stateKey(wantStyle, wantSmoked)).equals(appliedState.get(container));
+    }
+
+    private void ensureSampler(View container, RectF r) {
+        Display display = container.getDisplay();
+        if (display == null) return;
+        int displayId = display.getDisplayId();
+        // CompositionSamplingListener.register enforces Preconditions.checkArgument(displayId == 0).
+        // Guard non-primary displays cleanly and fall back to smoked dark glass 411 without
+        // permanently disabling sampling when the foldable returns to display 0.
+        if (displayId != 0) {
+            unregisterSamplerOnly();
+            lightBg = false;
+            if (!samplerFallbackDark) {
+                samplerFallbackDark = true;
+                scheduleReapply();
+            }
+            return;
+        }
+
         int[] loc = new int[2];
         container.getLocationOnScreen(loc);
         Rect want = new Rect(
@@ -680,31 +897,50 @@ final class OriginOsIslandGlassHook {
         }
         long now = SystemClock.uptimeMillis();
         if (samplerHost != null && now - lastSampleReg < 200) return;
-        Object root = container.getRootSurfaceControl();
-        if (root == null || container.getDisplay() == null) return;
-        SurfaceControl sc = (SurfaceControl) root.getClass().getMethod("getSurfaceControl").invoke(root);
-        if (sc == null || !sc.isValid()) return;
-        if (sampler == null) {
-            sampler = new CompositionSamplingListener(container.getContext().getMainExecutor()) {
-                @Override
-                public void onSampleCollected(float luma) {
-                    boolean next = lightBg ? luma > INVERT_LO : luma > INVERT_HI;
-                    if (next == lightBg) return;
-                    lightBg = next;
-                    View h = samplerHost;
-                    if (h != null) h.postInvalidateOnAnimation();
-                }
-            };
-        } else if (samplerHost != null) {
-            CompositionSamplingListener.unregister(sampler);
+        if (now < samplerRetryAt) return;
+
+        try {
+            Object root = container.getRootSurfaceControl();
+            if (root == null) return;
+            SurfaceControl sc = (SurfaceControl) root.getClass().getMethod("getSurfaceControl").invoke(root);
+            if (sc == null || !sc.isValid()) return;
+            if (sampler == null) {
+                sampler = new CompositionSamplingListener(container.getContext().getMainExecutor()) {
+                    @Override
+                    public void onSampleCollected(float luma) {
+                        boolean next = OriginOsGlassMath.nextBrightBackdropState(lightBg, luma);
+                        if (next == lightBg) return;
+                        lightBg = next;
+                        reapplyAllAttached(false);
+                    }
+                };
+            } else if (samplerHost != null) {
+                CompositionSamplingListener.unregister(sampler);
+            }
+            CompositionSamplingListener.register(sampler, displayId, sc, want);
+            sampleRect.set(want);
+            samplerHost = container;
+            lastSampleReg = now;
+            samplerFailCount = 0;
+            samplerRetryAt = 0L;
+            if (samplerFallbackDark) {
+                samplerFallbackDark = false;
+                scheduleReapply();
+            }
+        } catch (Throwable t) {
+            samplerFailCount = Math.min(samplerFailCount + 1, 5);
+            long backoff = OriginOsGlassMath.samplerBackoffMs(samplerFailCount);
+            samplerRetryAt = now + backoff;
+            unregisterSamplerOnly();
+            boolean changed = !samplerFallbackDark;
+            samplerFallbackDark = true;
+            Log.w(TAG, "backdrop sampler register failed (attempt " + samplerFailCount
+                    + ", retry in " + backoff + "ms, fallback=411): " + t);
+            if (changed) scheduleReapply();
         }
-        CompositionSamplingListener.register(sampler, container.getDisplay().getDisplayId(), sc, want);
-        sampleRect.set(want);
-        samplerHost = container;
-        lastSampleReg = now;
     }
 
-    private void stopSampler() {
+    private void unregisterSamplerOnly() {
         if (sampler != null && samplerHost != null) {
             try {
                 CompositionSamplingListener.unregister(sampler);
@@ -712,53 +948,14 @@ final class OriginOsIslandGlassHook {
         }
         samplerHost = null;
         sampleRect.setEmpty();
+    }
+
+    private void stopSampler() {
+        unregisterSamplerOnly();
         lightBg = false;
-    }
-
-    private void applyInvert(View root, boolean on) {
-        if (!on) {
-            if (inverted.isEmpty()) return;
-            for (Map.Entry<View, Integer> e : inverted.entrySet()) {
-                if (e.getKey() != null) e.getKey().setLayerType(e.getValue(), null);
-            }
-            inverted.clear();
-            return;
-        }
-        long now = SystemClock.uptimeMillis();
-        if (now - lastTextScan < 250 && !inverted.isEmpty()) return;
-        lastTextScan = now;
-        if (invertPaint == null) {
-            invertPaint = new Paint();
-            invertPaint.setColorFilter(new ColorMatrixColorFilter(new float[]{
-                    -1, 0, 0, 0, 255,
-                    0, -1, 0, 0, 255,
-                    0, 0, -1, 0, 255,
-                    0, 0, 0, 1, 0}));
-        }
-        scanText(root, 0);
-    }
-
-    private void scanText(View v, int depth) {
-        if (depth > 16 || v.getVisibility() != View.VISIBLE) return;
-        String name = idName(v);
-        if ("menu_media".equals(name) || "album_view".equals(name)) return;
-        if (v instanceof TextView || isProgress(v)
-                || (v instanceof ImageView && "iv_menu_item".equals(name))) {
-            if (!inverted.containsKey(v)) {
-                inverted.put(v, v.getLayerType());
-                v.setLayerType(View.LAYER_TYPE_HARDWARE, invertPaint);
-            }
-            return;
-        }
-        if (v instanceof ViewGroup vg) {
-            for (int i = 0; i < vg.getChildCount(); i++) scanText(vg.getChildAt(i), depth + 1);
-        }
-    }
-
-    private static boolean isProgress(View v) {
-        if (v instanceof ProgressBar) return true;
-        CharSequence cn = v.getAccessibilityClassName();
-        return cn != null && (cn.toString().endsWith("SeekBar") || cn.toString().endsWith("ProgressBar"));
+        samplerFallbackDark = false;
+        samplerFailCount = 0;
+        samplerRetryAt = 0L;
     }
 
     private String idName(View v) {
@@ -776,9 +973,17 @@ final class OriginOsIslandGlassHook {
         return resolved;
     }
 
-    private static int resolveStyle(Configuration cfg, GlassConfig c) {
-        boolean night = (cfg.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        return OriginOsGlassMath.resolveIslandStyle(c.getOriginIslandStyle(), night);
+    private static int stateKey(int style, boolean smoked) {
+        return (style << 1) | (smoked ? 1 : 0);
+    }
+
+    private static boolean isNightMode(Configuration cfg) {
+        return (cfg.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private static boolean isIslandProcess() {
+        String proc = Application.getProcessName();
+        return proc != null && proc.endsWith(":island");
     }
 
     private static boolean isContainerClass(Class<?> cls) {

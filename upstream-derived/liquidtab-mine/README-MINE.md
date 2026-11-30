@@ -3,7 +3,9 @@
 > 仓库规则与设备红线见 [AGENTS.md](../../AGENTS.md)。
 
 > **当前基线**为 [LiquidTab v2.2.0](https://github.com/big-dictator/LiquidTab/releases/tag/v2.2.0)（`82982c17`，上游 versionCode 226）+ 深度融合 OriginOS 7 原生液态玻璃（参考 [LuZe0y/FucSuperX](https://github.com/LuZe0y/FucSuperX) `v3.6` GPL-3.0 与 X Fold6 `vivo-framework.jar` / `com.bbk.launcher2` 实机逆向）。构建版本见 [app/build.gradle.kts](app/build.gradle.kts)。
-> 最新本地编译版本：**295 / `2.2.0-mine2`**（2026-11-30 Release R8 构建并同签名验签通过，未装机；在完整保留全部小米适配与本地 `280–294` 特性的基础上，深度融合三大 OriginOS 7 原生液态玻璃系统目标：`com.android.systemui` 系统界面、`com.vivo.systemuiplugin` 原子岛与 `com.bbk.launcher2` OriginOS 桌面，含无漂移光学倍率、下拉背景模糊防崩下限、原生硬件色散解锁 `setGlassEffectDispersion`、原子岛原生 `409..412`/文件夹配方与亮背景自动反色、Dock 圆角倍率及 Miuix/Material 双端一键预设页，9/9 本地单测全过，详见下节）。
+> 最新本地编译版本：**297 / `2.2.0-mine4`**（2026-11-30 Release R8 构建并同签名验签通过，未装机；原子岛亮底高对比方案 A：补齐 `BlurMaterial.resolveGlassEffectBlurGeometryByStyle` 几何 Hook 与 `onConfigurationChanged` 深浅色实时重绘、修复折叠屏 `displayId != 0` 永久禁用亮度采样及改为指数退避重试、迟滞降至 `0.48/0.38`；白天亮底自动将 `strong`/`medium`（`409`/`410`）及文件夹配方切为深色烟熏液态玻璃（`411` + 微暗外描边 `0x2E000000` + `≥0.06f` 微磨砂下限），彻底保留原生白色文字/图标/彩色徽章且无 RGB 反色失真，并新增「全天候深色玻璃（411）」样式选项；9/9 本地单测全过，详见下节）。
+> 当前机上版本：**296 / `2.2.0-mine3`**（2026-11-30 18:45 同签名无线 ADB 覆盖安装成功，机上 SHA-256 `7b12d586…` 与产物一致，`system_server`/`lspd`/`zygote64` PID 不变；修复 Miuix 界面 `Scaffold(popupHost = {})` 下三处 `OverlayDropdownPreference` 弹窗被静默丢弃导致点击无响应的问题：统一替换为独立窗口渲染的 `WindowDropdownPreference`，覆盖原子岛「原子岛液态玻璃样式」「材质采样刷新率」及效果页「底栏明暗模式」，9/9 本地单测全过，详见下节）。
+> 历史本地编译版本：**295 / `2.2.0-mine2`**（2026-11-30 Release R8 构建并同签名验签通过，未装机；在完整保留全部小米适配与本地 `280–294` 特性的基础上，深度融合三大 OriginOS 7 原生液态玻璃系统目标：`com.android.systemui` 系统界面、`com.vivo.systemuiplugin` 原子岛与 `com.bbk.launcher2` OriginOS 桌面，含无漂移光学倍率、下拉背景模糊防崩下限、原生硬件色散解锁 `setGlassEffectDispersion`、原子岛原生 `409..412`/文件夹配方与亮背景自动反色、Dock 圆角倍率及 Miuix/Material 双端一键预设页，9/9 本地单测全过，详见下节）。
 > 历史本地编译版本：**294 / `2.2.0-mine1`**（2026-11-30 Release R8 构建并同签名验签通过，未装机；基于上游 `v2.2.0` 三方合并：引入上游底栏自动折叠动画 `feedScrollCollapse` / `xhsScrollCollapse` / `douyinAutoCollapse`、小红书/抖音/B 站独立搜索胶囊、红果短剧、Apple Classical、Apple Music 播放控制、小米桌面原生液态玻璃 Dock 及静态顶/底渐变替代旧 RenderNode 面纱，同时 100% 完整保留本地 `280–293` 全部特性与无冲突删除策略；8/8 本地测试全部通过，详见下节）。
 > 当前机上版本：**293 / `2.1.2-mine13`**（2026-11-28 15:41 同签名覆盖安装成功，机上 SHA-256 `9f9000e3…` 与产物一致，`system_server`/`lspd`/`zygote64` PID 不变；修复折叠屏内屏抖音双栏聊天 `MessageFragmentPad` 右侧聊天输入栏被 LiquidTab 悬浮底栏遮挡的问题：动态将右栏聊天容器抬高到玻璃底栏顶部以上，保持与原生一致的间距，并在弹起输入法时自动隐藏底栏与恢复原生高度避让，待重启抖音真机验收，详见下节）。
 > 上一机上版本：**292 / `2.1.2-mine12`**（2026-11-27 21:02 同签名覆盖安装成功，机上 SHA-256 `d14e88f1…` 与产物一致，`system_server`/`lspd`/`zygote64` PID 不变，首页已确认 `607,2285-1704,2440 live=true`；彻底修复淘宝切 Tab 液态玻璃丢白与进入购物车时底栏宽度暴涨占满整屏两个根因，并同步修正内屏购物车结账双玻璃胶囊宽度比例，待全 Tab 切换真机验收，详见下节）。
@@ -44,6 +46,26 @@
 > 本机保留的签名构建产物见 `cache/liquidtab-mine/gradle-apks/`。台账中的旧 `build/` 路径用于辨认历史记录。
 
 ## 本地变更台账
+
+### 原子岛亮底自动深色烟熏玻璃与光学管线补齐（297 / `2.2.0-mine4`）◎ 已编译验签未装机
+
+- **根因（X Fold6 `vivo-framework.jar` / `framework.jar` 实机字节码核实）**：
+  1. 白天默认强玻璃 `409`（`BlurMaterial.java:1071-1100`）仅含 `0.008f` 极低模糊、`#E6E6E6 @ 32%` 浅灰白底色与纯白内高光，且 `updateStrokeColor` 清零外描边，在白色应用顶栏上胶囊轮廓近乎消失；
+  2. `VivoViewImpl.setBlurRadius`（`L2925`）在 `mStyle >= 0` 时忽略更新，原先漏挂 `BlurMaterial.resolveGlassEffectBlurGeometryByStyle` 导致 `409..412` 无法应用模糊与折射参数，也漏挂 `DynamicCapsuleContainer.onConfigurationChanged`；
+  3. `CompositionSamplingListener.register`（`framework.jar:47`）强制 `displayId == 0`，非主屏或单次异常会触发 `invertBroken = true` 永久关停亮度采样，且 `0.60/0.50` 阈值偏高、纯 RGB 反色仅覆盖 `TextView`/`ProgressBar`/`iv_menu_item` 既漏图标又会令彩色徽章偏色。
+- **修法（方案 A）**：
+  1. **补齐底层管线**：在 [OriginOsIslandGlassHook.java](app/src/main/java/io/github/offlineglass/hook/adapters/originos/OriginOsIslandGlassHook.java) 补挂 `BlurMaterial.resolveGlassEffectBlurGeometryByStyle`（`409..412`，按 `:island` 进程或 `IN_ISLAND_MATERIAL` 线程局部隔离防与 SystemUI 串扰）与 `DynamicCapsuleContainer.onConfigurationChanged` 实时切换；
+  2. **亮底深色烟熏玻璃（`411`）+ 微暗描边**：在 [OriginOsGlassMath.java](app/src/main/java/io/github/offlineglass/hook/adapters/originos/OriginOsGlassMath.java) 与 `OriginOsIslandGlassHook` 中，当 `origin_island_auto_invert` 开启且背景偏亮（迟滞 `0.48 / 0.38`）或折叠屏 `displayId != 0`/采样临时异常回退时，自动将白天 `strong`/`medium`（`409`/`410`）升切为 `411`（`#000000 @ 0.48` 烟熏玻璃，`folder` 同步切暗色配方），烟熏态保持 `≥ 0.06f` 柔和磨砂下限（兼容旧 `0.0f` 已存配置）并绘制 `0x2E000000` 微暗外描边，直接保留原生白色文字、单色图标、PAG/Lottie 动效与彩色徽章，彻底移除破坏性的 RGB 颜色反相；采样器增加 `displayId == 0` 守卫与 `2s..30s` 有界指数退避重试；
+  3. **新增样式与默认参数**：在 [GlassConfig.kt](app/src/main/java/io/github/offlineglass/config/GlassConfig.kt)、[OriginOsUi.kt](app/src/main/java/io/github/offlineglass/ui/OriginOsUi.kt) 与 [ManagerTranslations.kt](app/src/main/java/io/github/offlineglass/ui/ManagerTranslations.kt) 新增 `dark_strong`（「全天候深色玻璃（411）」，免去采样开销）、将默认 `originIslandBlur` 调整为 `0.06f` 并同步中英双语文案。
+- **验证**：扩展 [verify_originos_glass_math.java](tools/verify_originos_glass_math.java) 覆盖方案 A 样式升切、采样门控、`0.48/0.38` 迟滞、`0.06f` 烟熏磨砂下限、微暗描边与退避时长，全量 9/9 本地单测 PASS；Windows 原生 Gradle `--daemon` Release R8 构建通过（`3m 40s`），产物 `cache/scratch/LiquidTab-297-v2.2.0-mine4.apk`（`29,004,166` B，SHA-256 `6123CA31664162A2F0832ED5F5ABBC9BBFD21CAC30337C3E41A76EC446063D38`，`zipalign -c -p 4` 通过，`apksigner verify` V2 同签 `115ed98e…8408fa3` 通过，39 作用域 / 1 DEX / 24 `.so` 完整，`CompositionSamplingListener` 编译桩零泄漏）。
+
+### 修复 Miuix 设置页三处下拉框点击无响应（296 / `2.2.0-mine3`）✅ 已装机
+
+- **根因**：[MiuixUi.kt](app/src/main/java/io/github/offlineglass/ui/MiuixUi.kt) 的 `MiuixManager` 向 Miuix `Scaffold` 传入了空的 `popupHost = {}`；而 `miuix-preference-android:0.9.3` 的 `OverlayDropdownPreference` 依赖 `Scaffold.popupHost` 渲染弹层，导致所有使用 `OverlayDropdownPreference` 的菜单项点击时静默丢弃弹窗。
+- **修法**：将全仓仅存的 3 处 `OverlayDropdownPreference` 全部替换为不依赖 `popupHost`、以独立 Window 弹出且签名一致的 `WindowDropdownPreference`（与 [ManagerMaterialMenu.kt](app/src/main/java/io/github/offlineglass/ui/ManagerMaterialMenu.kt) 风格一致，并清理未使用的 `OverlayDropdownPreference` 导入）：
+  1. [OriginOsUi.kt](app/src/main/java/io/github/offlineglass/ui/OriginOsUi.kt)：「原子岛液态玻璃样式」、「材质采样刷新率」；
+  2. [MiuixUi.kt](app/src/main/java/io/github/offlineglass/ui/MiuixUi.kt)：「底栏明暗模式」。
+- **验证**：全仓 `app/src/` 已无任何 `OverlayDropdownPreference` 或其他 Miuix `Overlay*` 组件残留（R8 已将 `OverlayDropdownPreferenceKt` 裁除）；9/9 本地单测 PASS；Release R8 构建通过，产物 `cache/scratch/LiquidTab-296-v2.2.0-mine3.apk`（`29,004,166` B，SHA-256 `7B12D586FD5DAEA4C055F4BFE0DB445CF98C66586BF3C13BB6BF70CEA0AFCC11`，`zipalign -c -p 4` 通过，`apksigner verify` V2 同签 `115ed98e…8408fa3` 通过，39 作用域 / 1 DEX / 24 `.so` 完整）。
 
 ### 深度融合 OriginOS 7 原生液态玻璃系统目标（295 / `2.2.0-mine2`）◎ 已编译验签未装机
 

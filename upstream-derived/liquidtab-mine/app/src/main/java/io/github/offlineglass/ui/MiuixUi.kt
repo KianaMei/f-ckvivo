@@ -100,7 +100,7 @@ import io.github.offlineglass.ui.ManagerStyleSlider as Slider
 import top.yukonga.miuix.kmp.basic.SliderDefaults
 import io.github.offlineglass.ui.ManagerMiuixText as Text
 import io.github.offlineglass.ui.ManagerArrowPreference as ArrowPreference
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
 import io.github.offlineglass.ui.ManagerStyleSwitchPreference as SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -1271,7 +1271,8 @@ private fun MiuixEffects(settings: ManagerSettings, padding: PaddingValues, acti
                     checked = config.selectedAccent,
                     onCheckedChange = { actions.setGlassConfig(config.copy(selectedAccent = it)) },
                 )
-                OverlayDropdownPreference(
+                WindowDropdownPreference(
+                    modifier = Modifier.fillMaxWidth(),
                     title = managerText("底栏明暗模式"),
                     summary = managerText("跟随系统、浅色或深色。"),
                     items = listOf(managerText("跟随系统"), managerText("浅色"), managerText("深色")),

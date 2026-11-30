@@ -19,6 +19,22 @@ public final class OriginOsGlassMath {
     public static final int ISLAND_STYLE_DARK_STRONG = 411;
     public static final int ISLAND_STYLE_DARK_MEDIUM = 412;
 
+    /** Default and minimum smoked-glass frost radius so bright backdrops soften cleanly. */
+    public static final float ISLAND_DEFAULT_BLUR = 0.06f;
+    public static final float ISLAND_SMOKED_MIN_BLUR = 0.06f;
+
+    /** Luminance hysteresis thresholds for bright-backdrop smoked glass adaptation. */
+    public static final float ISLAND_LUMA_HIGH = 0.48f;
+    public static final float ISLAND_LUMA_LOW = 0.38f;
+
+    /** Native dark-capsule stroke and subtle dark hairline for bright-backdrop glass pills. */
+    public static final int ISLAND_STROKE_NATIVE = 0x26FFFFFF;
+    public static final int ISLAND_STROKE_DARK_HAIRLINE = 0x2E000000;
+
+    /** Bounded exponential backoff for CompositionSamplingListener retries (2s .. 30s). */
+    public static final long SAMPLER_BACKOFF_BASE_MS = 2_000L;
+    public static final long SAMPLER_BACKOFF_MAX_MS = 30_000L;
+
     public static final int TYPE_STATUS_BAR = 2000;
     public static final int TYPE_VOLUME_OVERLAY = 2020;
     public static final int TYPE_NOTIFICATION_SHADE = 2040;
@@ -112,10 +128,71 @@ public final class OriginOsGlassMath {
     }
 
     public static int resolveIslandStyle(String presetMode, boolean isNight) {
+        return resolveIslandStyle(presetMode, isNight, false, false);
+    }
+
+    /**
+     * Resolves OriginOS 7 Atom Island material style under Plan A:
+     * - "dark_strong" always resolves to smoked dark glass 411 (all-day high contrast).
+     * - "strong" / "medium" resolve to 409/410 in daytime and 411/412 at night, and dynamically
+     *   promote to smoked dark glass 411 whenever autoSmoked is enabled and the backdrop is bright
+     *   (or luminance sampling is unavailable on a non-primary display).
+     * - "folder" stays style 0 (its light/dark tint recipe is selected via useDarkFolderRecipe).
+     */
+    public static int resolveIslandStyle(
+            String presetMode, boolean isNight, boolean autoSmoked, boolean brightOrFallback) {
         if ("folder".equalsIgnoreCase(presetMode)) return ISLAND_STYLE_FOLDER;
+        if ("dark_strong".equalsIgnoreCase(presetMode)) return ISLAND_STYLE_DARK_STRONG;
         boolean medium = "medium".equalsIgnoreCase(presetMode);
+        if (!isNight && autoSmoked && brightOrFallback) {
+            return ISLAND_STYLE_DARK_STRONG;
+        }
         if (isNight) return medium ? ISLAND_STYLE_DARK_MEDIUM : ISLAND_STYLE_DARK_STRONG;
         return medium ? ISLAND_STYLE_LIGHT_MEDIUM : ISLAND_STYLE_LIGHT_STRONG;
+    }
+
+    public static boolean useDarkFolderRecipe(
+            boolean isNight, boolean autoSmoked, boolean brightOrFallback) {
+        return isNight || (autoSmoked && brightOrFallback);
+    }
+
+    public static boolean isSmokedDarkIsland(
+            String presetMode, boolean isNight, boolean autoSmoked, boolean brightOrFallback) {
+        int style = resolveIslandStyle(presetMode, isNight, autoSmoked, brightOrFallback);
+        if (style == ISLAND_STYLE_DARK_STRONG || style == ISLAND_STYLE_DARK_MEDIUM) return true;
+        return style == ISLAND_STYLE_FOLDER && useDarkFolderRecipe(isNight, autoSmoked, brightOrFallback);
+    }
+
+    public static boolean needsBackdropSampling(
+            String presetMode, boolean isNight, boolean autoSmoked) {
+        if (!autoSmoked || isNight) return false;
+        return !"dark_strong".equalsIgnoreCase(presetMode);
+    }
+
+    public static boolean nextBrightBackdropState(boolean currentBright, float luma) {
+        if (!Float.isFinite(luma)) return currentBright;
+        return currentBright ? (luma > ISLAND_LUMA_LOW) : (luma > ISLAND_LUMA_HIGH);
+    }
+
+    public static float resolveIslandBlurRadius(
+            float configuredBlur, int style, boolean smokedActive) {
+        float blur = clamp(configuredBlur, 0f, 1f, ISLAND_DEFAULT_BLUR);
+        if (smokedActive || style == ISLAND_STYLE_DARK_STRONG || style == ISLAND_STYLE_DARK_MEDIUM) {
+            return Math.max(blur, ISLAND_SMOKED_MIN_BLUR);
+        }
+        return blur;
+    }
+
+    public static int resolveIslandStrokeColor(
+            boolean blurVisible, boolean isDot, boolean isNight, boolean brightOrFallback) {
+        if (!blurVisible || isDot) return ISLAND_STROKE_NATIVE;
+        return (!isNight || brightOrFallback) ? ISLAND_STROKE_DARK_HAIRLINE : 0;
+    }
+
+    public static long samplerBackoffMs(int failureCount) {
+        int clamped = Math.max(1, Math.min(failureCount, 5));
+        long delay = SAMPLER_BACKOFF_BASE_MS << (clamped - 1);
+        return Math.min(SAMPLER_BACKOFF_MAX_MS, delay);
     }
 
     public static int classifyLauncherSurface(String className) {

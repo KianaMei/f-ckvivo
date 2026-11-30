@@ -134,7 +134,7 @@ data class GlassConfig(
     val originExcludeOtherWindows: Boolean = true,
     val originNcTextGlass: Boolean = false,
     val originIslandStyle: String = "strong",
-    val originIslandBlur: Float = 0.0f,
+    val originIslandBlur: Float = 0.06f,
     val originIslandRefraction: Float = -1.0f,
     val originIslandRefractionRange: Float = -1.0f,
     val originIslandLight: Float = 0.2f,
@@ -235,11 +235,12 @@ data class GlassConfig(
         originCcBlur = if (originCcBlur.isFinite()) originCcBlur.coerceIn(0f, 3f) else 1f,
         originBgBlur = if (originBgBlur.isFinite()) originBgBlur.coerceIn(0f, 2f) else 1f,
         originIslandStyle = when (originIslandStyle.lowercase()) {
+            "dark_strong" -> "dark_strong"
             "medium" -> "medium"
             "folder" -> "folder"
             else -> "strong"
         },
-        originIslandBlur = if (originIslandBlur.isFinite()) originIslandBlur.coerceIn(0f, 1f) else 0f,
+        originIslandBlur = if (originIslandBlur.isFinite()) originIslandBlur.coerceIn(0f, 1f) else 0.06f,
         originIslandRefraction = if (originIslandRefraction.isFinite() && originIslandRefraction >= 0f)
             originIslandRefraction.coerceIn(0f, 300f) else -1f,
         originIslandRefractionRange = if (originIslandRefractionRange.isFinite() && originIslandRefractionRange >= 0f)

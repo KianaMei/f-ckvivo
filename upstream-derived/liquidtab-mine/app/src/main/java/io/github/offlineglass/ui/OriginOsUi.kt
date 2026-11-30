@@ -18,7 +18,7 @@ import io.github.offlineglass.config.GlassConfig
 import io.github.offlineglass.targets.OriginOsSystemTargets
 import io.github.offlineglass.targets.TargetSpec
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 
@@ -54,8 +54,13 @@ internal enum class OriginOsOpticalPreset(
     )
 }
 
-private val islandStyleKeys = listOf("strong", "medium", "folder")
-private val islandStyleLabels = listOf("强玻璃（409/411）", "中等玻璃（410/412）", "桌面文件夹同款")
+private val islandStyleKeys = listOf("strong", "dark_strong", "medium", "folder")
+private val islandStyleLabels = listOf(
+    "强玻璃（亮底自动熏黑）",
+    "全天候深色玻璃（411）",
+    "中等玻璃（亮底自动熏黑）",
+    "桌面文件夹同款",
+)
 private val islandFpsValues = listOf(0, 60, 90, 120, 144)
 private val islandFpsLabels = listOf("跟随屏幕刷新率", "60 Hz", "90 Hz", "120 Hz", "144 Hz")
 
@@ -159,16 +164,18 @@ internal fun LazyListScope.miuixOriginOsItems(
             val fpsIdx = islandFpsValues.indexOf(config.originIslandFps).coerceAtLeast(0)
             item {
                 ManagerStyleCard(Modifier.fillMaxWidth()) {
-                    OverlayDropdownPreference(
+                    WindowDropdownPreference(
+                        modifier = Modifier.fillMaxWidth(),
                         title = managerText("原子岛液态玻璃样式"),
-                        summary = managerText("调用 OriginOS 7 原生材质管线，支持强玻璃、中等玻璃与桌面文件夹同款配方。"),
+                        summary = managerText("调用 OriginOS 7 原生材质管线，支持强/中玻璃亮底自动熏黑、全天候深色玻璃（411）与桌面文件夹同款配方。"),
                         items = islandStyleLabels.map { managerText(it) },
                         selectedIndex = styleIdx,
                         onSelectedIndexChange = { idx ->
                             actions.setAppConfig(pkg, config.copy(originIslandStyle = islandStyleKeys.getOrElse(idx) { "strong" }))
                         },
                     )
-                    OverlayDropdownPreference(
+                    WindowDropdownPreference(
+                        modifier = Modifier.fillMaxWidth(),
                         title = managerText("材质采样刷新率"),
                         summary = managerText("同步胶囊动效与背景折射帧率，减少快速伸缩时的撕裂感。"),
                         items = islandFpsLabels.map { managerText(it) },
@@ -178,8 +185,8 @@ internal fun LazyListScope.miuixOriginOsItems(
                         },
                     )
                     ManagerStyleSwitchPreference(
-                        title = "亮背景自动反色",
-                        summary = "通过系统亮度采样在浅色界面下自动反色胶囊文字、进度条与播放按钮，保留专辑封面原色。",
+                        title = "亮背景自动熏黑玻璃",
+                        summary = "浅色/纯白界面下自动将胶囊切换为深色烟熏液态玻璃（411）并加微暗描边，保留原生白色文字、图标与彩色徽章。",
                         checked = config.originIslandAutoInvert,
                         onCheckedChange = { actions.setAppConfig(pkg, config.copy(originIslandAutoInvert = it)) },
                     )
@@ -219,7 +226,7 @@ internal fun LazyListScope.miuixOriginOsItems(
                             pkg,
                             config.copy(
                                 originIslandStyle = "strong",
-                                originIslandBlur = 0f,
+                                originIslandBlur = 0.06f,
                                 originIslandRefraction = -1f,
                                 originIslandRefractionRange = -1f,
                                 originIslandLight = 0.2f,
@@ -450,8 +457,8 @@ internal fun LazyListScope.materialOriginOsItems(
             item {
                 Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
                     MaterialSwitchRow(
-                        "亮背景自动反色",
-                        "通过系统亮度采样在浅色界面下自动反色胶囊文字、进度条与播放按钮，保留专辑封面原色。",
+                        "亮背景自动熏黑玻璃",
+                        "浅色/纯白界面下自动将胶囊切换为深色烟熏液态玻璃（411）并加微暗描边，保留原生白色文字、图标与彩色徽章。",
                         config.originIslandAutoInvert,
                     ) { actions.setAppConfig(pkg, config.copy(originIslandAutoInvert = it)) }
                 }
