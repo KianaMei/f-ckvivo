@@ -12,10 +12,10 @@ detect_toolchain 1
 
 build_dir="$project_dir/build"
 outputs_dir=${OUTPUT_DIR:-"$project_dir/dist"}
-base_apk=${BASE_APK:-"$LAB_CACHE/bases/coolapk/coolapk-purifier-v2.9.0.apk"}
+base_apk=${BASE_APK:-"$LAB_CACHE/bases/coolapk/coolapk-purifier-v2.10.0.apk"}
 base_entry=${BASE_ENTRY:-}
 merged_entry=${MERGED_ENTRY:-local.codex.coolapk.MergedHook}
-version_name=${VERSION_NAME:-2.9.0-merged}
+version_name=${VERSION_NAME:-2.10.0-merged}
 
 keystore=${SIGNING_KEYSTORE:-"$SIGNING_DIR/coolapk-inspect.keystore"}
 ks_pass=${SIGNING_STORE_PASSWORD:-coolapkinspect}

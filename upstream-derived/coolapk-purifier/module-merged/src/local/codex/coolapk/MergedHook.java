@@ -82,16 +82,29 @@ public final class MergedHook extends XposedModule {
             if (!HOOK_NAME.equals(m.getName())) {
                 continue;
             }
-            try {
-                m.setAccessible(true);
-            } catch (Throwable ignored) {
-                // 框架会在 hook 时处理访问性
-            }
-            try {
-                hook(m).intercept(new SponsorFilter());
-                hooked++;
-            } catch (Throwable t) {
-                Log.i(TAG, "hook failed " + m + ": " + t);
+            hooked += tryHook(m);
+        }
+        // 兼容 16.7.4+ 若 EntityListTypeAdapter 反序列化方法混淆名变化：兜底按返回 List 且含 Gson 读取参数匹配
+        if (hooked == 0) {
+            for (Method m : adapter.getDeclaredMethods()) {
+                if (!List.class.isAssignableFrom(m.getReturnType())) {
+                    continue;
+                }
+                Class<?>[] pts = m.getParameterTypes();
+                if (pts.length == 0) {
+                    continue;
+                }
+                boolean looksLikeRead = false;
+                for (Class<?> pt : pts) {
+                    String pn = pt.getName();
+                    if (pn.contains("JsonReader") || pn.contains("JsonElement") || pn.contains("gson")) {
+                        looksLikeRead = true;
+                        break;
+                    }
+                }
+                if (looksLikeRead) {
+                    hooked += tryHook(m);
+                }
             }
         }
         if (hooked == 0) {
@@ -100,6 +113,21 @@ public final class MergedHook extends XposedModule {
         INSTALLED.set(true);
         Log.i(TAG, "hooked " + ADAPTER + " methods=" + hooked);
         return true;
+    }
+
+    private int tryHook(Method m) {
+        try {
+            m.setAccessible(true);
+        } catch (Throwable ignored) {
+            // 框架会在 hook 时处理访问性
+        }
+        try {
+            hook(m).intercept(new SponsorFilter());
+            return 1;
+        } catch (Throwable t) {
+            Log.i(TAG, "hook failed " + m + ": " + t);
+            return 0;
+        }
     }
 
     private static final class SponsorFilter implements XposedInterface.Hooker {

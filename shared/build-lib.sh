@@ -186,15 +186,32 @@ align_and_sign() {
 
   "$build_tools/zipalign.exe" -p -f 4 "$(w "$unsigned_apk")" "$(w "$aligned_apk")"
   mkdir -p "$(dirname "$signed_apk")"
-  "$build_tools/apksigner.bat" sign \
-    --ks "$(w "$ks")" \
-    --ks-key-alias "$alias" \
-    --ks-pass "pass:$spass" \
-    --key-pass "pass:$kpass" \
-    --v1-signing-enabled "$v1_flag" \
-    --v2-signing-enabled true \
-    --v3-signing-enabled true \
-    --out "$(w "$signed_apk")" \
-    "$(w "$aligned_apk")"
-  "$build_tools/apksigner.bat" verify --verbose "$(w "$signed_apk")" | sed -n '1,8p'
+  if [ "$v1_flag" = "true" ]; then
+    "$build_tools/apksigner.bat" sign \
+      --ks "$(w "$ks")" \
+      --ks-key-alias "$alias" \
+      --ks-pass "pass:$spass" \
+      --key-pass "pass:$kpass" \
+      --min-sdk-version 21 \
+      --max-sdk-version 2147483647 \
+      --v1-signing-enabled true \
+      --v2-signing-enabled true \
+      --v3-signing-enabled true \
+      --out "$(w "$signed_apk")" \
+      "$(w "$aligned_apk")"
+    "$build_tools/apksigner.bat" verify --verbose "$(w "$signed_apk")" | sed -n '1,8p'
+    "$build_tools/apksigner.bat" verify --min-sdk-version 21 --max-sdk-version 23 --verbose "$(w "$signed_apk")" | sed -n '1,4p'
+  else
+    "$build_tools/apksigner.bat" sign \
+      --ks "$(w "$ks")" \
+      --ks-key-alias "$alias" \
+      --ks-pass "pass:$spass" \
+      --key-pass "pass:$kpass" \
+      --v1-signing-enabled false \
+      --v2-signing-enabled true \
+      --v3-signing-enabled true \
+      --out "$(w "$signed_apk")" \
+      "$(w "$aligned_apk")"
+    "$build_tools/apksigner.bat" verify --verbose "$(w "$signed_apk")" | sed -n '1,8p'
+  fi
 }

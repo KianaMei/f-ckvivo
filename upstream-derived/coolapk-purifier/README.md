@@ -2,7 +2,7 @@
 
 > 仓库规则与设备红线见 [AGENTS.md](../../AGENTS.md)。
 
-当前双入口合包基于上游 `21-2.9.0`（`fc21249c`）。维护入口为 [module-merged/build.sh](module-merged/build.sh)，默认底座是 `cache/bases/coolapk/coolapk-purifier-v2.9.0.apk`。检查模块的源码、资源和诊断资产保留在 [module-inspect/](module-inspect/)。
+当前双入口合包基于上游 **`22-2.10.0`**（`1186082e`，2026-11-29；新增酷安 `16.7.4 / 2611261` 全量 12 项适配、16.7.4 原生玻璃底栏精简与隐藏首页返回闪退修复，同时保留 `16.7.3` 等既有版本完整适配）。维护入口为 [module-merged/build.sh](module-merged/build.sh)，默认底座是 `cache/bases/coolapk/coolapk-purifier-v2.10.0.apk`；`MergedHook` 同步补充了 `EntityListTypeAdapter` 反序列化方法的 Gson 返回类型兜底（防止 `16.7.4+` 方法名漂移），并经修复后的 `shared/build-lib.sh` 生成 v1（21–23）+ v3 完整签名包（`cache/scratch/coolapk-purifier-merged-2.10.0-merged.apk`，SHA-256 `fd323875719437e9551958e6dc3aacc45be86f22efd61b2d47bf0fb5960c2ffa`）。上一版底座为 `21-2.9.0`（`fc21249c`）。检查模块的源码、资源和诊断资产保留在 [module-inspect/](module-inspect/)。
 
 本机原始 APK、配置备份、运行证据与历史签名包归入 `cache/coolapk-purifier/`，按原目录 `apk/`、`backup/`、`work/` 和模块的 `dist/` 查找。
 
