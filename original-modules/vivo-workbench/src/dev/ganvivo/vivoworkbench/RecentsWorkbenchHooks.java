@@ -162,6 +162,8 @@ final class RecentsWorkbenchHooks {
         }
 
         installed += FanRecentsHooks.install(module, cl);
+        installed += StackFoldCacheFixHooks.install(module, cl);
+        installed += InnerStackToggleHooks.install(module, cl);
 
         Logx.i("Recents workbench hooks installed count=" + installed);
         return installed;

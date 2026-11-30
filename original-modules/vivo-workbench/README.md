@@ -8,6 +8,13 @@
 
 ## 定位与版本演进
 
+- **`0.4.3`（2026-11-30 内屏堆叠彻底取代平铺 + 跨折叠堆叠缓存修复：`StackFoldCacheFixHooks` / `InnerStackToggleHooks`）**：
+  1. **修复内外屏同堆叠切换导致外屏卡片严重右偏（`StackFoldCacheFixHooks`）**：修复开启内屏堆叠最近任务（`recents_layout_mode_inner=128`）后，内外屏均为堆叠态时 `TaskStackView.onLayoutModeChanged()` 因 `mIsStackMode == zIsStackMode` 提前返回复用同一个 `StackingTaskStackLayoutAlgorithm`，且该子类未覆写 `clearCachedWindowSize()` 清空私有缓存 `mStackedTaskMetaDataMap`（键 `TaskLayoutState` 不含屏宽与折叠态），导致内屏 `2312px` 算出的 `peekWidth≈1239px` / `screenEdgeDistance≈567px` 串用到 `1120px` 外屏、把当前应用弹到远超右边界（外屏切内屏则反向偏挤）的原厂缓存缺陷。在 `QuickstepPlugin` 侧双 Hook `TaskStackLayoutAlgorithm.clearCachedWindowSize()` 与 `initialize(TaskLayoutState, Rect, Rect)`，切屏或窗口尺寸变化时自动清空 `mStackedTaskMetaDataMap`；
+  2. **内屏堆叠取代平铺 & 左下角/双指实时无缝切换 `堆叠（128） ↔ 宫格（4）`（`InnerStackToggleHooks`）**：
+     - 内屏展开态将 `RecentsPreferences.getPageOrGridLayoutMode()` 的 `0`（平铺）统一映射为 `128`（堆叠），`4`（宫格）原样保留，外屏零影响；同时修正 `TaskLayoutState.setLayoutMode(128)` 残留 bit `4` 导致 `mLayoutFlags=132` 缓存键分裂的问题；
+     - 改写内屏 `RecentsView.doChangeLayoutMode()` / `getNextLayoutMode(int)` 为 `128 ↔ 4` 循环，不再回落 `0`（永不取消堆叠）；
+     - 接管 `RecentsAnimation$SwitchLayoutModeHandler.handleSwitchLayout` 的跨算法切换（`128 ↔ 4`）：同步切换 `StackingTaskStackLayoutAlgorithm ↔ TaskStackLayoutAlgorithm`、`StackedTaskView ↔ TaskView`、光源重置/重建与 `ScaledTaskLayoutHelper`（`FEATURE_RECENTS_OPT`）尺寸偏移，把旧算法坐标重映射到新 `taskLayoutBounds` 空间，复用原厂 400ms 弹簧 `transform()` 完成无跳变过渡；并挂 `ViewPool.pickUpViewFromPool` 防快速连点时异步 `reInitPool()` 串型；
+     - 修正内屏底栏左下角按钮（`SeparateRecentsBottomActions`）在 `128` 态下的图标、切换淡入淡出动画与无障碍描述（堆叠态显示宫格图标、宫格态显示卡片图标）；同步放开内屏堆叠态双指捏合切宫格（`128 → 4`）与宫格双指张开切回堆叠（`4 → 128`）。全程零 `system_server` Hook。
 - **`0.4.2`（2026-11-30 作用域管理与精确 PID 重启）**：在工具箱控制面板新增二次确认保护的 **「作用域管理（需 Root）」** 卡片（`ScopeRestarter`）：
   - 启动期绝不调用 `su`，仅在用户显式点击并确认弹窗后校验 Root（`su -c id`）；
   - 严格硬编码 6 作用域白名单（与 `scope.list` 完全一致），强制过滤关键系统进程（`system_server`、`zygote`/`zygote64`、`surfaceflinger`、`servicemanager`、`adbd`、`lspd`、`vectord`、`PackageInstaller`、`PID <= 1` 与自身 PID），禁用任何 `reboot` / `setprop` / `pkill` / `am force-stop`；
@@ -44,7 +51,7 @@
 | 字段 | 值 |
 |---|---|
 | 包名 | `dev.ganvivo.vivoworkbench` |
-| 当前版本 | `0.4.2`（`versionCode=14`） |
+| 当前版本 | `0.4.3`（`versionCode=15`） |
 | 模块格式 | 纯 modern libxposed API 102（`minApiVersion=102`、`targetApiVersion=102`、`staticScope=true`，**无 `assets/xposed_init`**） |
 | 入口 | `dev.ganvivo.vivoworkbench.LibXposedEntry`（`META-INF/xposed/java_init.list`） |
 | 作用域 | `com.android.systemui`、`com.vivo.recents`、`com.bbk.launcher2`、`com.vivo.smartshot`、`com.vivo.vportal`、`com.vivo.ai.ime.nex`（**不含 `system`**） |
@@ -115,6 +122,19 @@
 | 19 | `com.android.systemui` | `ListPopMenuView#updateAdapter(Scene, Bundle)` | 外屏补开顶栏「原子工作台」按钮可见性；分屏活跃态补开 `isUnfold=true` 显示「添加分屏」（`<4` 窗）与双窗横竖切换 |
 | 20 | `com.bbk.launcher2` | `com.bbk.launcher2.launcherBasic.splitwindow.a`（`B/2`, `V/0`, `W/5`, `c/10`, `d/1`）+ `LauncherEnvironmentManagerMain#G()` | 同步 `ThreadLocal` 作用域内将外屏桌面分屏选应用视作内屏（4 槽 + 启动按钮 + `reasonCode=34`），绝不干扰桌面正常外屏布局 |
 
+### C. 内屏堆叠取代平铺与跨折叠缓存修复（`StackFoldCacheFixHooks` / `InnerStackToggleHooks`，`0.4.3`）
+
+| # | 进程 / 目标包 | 类与精确签名 | 作用与安全边界 |
+|---|---|---|---|
+| 21 | `com.vivo.recents` / `com.bbk.launcher2`（插件 CL） | `TaskStackLayoutAlgorithm#clearCachedWindowSize()` + `initialize(TaskLayoutState, Rect, Rect)` | 若 `this` 为 `StackingTaskStackLayoutAlgorithm`，折合切屏或窗口尺寸变更时清空 `mStackedTaskMetaDataMap`，根治外屏右偏/内屏偏挤 |
+| 22 | 同上 | `RecentsPreferences#getPageOrGridLayoutMode()` | 仅在内屏真实展开态（`isMonitorFoldOpen==true` 且非 Pad）将 `0`（平铺）映射为 `128`（堆叠），`4`（宫格）保留，外屏零影响 |
+| 23 | 同上 | `TaskLayoutState#setLayoutMode(int)` | 设为 `128` 时顺带清掉残留 bit `4`，避免 `4 → 128` 后 `mLayoutFlags=132` 造成缓存键分裂 |
+| 24 | 同上 | `RecentsView#doChangeLayoutMode()` + `getNextLayoutMode(int)` | 内屏同步 `ThreadLocal` 作用域内切换循环改为 `128 ↔ 4`，永不回落 `0` |
+| 25 | 同上 | `RecentsAnimation$SwitchLayoutModeHandler#handleSwitchLayout(int, int, ReferenceCountedTrigger)` | 仅接管 `128 ↔ 4` 跨算法切换：重建算法/视图池/光源、同步 `ScaledTaskLayoutHelper` 测排、重映射 `taskLayoutBounds` 坐标系并复用原厂 400ms 弹簧 `transform()` |
+| 26 | 同上 | `ViewPool#pickUpViewFromPool(Object, Object)` | 仅当 `mViewCreator` 为 `TaskStackView` 时过滤 `mPool`/`mPreInitPool` 中与 `mIsStackMode` 不匹配的旧视图，防快速连点异步 `reInitPool()` 串型 |
+| 27 | 同上 | `SeparateRecentsBottomActions#updateLayoutModeImage()` + `onLayoutModeChanged()` | `128` 态对齐原 `0` 态图标（显示宫格图标）、150ms 淡入淡出动画与 TalkBack 描述 |
+| 28 | 同上 | `RecentsView#isGestureChangeLayoutModeSupport()` + `TaskStackViewTouchHandler#onScale()` | 内屏堆叠态开放双指捏合切宫格（`128 → 4`），忽略已堆叠时继续张开（`factor >= 1.0`）；宫格双指张开切回堆叠（`4 → 128`） |
+
 ## ClassLoader 陷阱（0.1.1 之前的「装了等于没装」根因）
 
 `com.bbk.launcher2` 进程里，Vector 回调 `onPackageReady(pkg=com.vivo.recents)` 时给到的 ClassLoader 是 **`PathClassLoader[DexPathList[[], ...]]` 这种空壳**（一个 dex 都没有），`Class.forName("com.vivo.recents.views.VivoTaskMenuView", false, cl)` 必然失败，于是三个 Recents Hook 全部静默装不上——表现就是「模块明明加载了、外屏还是没有原子工作台菜单项」。
@@ -132,29 +152,31 @@
 ```sh
 cd original-modules/vivo-workbench
 sh build.sh
-# 产物: original-modules/vivo-workbench/dist/VivoWorkbench-0.3.5.apk
+# 产物: original-modules/vivo-workbench/dist/VivoWorkbench-0.4.3.apk
 ```
 
 ## 真机验证链（需用户解锁亮屏在场操作）
 
 > 遵循根 `AGENTS.md` §1 红线：安装 APK 必须亮屏解锁、用户在场、仅用 `adb install`；不主动触发软重启或 kill 系统进程。
 
-1. 安装 `VivoWorkbench-0.3.5.apk`；
-2. 在 Vector 中启用模块，确认勾选 `com.android.systemui`、`com.vivo.recents`、`com.bbk.launcher2`（**不勾 `system`**）；
-3. 打开「原子工作台增强」App，点顶部按钮一键添加「打开工作台」磁贴（或在控制中心编辑页手动拖出）；
+1. 安装 `VivoWorkbench-0.4.3.apk`；
+2. 在 LSPosed 中启用模块，确认勾选 `com.android.systemui`、`com.vivo.recents`、`com.bbk.launcher2`、`com.vivo.smartshot`、`com.vivo.vportal`、`com.vivo.ai.ime.nex`（**不勾 `system`**）；
+3. 打开「OriginOS 交互工具箱」App，按需开启功能卡片，并可点顶部按钮一键添加「打开工作台」磁贴（或在控制中心编辑页手动拖出）；
 4. 待目标进程重启生效后，通过只读 logcat 核验（注意普通 `adb logcat` 看不到 launcher 进程，需 `su -c logcat`）：
    ```sh
    adb exec-out su -c 'logcat -d -v time | grep -a VivoWorkbench'
    ```
    期望看到：
-   - `VivoWorkbench 0.3.5 loaded process=com.android.systemui ...`
+   - `VivoWorkbench 0.4.3 loaded process=com.android.systemui ...`
    - `SystemUI workbench hooks installed count=13`
    - `SystemUI split-4 hooks installed count=9`
    - `SystemUI: captured VivoMultiTaskController for QS tile` / `SystemUI: registered QS tile receiver`
    - `Launcher split-4 hooks installed count=6 (scopes=5)`
    - `FanRecents launcher-side launch anim hook installed count=1`
    - `FanRecents hooks installed count=5`
-   - `Recents workbench hooks installed count=8`
+   - `StackCacheFix hooks installed count=2`
+   - `InnerStackToggle hooks installed count=10`
+   - `Recents workbench hooks installed count=20`
 5. 真机功能核验：
    - **控制中心磁贴**：分别在外屏 App 内、外屏桌面、内屏 App 内点「打开工作台」，确认外屏进外屏直板工作台、内屏进内屏工作台；已在工作台内时磁贴高亮，再点一次退出工作台。
    - **外屏四分屏**：

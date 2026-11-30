@@ -73,8 +73,8 @@ adb exec-out su -c "content insert --uri content://com.bbk.launcher2.recents.blu
 
 | 优先级 | 触发动作 | 源码位置与机制 |
 |---|---|---|
-| 1（最易误触） | **在内屏最近任务界面点左下角“横排 / 宫格”切换按钮** | `RecentsView#doChangeLayoutMode()` → `getNextLayoutMode(128)` 返回 `4` → `saveLayoutMode(4)` 将两侧 `recents_layout_mode_inner` 覆写为 `4`（且当下未重建 `TaskStackView` 算法实例，需再合盖展开复原） |
-| 2（较隐蔽） | **在合盖（外屏）状态下，到「后台近期应用」设置页切换“堆叠 / 平铺”** | `RecentsPreferences$3#onChange()` 监听 `recents_view_mode` 变化时，调用一次 `queryLayoutMode()` 并**同时覆写外屏和内屏两个键**；合盖态查到的是外屏值（`0`），会把桌面侧 `recents_layout_mode_inner` 冲成 `0` |
+| 1（最易误触；`VivoWorkbench 0.4.3+` 已改造成正常切换） | **在内屏最近任务界面点左下角“横排 / 宫格”切换按钮** | 原厂逻辑中 `RecentsView#doChangeLayoutMode()` → `getNextLayoutMode(128)` 返回 `4` → 再次点击会写回 `0`（横向平铺）且不会实时重建算法。安装 [VivoWorkbench](../../original-modules/vivo-workbench/README.md) `0.4.3+`（`InnerStackToggleHooks`）后，内屏平铺已被堆叠彻底取代，点左下角按钮或双指捏合/张开均可实时在 `堆叠（128） ↔ 宫格（4）` 间带 400ms 弹簧动画无缝切换，永不丢失堆叠 |
+| 2（较隐蔽；`VivoWorkbench 0.4.3+` 已兜底） | **在合盖（外屏）状态下，到「后台近期应用」设置页切换“堆叠 / 平铺”** | `RecentsPreferences$3#onChange()` 监听 `recents_view_mode` 变化时，调用一次 `queryLayoutMode()` 并**同时覆写外屏和内屏两个键**；合盖态查到的是外屏值（`0`），会把桌面侧 `recents_layout_mode_inner` 冲成 `0`（启用 `VivoWorkbench 0.4.3+` 后内屏读到 `0` 会自动映射为 `128`，不受影响） |
 | 3 | **用蓝心小 V / AppFunctions 语音指令改后台样式为“横向 / 宫格”** | `RecentsPrivacyFunctions$setRecentsLayoutMode$2` 调用 `saveLayoutMode(0 / 4)`（展开态下覆写 `recents_layout_mode_inner`） |
 | 4 | **清除桌面或最近任务数据 / 互传或旧云备份恢复** | 清数据会删 `pref_recents.xml` 回到默认 `4`；互传 `BlurBackupRestoreDataChunk#restoreData()` 按布尔只还原 `0/4`；云备份 `QuickstepCloudDataManager#restoreData()` 恢复旧备份会覆盖回 `4`（新备份会原样按 int 保留 `128`） |
 | 5 | **未来系统版本补上范围校验** | 若后续 `QuickstepPlugin` 在 `getPageOrGridLayoutMode()` 限制只允许返回 `0` 或 `4`，零 Hook 通道将失效 |
@@ -84,8 +84,9 @@ adb exec-out su -c "content insert --uri content://com.bbk.launcher2.recents.blu
 ## 四、已知小瑕疵与备选方案 B（不 Hook `system`）
 
 - **已知小瑕疵**：
-  1. `RecentsBottomActionsController#resolveBottomAction()` 按折叠展开态写死显示 `mSeparateRecentsBottomActions`，因此内屏堆叠时底部左下角仍会多出一个“横排 / 宫格”切换图标（平时不要点它即可）。
+  1. **内屏底栏左下角布局切换按钮（已由 `VivoWorkbench 0.4.3+` 升级为 `堆叠 ↔ 宫格` 实时切换）**：纯零 Hook 下 `RecentsBottomActionsController#resolveBottomAction()` 仍显示 `mSeparateRecentsBottomActions` 且点击会把 `128` 冲掉；配合 [VivoWorkbench](../../original-modules/vivo-workbench/README.md) `0.4.3+`（`InnerStackToggleHooks`）后，内屏用堆叠（`128`）彻底取代平铺（`0`），左下角按钮与双指捏合/张开均可直接无缝切换 `堆叠（128） ↔ 宫格（4）`，图标与动画全部对齐。
   2. **内屏底栏扇形最近任务（`FanTaskView`）点击启动闪烁（已由 `VivoWorkbench 0.3.4+` 自动修复）**：桌面 `RecentsAppLaunchAnimController#onAppLaunch` 写死 `z14 = !(isPageLayout() || isGridMode())`，原厂假设内屏只有平铺(`0`)/宫格(`4`)；切到 `128` 堆叠后 `z14=true` 会把扇形启动的 `VivoClipAnimationHelper.applyTransform` 推迟到 `f10>0.9`，而 `FanTaskItemView` 自身动画在 `0.3` 就已淡出，导致 0.3~0.9 断层闪烁。启用 [VivoWorkbench](../../original-modules/vivo-workbench/README.md) `0.3.4+` 即可在 `mIsFromFan==true` 作用域内恢复原厂从小窗平滑放大的过渡动画。
+  3. **内外屏同为堆叠态时折叠切外屏后当前应用被弹到最右边（已由 `VivoWorkbench 0.4.3+` 自动修复）**：原厂假设折叠屏内屏（宫格 `4`）与外屏（堆叠 `128`）模式不同，每次开合 `TaskStackView#onLayoutModeChanged()` 都会重建 `StackingTaskStackLayoutAlgorithm`；内屏也设为 `128` 后 `mIsStackMode == zIsStackMode` 提前返回复用同一算法实例，而 `StackingTaskStackLayoutAlgorithm` 未覆写 `clearCachedWindowSize()` 清空私有缓存 `mStackedTaskMetaDataMap`（其键 `TaskLayoutState` 不含屏宽与折叠态）。内屏 `2312px` 缓存的 `peekWidth≈1239px` / `screenEdgeDistance≈567px` 带入 `1120px` 外屏后，卡片落点被算到远超外屏右边界（外屏先初始化再展开内屏则反向偏挤）。升级至 [VivoWorkbench](../../original-modules/vivo-workbench/README.md) `0.4.3+`（`StackFoldCacheFixHooks`）在 `clearCachedWindowSize()` 与 `initialize()` 尺寸变更时清空 `mStackedTaskMetaDataMap` 即可根治。
 - **备选方案 B（仅 Hook 桌面插件，不碰 `system_server`）**：
   - 若未来版本封堵了 `128` 漏口，或希望进一步隐藏内屏底栏多余的布局切换钮、修改设置页说明文案、调整内屏堆叠卡片缩放比例，可在 `com.bbk.launcher2` + `com.vivo.recents` 作用域下（配合 [VivoWorkbench](../../original-modules/vivo-workbench/README.md) 的 `PluginBridge` 获取插件真实 ClassLoader）Hook：
     - `RecentsPreferences#getLayoutMode()`（原型见 [OriginTweaks RecentsHooks.java](../../original-modules/origin-tweaks/src/dev/ganvivo/origintweaks/RecentsHooks.java)）
