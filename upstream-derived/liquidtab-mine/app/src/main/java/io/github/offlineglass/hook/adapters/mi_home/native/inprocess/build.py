@@ -25,9 +25,13 @@ def _resolve_ndk_bin():
    candidates.extend(sorted(ndk_root.iterdir(),reverse=True))
  candidates.append(Path('D:/CodexAndroidBuild/sdk/ndk/android-ndk-r30'))
  for cand in candidates:
-  b=cand/'toolchains/llvm/prebuilt/windows-x86_64/bin'
-  if (b/'aarch64-linux-android35-clang.cmd').exists():return b
- raise FileNotFoundError('Android NDK (with aarch64-linux-android35-clang.cmd) not found; searched '+str(candidates))
+  for host in ('windows-x86_64','linux-x86_64'):
+   b=cand/'toolchains/llvm/prebuilt'/host/'bin'
+   if host=='windows-x86_64':
+    if (b/'aarch64-linux-android35-clang.cmd').exists():return b
+   else:
+    if (b/'aarch64-linux-android35-clang').exists():return b
+ raise FileNotFoundError('Android NDK (with aarch64-linux-android35-clang) not found; searched '+str(candidates))
 tool=_resolve_ndk_bin()
 # Generated descriptors carry semantic owners and verified code/field/call
 # relationships. Numeric baseline PCs stay in this offline rewrite evidence.
@@ -53,7 +57,8 @@ for folder in [P,N]:
 xz_objects=[]
 for name in ['xz_crc32','xz_crc64','xz_dec_lzma2','xz_dec_stream']:
  obj=out/(name+'.o')
- subprocess.run([str(tool/'aarch64-linux-android35-clang.cmd'),'-c','-fPIC','-O2','-DXZ_USE_CRC64','-I'+str(I/'xz'),str(I/'xz'/(name+'.c')),'-o',str(obj)],check=True)
+ clang_bin=str(tool/'aarch64-linux-android35-clang')+('.cmd' if sys.platform=='win32' else '')
+ subprocess.run([clang_bin,'-c','-fPIC','-O2','-DXZ_USE_CRC64','-I'+str(I/'xz'),str(I/'xz'/(name+'.c')),'-o',str(obj)],check=True)
  xz_objects.append(str(obj))
 jobs=[
  ('libliquidtab_home_probe_v3.so',P/'scaffold_bridge_v3.cpp',P/'scaffold_v3.S'),
@@ -127,7 +132,7 @@ extern "C" __attribute__((visibility("default"))) uint64_t mi_home_refresh_owned
  if(!storage)return;storage(&owned_menu_bits,&owned_menu_valid);if(!owned_menu_bits||!owned_menu_valid)return;'''+s[end:]
   assert not re.search(r'"/data/local/tmp/liquidtab-home-probe/lib[^"/]+\.so"',s)
  generated=out/(name+'.cpp');generated.write_text(s)
- cmd=[str(tool/'aarch64-linux-android35-clang++.cmd'),'-shared','-fPIC','-O2','-std=c++17','-DXZ_USE_CRC64','-DLIQUIDTAB_LSP_INPROCESS','-static-libstdc++','-Wl,--exclude-libs,ALL','-Wl,--no-undefined','-Wl,-z,max-page-size=16384','-I'+str(out),'-I'+str(N),'-I'+str(P),'-I'+str(I),str(generated)]
+ cmd=[str(tool/('aarch64-linux-android35-clang++'+('.cmd' if sys.platform=='win32' else ''))),'-shared','-fPIC','-O2','-std=c++17','-DXZ_USE_CRC64','-DLIQUIDTAB_LSP_INPROCESS','-static-libstdc++','-Wl,--exclude-libs,ALL','-Wl,--no-undefined','-Wl,-z,max-page-size=16384','-I'+str(out),'-I'+str(N),'-I'+str(P),'-I'+str(I),str(generated)]
  if name=='libliquidtab_home_runtime.so':
   guard_name='libliquidtab_home_code_guard_settings_v33.so'
   guard_source=P/'cold_code_guard_settings_v33.cpp'
