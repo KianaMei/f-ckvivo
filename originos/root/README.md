@@ -205,6 +205,8 @@ tools/                  OTA API 查询、preflight、kallsyms dump、perf/kprobe
 
 ## 临时 Root 工具生态逆向与内核内存泄漏分析（2026-11-27）
 
+> **与原厂驱动慢性泄漏区分（2026-12-01 补记）**：本机连跑 16 天观测到的 `SUnreclaim` / `kmalloc-192` + `kmalloc-64` 每日 `~80 MiB` 不可回收 Slab 线性增长（16 天累计 `1.29 GiB`），已通过 KFENCE 活体调用栈**实锤与 `kiroot` / `KernelSU` 无关**，根因系联发科/vivo 原厂驱动 `mtk_spmi_pmic_adc.ko`（`pmic_adc_read_raw` 误用 `devm_regulator_get_optional`）与 `vivo_rsc.ko` 的内核 Bug；**软重启对此 0 回收、严禁热解绑 `mtk-spmi-pmic-adc`**。完整溯源见 [`originos/memory-analysis/README.md` §11](../memory-analysis/README.md#11-16-天长续航卡顿与内核-slab-持续泄漏完整溯源2026-12-01)。
+
 > 基于本地静态逆向（JADX / DEX 提取 / ELF SHA-256 跨包对账）对比分析 vivo 生态常见提权工具：
 > `Shark 原版 (c6603cd)`、`kiroot.apk`、`x300s.apk (com.x300pro.auto)`、`shark vivo.apk (XF3 Pro 改版)`、`Rift_1.1.apk`、`白鹿提权助手 1.2.0.apk`。
 > 全程离线分析，不触发实际漏洞利用，旨在记录底层资源管理机理与自研工具设计准则。

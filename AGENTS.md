@@ -41,7 +41,7 @@ fuckmyphone/
 |---|---|---|
 | [`shared/`](shared/README.md) | 通用构建与签名、Xposed 编译依赖、ADB 只读工具、Hook 排障 | 共享底座 |
 | [`originos/root/`](originos/root/README.md) | 临时 root（CVE-2026-64560）、KSU/LSPosed 框架运维与 kiroot 6.12.81 移植 | 维护 |
-| [`originos/memory-analysis/`](originos/memory-analysis/README.md) | 15GB 内存预算、zram 公式、single-cleaner 链路 | 活跃 |
+| [`originos/memory-analysis/`](originos/memory-analysis/README.md) | 15GB 内存预算、zram 公式、single-cleaner 链路与原厂 `mtk_spmi_pmic_adc`/`vivo_rsc` Slab 泄漏 KFENCE 溯源 | 活跃 |
 | [`originos/sidebar-media-grabber/`](originos/sidebar-media-grabber/README.md) | 智能侧边栏机制逆向与前台原图/原 GIF 直捞计划 | 规划中 |
 | [`originos/vivo-font-swap/`](originos/vivo-font-swap/SKILL.md) | OriginOS 7 零重启换字体/还原与 `minikin` 闪退修复 Skill | 可用 |
 | [`originos/inner-recents-stack/`](originos/inner-recents-stack/README.md) | 内屏最近任务零 Hook 堆叠（`layout_mode_inner=128`）与复位台账（配 `VivoWorkbench 0.4.3+` 支持 `堆叠↔宫格` 切换） | 可用 |
