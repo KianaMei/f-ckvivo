@@ -17,7 +17,7 @@ vivo X Fold6（PD2545D / V2545A，MediaTek MT6993）的设备侧研究、只读�
 
 ## 本机上游缓存
 
-上游参考资料与分析缓存归入仓库内的 `cache/originos/root/upstream/`。迁移后的 Windows 工作区通过 `originos/root/.upstream/` 的目录联接访问同一份资料。两个路径均由 Git 和 Syncthing 忽略，各机器独立维护本机缓存。
+上游参考资料与分析缓存归入仓库内的 `cache/originos/root/upstream/`。迁移后的 Windows 工作区通过 `originos/root/.upstream/` 的目录联接访问同一份资料。两个路径均由 Git 忽略，各机器独立维护本机缓存。
 
 ## 目录职责（为什么这里目录这么多）
 

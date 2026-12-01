@@ -53,15 +53,10 @@ profile_out.bin
 !shared/signing/
 !shared/signing/**
 
-# Syncthing 冲突副本（两边同时改同一文件时产生，内容与正本重复，不入库）
-*sync-conflict*
-
-# 系统与同步工具的本地产物
+# 操作系统本地产物
 .DS_Store
 Thumbs.db
 desktop.ini
-/.stversions/
-/.stfolder/
 /.tmp.driveupload/
 /.tmp.drivedownload/
 

@@ -103,12 +103,11 @@ fuckmyphone/
 - **SDK / JDK / 签名**：轻量模块统一 `source shared/build-lib.sh` 自动探测（`ANDROID_SDK_ROOT` / `JAVA_HOME` / `SIGNING_DIR` / `LAB_CACHE` / `FORKS_DIR` 均可环境变量覆盖）；签名统一存放在 `shared/signing/`（全部入库以保证跨机同签名 `adb install -r`）。
 - **工具与宿主样本**：`jadx 1.5.6`、宿主 APK、底座 APK 与分区镜像均放在 `cache/`，主仓禁止提交任何中间构建产物、APK 或反编译目录。
 - **设备序列**：`10AG632QLS002CF`（以 `adb devices` 为准）。
-- **异地协同与真机/编译接入（kaslana ⇄ 机械革命 `jige`）**：
-  - **代码实时同步与双机 Git 约定**：`kaslana` 的 `D:\D-code\ganvivo` 与机械革命（鸡哥 `DESKTOP-QJDKLTH`，`C:\mycode\somethingsmall\fuckmyphone`）已通过 Tailscale Syncthing 1 秒级双向实时同步（仅同步主仓源码/文档/签名，屏蔽 `.git`、`cache/`、`forks/`、`build/`）；正常情况下在 `kaslana` 直接改文件、由机械革命执行 Git 提交。
-    - **`jige` 离线兜底**：若 `ssh jige` 与 Paseo Relay 均不可达且用户要求立即提交推送，先在 `kaslana` 执行 `git fetch origin main` 确认 `HEAD` 与 `origin/main` 零分歧（`0 0`）后再本地提交并推送，并在汇报中提示用户：待 `jige` 上线且 Syncthing 同步完工作区文件后，在 `jige` 执行 `git fetch origin && git reset --mixed origin/main` 对齐 `.git` 指针（避免 `git pull` 与 Syncthing 已同步文件产生工作区冲突）。
-  - **远程调真机 ADB 与机械革命构建**：本机 `adb devices` 为空时，直接走 Tailscale 免密 `ssh jige`（`jaqenze@100.82.129.5`，默认 PowerShell 7，`adb` 已在 PATH；备用只读网关见 [adb-mcp/README.md](shared/tools/adb-mcp/README.md)）：
+- **多机 Git 与远程调真机/编译（`kaslana` ⇄ 机械革命 `jige`）**：
+  - **标准 Git 同步**：`kaslana`（`D:\D-code\ganvivo`）与机械革命 `jige`（`DESKTOP-QJDKLTH`，`C:\mycode\somethingsmall\fuckmyphone`）各自直接通过标准 Git（`git pull` / `git commit` / `git push`）同步。
+  - **远程调真机 ADB 与机械革命构建**：本机 `adb devices` 为空且 `jige` 在线时，可走 Tailscale 免密 `ssh jige`（`jaqenze@100.82.129.5`，默认 PowerShell 7，`adb` 已在 PATH；备用只读网关见 [adb-mcp/README.md](shared/tools/adb-mcp/README.md)）：
     - 真机 ADB（**同样受本文顶栏「设备不是草稿纸」与 §1 设备红线约束**）：`ssh jige "adb devices -l"`、`ssh jige "adb logcat -d -t 200"`，抓图/管道输出一律落机械革命 `C:/mycode/somethingsmall/fuckmyphone/cache/...`。
-    - 原地编译与查 `cache/`/`forks/`：保存文件等 1–2 秒同步后执行 `ssh jige "& 'C:\Program Files\Git\bin\bash.exe' -lc 'cd /c/mycode/somethingsmall/fuckmyphone && bash <模块路径>/build.sh'"`。
+    - 远程原地编译与查 `cache/`/`forks/`：在 `jige` 拉取最新代码后执行 `ssh jige "& 'C:\Program Files\Git\bin\bash.exe' -lc 'cd /c/mycode/somethingsmall/fuckmyphone && bash <模块路径>/build.sh'"`。
 - **Git Bash 路径坑**（已封装进 [shared/adb-lib.sh](shared/adb-lib.sh)）：
   - 传 `/data/...` 前先 `export MSYS2_ARG_CONV_EXCL='/data'`；
   - `MSYS_NO_PATHCONV=1` 仅在 `adb exec-out` 拉远程路径时临时加，避免破坏本地路径；

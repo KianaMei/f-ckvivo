@@ -13,13 +13,10 @@ description: >-
 
 ## 执行步骤
 
-### 1. 双机与远端探查
-1. 核对当前主机名（`$env:COMPUTERNAME`）、工作区状态（`git status -uall --short`）、分支与远端对照（`git branch -vv`、`git fetch origin main`、`git rev-list --left-right --count HEAD...origin/main`）。
-2. 全仓扫描 Syncthing 冲突副本（排除 `cache/`、`forks/`、`.git/`、`.stversions/` 外的 `*sync-conflict*`）以及误暴露的构建产物（`*.apk`/`*.dex`/`build/`/`dist/`）。
-3. 若当前位于 `kaslana`：
-   - 探测机械革命 `jige` 是否在线（`ssh -o ConnectTimeout=5 jige ...` 或 `jige-remote`）；
-   - 若 `jige` 在线，确认 Syncthing 同步完成并优先在 `jige` 提交；
-   - 若 `jige` 离线，确认 `HEAD...origin/main` 为 `0 0`（零分歧）后，允许直接在 `kaslana` 提交并推送，并在收尾汇报附上 `jige` 上线后的 `.git` 对齐命令。
+### 1. 工作区与远端探查
+1. 核对当前工作区状态（`git status -uall --short`）、分支与远端对照（`git branch -vv`、`git fetch origin main`、`git rev-list --left-right --count HEAD...origin/main`）。
+2. 全仓扫描误暴露的构建产物（`*.apk`/`*.dex`/`build/`/`dist/`）或临时文件，确保仅提交主仓代码与文档。
+3. 确认当前分支与 `origin/main` 无意外分歧后再提交；如远端有新提交，先安全同步对齐。
 
 ### 2. 未提交代码、产物与单测核验
 对每个含改动的模块逐一核查：
@@ -47,5 +44,4 @@ description: >-
    - `git ls-remote origin refs/heads/main` 与本地 `HEAD` 一致。
 
 ### 5. 收尾汇报
-简明列出每个 commit hash、改动范围与单测结果；若本次在 `jige` 离线时由 `kaslana` 推送，附上 `jige` 上线且 Syncthing 同步完成后的对齐命令：
-`git fetch origin && git reset --mixed origin/main`
+简明列出每个 commit hash、改动范围、推送后核验状态与单测结果。
