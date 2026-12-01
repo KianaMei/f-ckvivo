@@ -8,6 +8,8 @@
 /.git
 
 // 2. 顶层本地大缓存、独立子仓与私有目录
+/.tmp.driveupload
+/.tmp.drivedownload
 /cache
 /forks
 /mods
