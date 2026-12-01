@@ -64,7 +64,8 @@ fuckmyphone/
 | [`upstream-derived/bili-innocent/`](upstream-derived/bili-innocent/README.md) | Bilibili-Innocent `v1.2.3` (`55a98d2b`) r11 源码底座与双入口合包 | 活跃 |
 | [`upstream-derived/coolapk-purifier/`](upstream-derived/coolapk-purifier/README.md) | 酷安 16.7.3/16.7.4 净化双入口合包（上游 `2.10.0`，含 Gson 签名兜底） | 稳定维护 |
 | [`upstream-derived/ding-vector/`](upstream-derived/ding-vector/README.md) | 钉钉 Ding 1.18 上游全量保留 + 框架放行补丁合体版 | 活跃 |
-| [`upstream-derived/zhihu-zhiliao/`](upstream-derived/zhihu-zhiliao/README.md) | 知了×知乎 11.14.0 源码补丁（`26.02.03-adapt1`，15 项修复） | 活跃 |
+| [`upstream-derived/zhihu-zhiliao/`](upstream-derived/zhihu-zhiliao/README.md) | 知了×知乎 11.14.0 源码补丁（`26.02.03-adapt3`，20 项修复：5 路禁全屏 + 分享去追踪 + 全文复制 + 盐选过滤 + 浮窗/弹窗去广） | 活跃 |
+| [`upstream-derived/tieba-quiet/`](upstream-derived/tieba-quiet/README.md) | 贴吧静净×贴吧源码补丁（`0.3.12-local1`，基于 `v0.3.12`/`71f30d3a` 新增 `AD-11` 帖子页主贴下方/评论区/竞价 5 层全链路去广） | 活跃 |
 | [`upstream-derived/qqmod/`](upstream-derived/qqmod/README.md) | QQ/TIM 增强模块登记（TCQT / FunBox 仓库、指纹与版本门槛） | 参考 |
 | [`upstream-derived/liquidtab-mine/`](upstream-derived/liquidtab-mine/README-MINE.md) | LiquidTab 本地整树维护（`2.2.0-mine4` / `297`，基于 `v2.2.0`，融合 OriginOS 7 液态玻璃/原子岛亮底烟熏玻璃与网易云可变 Tab） | 活跃 |
 | [`upstream-derived/nuke/`](upstream-derived/nuke/UPSTREAM.md) | NukeApp 本地整树维护（`0.1.25`，构建仅限 `:apps:module`） | 活跃 |

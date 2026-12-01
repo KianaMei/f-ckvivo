@@ -14,6 +14,7 @@
 | `forks/xposed-core/` | <https://codefloe.com/quiet-tools/xposed-core.git> | `main` `59ef1865ead2`（含 `v0.8.1`） | MIT | 同上，`build-src.sh` 自动克隆（`quietbox` 复合构建依赖） |
 | `forks/innocent/` | <https://github.com/jichuo1/Bilibili_Innocent_Lab.git> | `v1.2.3` `55a98d2b8418` + `local/r11-v1.2.3` (`2e5bbf7c`) | GPL-3.0 | 检出 `55a98d2b8418` 后应用主仓 `upstream-derived/bili-innocent/source-main-55a98d2b-local-r11.patch` 与 `source-main-55a98d2b-r11-new-files/` 即可还原当前 r11 合并源码（9.18/9.20 分享双入口 + 折叠 + 直播间广告图 + 弹幕标记/跳转）；历史 r3/r5/r7/r8/r9 补丁保留作对照 |
 | `forks/zhiliao/` | <https://github.com/shatyuka/Zhiliao.git> | `26.02.03` (`988eac3efb5d`) | GPL-3.0 | 直接运行 `sh upstream-derived/zhihu-zhiliao/build-src.sh` 自动套用 `upstream-derived/zhihu-zhiliao/patches/adapt-zhihu-11.14.0.patch` 与自有签名并构建 |
+| `forks/tiebaquiet/` | <https://codefloe.com/quiet-tools/tiebaquiet.git> | `v0.3.12` (`71f30d3a32`) | MIT | 直接运行 `sh upstream-derived/tieba-quiet/build-src.sh` 自动套用 `upstream-derived/tieba-quiet/patches/pb-ad-filter.patch` 与自有签名并构建（复合构建依赖 `forks/xposed-core-tieba/` `v0.8.1`/`59ef186`） |
 | ~~`forks/DouAi/`~~（已迁移） | <https://github.com/yudigaga/DouAi.git> | 41.2 融合版参考 | — | 适配源码见 [Nuke 本地台账](../upstream-derived/nuke/UPSTREAM.md) 与 `shared/tools/douyin/`。迁移文档可从主仓 Git 历史 `74680d2`、`b91b663` 查阅 |
 | `forks/Doula/` | <https://github.com/jhihhe/Doula-Douyin-LSPosed.git> | — | — | 只读参考（抖音模块功能与 UI 参考） |
 | `forks/piliplus/` | <https://github.com/bggRGjQaUbCoE/PiliPlus.git> | tag `2.2.1` (`217fb54f51f6`) | GPL-3.0 | 只读参考（`PILIBRO-RESEARCH.md` 记录了对比研究） |

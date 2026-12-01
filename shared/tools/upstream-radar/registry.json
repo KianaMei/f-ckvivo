@@ -167,9 +167,9 @@
         "version": "26.02.03",
         "version_code": 202602030,
         "commit": "988eac3efb5d",
-        "local_version": "26.02.03-adapt1 (202602031)",
-        "reviewed_at": "2026-11-26",
-        "notes": "本地 15 项修复适配知乎 11.14.0"
+        "local_version": "26.02.03-adapt3 (202602033)",
+        "reviewed_at": "2026-12-01",
+        "notes": "本地 20 项适配与增强（知乎 11.14.0）：5 路彻底禁全屏 + 6 层分享/复制去追踪与本地 ZXing 二维码 + 回答/文章全文复制与防滚动闪烁 + 三路盐选付费过滤与自动续翻 + 全量悬浮/彩蛋/透明视频弹窗去广告"
       },
       "sources": [
         {
@@ -1313,20 +1313,23 @@
       ]
     },
     {
-      "id": "native-tiebaquiet",
-      "name": "贴吧静 TiebaQuiet",
-      "category": "native-installed",
-      "target_module": null,
+      "id": "tieba-quiet",
+      "name": "贴吧静净 TiebaQuiet (百度贴吧)",
+      "category": "upstream-derived",
+      "target_module": "upstream-derived/tieba-quiet",
       "package": "io.github.yigenhuobah.tiebaquiet",
       "scope": [
         "com.baidu.tieba"
       ],
-      "fusion_role": "native",
+      "fusion_role": "base",
+      "local_fork": "forks/tiebaquiet",
       "baseline": {
-        "version": "0.3.12",
+        "version": "v0.3.12",
         "version_code": 18,
-        "reviewed_at": "2026-11-30",
-        "notes": "与静盒同源 quiet-tools；设备已升级至 v0.3.12 (18)"
+        "commit": "71f30d3a32",
+        "local_version": "0.3.12-local1 (19)",
+        "reviewed_at": "2026-12-01",
+        "notes": "本地新增 AD-11 帖子页主贴下方/评论区/竞价 5 层全链路去广（兼容 22.14.1.0 & 22.15.1.1）；竞品 zhujiu1207/TiebaTS v5.3.4 已参考其纯 Java 思路（原包 Android 16+ 闪退不直装）"
       },
       "sources": [
         {
@@ -1337,6 +1340,12 @@
         {
           "type": "xposed_repo",
           "pkg": "io.github.yigenhuobah.tiebaquiet"
+        },
+        {
+          "type": "github",
+          "repo": "zhujiu1207/TiebaTS",
+          "branch": "main",
+          "check_releases": true
         }
       ]
     },
