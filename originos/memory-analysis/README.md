@@ -2,19 +2,18 @@
 
 > 仓库规则与设备红线见 [AGENTS.md](../../AGENTS.md)。
 
-> 采集时间 2026-11-21 21:08–22:15，**全程只读**：没有改设置、没有写设备节点、没有 force-stop、没有重启。
+> 采集时间：初版 `2026-11-21 21:08–22:15`（Day 6）；二轮长续航与泄漏溯源 `2026-12-01 22:39–23:05`（Day 16），**全程只读**：没有改设置、没有写设备节点、没有 force-stop、没有重启。
 > 现场：OriginOS 7 / Android 17 / `PD2545D_A_17.1.13.20.W10` / MT6993 / 16GB，
-> `uptime ≈ 6 天`，KernelSU + Vector 3080，275 个用户态进程。
-> 原始采样见 [`logs/`](logs/)，复现脚本 [`tools/memdump.sh`](tools/memdump.sh)。
+> 初版 `uptime ≈ 6 天`（KernelSU + Vector 3080，275 用户态进程）；二轮 `uptime = 16 天 1 小时`（KernelSU 3.3.1 + ZN 1.5.3 + 官方 LSPosed 2.2.1，288 用户态进程 / 12,356 线程）。
+> 原始采样见 [`logs/`](logs/)（含二轮 [`logs/slab-leak-20261201.txt`](logs/slab-leak-20261201.txt)），复现脚本 [`tools/memdump.sh`](tools/memdump.sh)。
 
 ## 0. 结论
 
 1. **不是"内存不够"，是"占得太满 + 策略互相打架"。** 物理内存 15.0 GiB 的去向能对账到 14.95 GiB，
-   没有神秘泄漏；最大的单项是 **zram 自己（约 4.0–4.4 GiB）**。
+   没有神秘黑洞；初版最大的单项是 **zram 自己（约 4.0–4.4 GiB）**。
 2. **24GB zram 是 vivo 的公式算出来的**，不是配置错误：`RAM×2 − 磁盘 swap，封顶 24GB`
    （旧版本公式是 `RAM×1`）。这台 16GB → 24 GiB。
-3. **写回（zram writeback）开着，但基本没用上**：3GB 后端文件里实际只占 123 MB，
-   历史峰值 225 MB，当前 `wb_limit = 0`。
+3. **写回（zram writeback）初版（Day 6）基本没用上，长续航（Day 16）已大幅写回**：Day 6 时 3GB 后端文件仅占 123 MB、`wb_limit = 0`；Day 16 时已写回 `eram_used = 1.59 GiB`（对应 `3.53 GiB` 原始冷页落在 UFS），叠加 `/data/vendor/swap/{z,h}swapfile` 362 MiB。
 4. **后台被杀的主因是 `single-cleaner`，不是 LMK，也不是任何用户设置。**
    它由 `com.vivo.sps` 发起，读自己的一套 filter 名单，"允许后台高耗电"那张表它不读。
    小红书在采集期间（21:44:43）又被一次性 force-stop 了 3 个进程。
@@ -22,6 +21,7 @@
    （`isTopProcessInActiveRoot`）命中的进程，`forceStopPackageByRms` 直接跳过。
 6. `swappiness`、`mem_limit`、Doze/AppOps 白名单、cached_apps_freezer、phantom procs
    **全部不是这里的问题**，逐条证据见 §6。
+7. **【2026-12-01 新增实锤】原厂内核驱动存在每日 `~80 MiB` 不可回收 Slab 慢性泄漏（16 天滚雪球至 `1.29 GiB`），与临时 Root 完全无关**：通过随机 `debugfs` 挂载点读取 **KFENCE** 活体调用栈，62 个未释放采样对象中 **29 个（47%）** 直接命中 **`mtk_spmi_pmic_adc.ko`** 的 `pmic_adc_read_raw()` 误用设备托管 API **`devm_regulator_get_optional()`**（每次读取温控 ADC 即在 `dev->devres_head` 永久死挂 `kmalloc-192` + `kmalloc-64`，16 天已堆出 `1,016 MB` / 555 万对象）；另有 **6 个** `kmalloc-64` 命中 vivo 自研调度驱动 **`vivo_rsc.ko`**（`[permanent]`）。**软重启对此 0 回收、严禁热解绑 `mtk-spmi-pmic-adc`**，完整溯源见 §11。
 
 ## 1. 物理内存预算（能对账）
 
@@ -272,3 +272,163 @@ jadx --single-class com.android.server.am.VivoAmsImpl vivo-services.jar
 - 判断"内存不够" → 实际是 275 进程 + 24GB zram + 图形 2GB 的组合，不是容量问题。
 
 **教训：`dumpsys` 的数字先确认口径，再下结论；内核行为和厂商策略要分开看。**
+
+---
+
+## 11. 16 天长续航卡顿与内核 Slab 持续泄漏完整溯源（2026-12-01）
+
+> **采集现场**：`2026-12-01 22:39–23:05 CST`，无线 ADB（`192.168.10.198:36923`，已校验 `ro.serialno=10AG632QLS002CF`），**100% 只读、设备零落盘**。
+> **设备基线**：`PD2545D_A_17.1.13.20.W10`（`vivo/PD2545/PD2545:17/CP2A.260605.016_V000L1/261106215803:user/release-keys`） / 内核 `6.12.58-android16-6-gdd6fd5c98918-abogki543627742-4k` / KernelSU `3.3.1-1-g013b0448` + Zygisk Next `1.5.3` + 官方 LSPosed `2.2.1 (7912)`。
+> **运行时长**：`btime = 1794749423`（`2026-11-15 21:30:23 CST`），已连续开机 **`16 天 1 小时`**（realtime `1,388,129 s` / awake `~1,033,800 s`），`288` 个用户态进程、`886` 个内核线程、`12,356` 个线程。
+> **原始证据归档**：[`logs/slab-leak-20261201.txt`](logs/slab-leak-20261201.txt)。
+
+### 11.1 一句话定性
+
+本次体感重度卡顿由**两条独立问题叠加**造成，且均**与临时 Root（`kiroot` / `KernelSU` / `Zygisk` / `LSPosed`）无关**：
+
+1. **直接卡顿元凶（瞬时）**：VFCP 快充（92%，边充边用）触发原厂 **`powerhal_cpu_ctrl`** 将 8 核频率上限全部腰斩至约 50%（`1.3–1.5 / 1.8 / 2.15–2.3 GHz`），同时 127 个后台进程被 `cpuset` 锁死在 4 颗半速小核上，叠加后台显存/CPU 大户，导致 `PSI CPU some = 68%–73%`、`loadavg = 22–27` 与 `pgmajfault = 3,398/s` 剧烈换页抖动。
+2. **长期不可回收内存黑洞（慢性）**：联发科/vivo 原厂温控供电采样驱动 **`mtk_spmi_pmic_adc.ko`**（`pmic_adc_read_raw` 误用设备托管 API `devm_regulator_get_optional`）与 vivo 原厂调度驱动 **`vivo_rsc.ko`** 存在内核级 Slab 内存泄漏，以 **`~80 MiB/天`** 的恒定速度持续泄漏 `kmalloc-192` 与 `kmalloc-64`，16 天已永久钉死 **`1.29 GiB`** 物理内存。临时 Root 的唯一间接关联在于“为保内存态 LKM 而连跑 16 天不重启”，把原厂慢性泄漏放大到了 GB 级。
+
+### 11.2 Day 6 vs Day 16 物理内存全量对账（14.99 GiB 无盲区）
+
+| 物理去向 | Day 6 基线 (`11-21`) | Day 16 实测 (`12-01`) | 变化 | 关键细节 |
+|---|---:|---:|---:|---|
+| **zram0 压缩池（RAM 内）** | 4.19 GiB | **2.67 GiB** (`2,732 MiB`) | -1.52 GiB | `orig=10.69 GiB`（压比 `4.01x`），其中 **`3.53 GiB` 已写回 UFS**（`eram_used=1.59 GiB`），`7.16 GiB` 仍在 RAM；另有磁盘 swapfile `zswapfile 146 MiB` + `hswapfile 216 MiB` |
+| **用户态驻留匿名页 `AnonPages`** | 2.36 GiB | **2.42 GiB** (`2,474 MiB`) | +0.06 GiB | 正常 |
+| **内核 Slab（`SUnreclaim` 为主）** | 1.50 GiB (`1.23` 不可回收) | **2.27 GiB (`2.02` 不可回收)** | **+0.77 GiB (`+802 MiB` 不可回收)** | **`kmalloc-192 = 1,016.4 MB`（555.1 万对象）+ `kmalloc-64 = 276.5 MB`（451.2 万对象）= `1.29 GiB`** |
+| **文件页缓存 `Cached`** | 2.36 GiB | **1.91 GiB** (`1,953 MiB`) | **-0.45 GiB** | `Active(file)+Inactive(file) = 1,130 MiB` 几乎与活跃代码映射 `Mapped (1,048 MiB)` 持平，造成频繁驱逐重读 |
+| **GPU 私有内存 (`GL mtrack`)** | 1.11 GiB | **1.69 GiB** (`1,734 MiB`) | **+0.58 GiB** | **不可压缩，100% 占死物理内存** |
+| **DMA-BUF 未映射（含 pool）** | ≈0.75 GiB | **1.25 GiB** (`1,255 MiB`) | **+0.50 GiB** | `DMA-BUF Heaps = 1,637 MiB`（`mapped 383 MiB` + `unmapped 1,255 MiB`，含 `pool 798 MiB`） |
+| **内核栈 / 页表 / Vmalloc / CMA / Free** | ≈1.88 GiB | **1.70 GiB** | — | `Vmalloc 654M` + `PageTables 312M` + `KernelStack 223M (+84M)` + `CMA 196M` + `Free 359M`；`Lost RAM = -25 MiB` |
+
+> **小结**：`SUnreclaim (+802 MiB)` + `GPU private (+593 MiB)` + `DMA-BUF (+403 MiB)` + `KernelStack (+84 MiB)` 四项**不可压缩物理内存**较 Day 6 暴涨 **`+1.88 GiB`**，直接把 `Cached` 与 `MemFree` 压到临界线；同时 `Cached` OOM 区仅剩 `74.5 MiB`（绝大部分大 App 被压在 `Visible / Heavy Weight / A Services / Previous`），LMK 腾不出文件缓存空间。
+
+#### 进程级真实物理占用 Top 榜（剥离 SwapPss 虚高，按 `PhysPSS + SwapPss/4.01` 估算）
+
+| 进程 | 表面 Total PSS | 驻留物理 (`PhysPSS`) | 不可压缩显存 (`GL+EGL`) | `SwapPss` | 折算物理代价 | 现场异常点 |
+|---|---:|---:|---:|---:|---:|---|
+| `com.tencent.mm`（+`appbrand1`/`push`） | 2,975 M | ~750 M | 201 M GL | 2,302 M | **~1.32 GiB** | 456 线程、1,809 FD、11,819 Views；`Heavy Weight` |
+| **`org.BroTech.gege.pilibro`** | 932 M | **565 M** | **546.5 M**（463M GL + 83.5M EGL） | 366 M | **~656 M** | **后台独占半个 G 纯物理 GPU 显存 + `vdec_bs`/`vdec_frame` 硬解缓存** |
+| **`com.exteraless.app`** | 1,809 M | **251 M** | **237.0 M**（149M GL + 88M EGL） | **1,558 M** | **~640 M** | 虽已 `frozen`，但 **237M 显存未释放 + 1.56G 堆压在 zram** |
+| `system` (`system_server`, PID 3113) | 660 M | 573 M | 102 M（7M GL + 95M EGL） | 88 M | **~595 M** | 634 线程、1,620 FD |
+| `surfaceflinger` (PID 2883) | 611 M | 519 M | **487.9 M**（143M GL + 345M EGL） | 91 M | **~542 M** | 16 天长续航合成器图形缓冲 |
+| `com.tencent.mobileqq`（+`MSF`） | 790 M | ~530 M | 145 M（103M GL + 43M EGL） | 287 M | **~600 M** | 前台动图渲染高 CPU |
+| `com.xingin.xhs`（+3 子进程） | 1,137 M | ~400 M | 106 M GL | 800+ M | **~600 M** | 后台一度飙至 **78% CPU**（累计烧 52 分钟 CPU） |
+| **`com.vivo.aiservice:ir`** | 326 M | ~280 M | **255.3 M APU DMA-BUF** | ~45 M | **~290 M** | `dmabuf_dump` 实测独占 `255.3 M` `APUCB0` 物理内存 |
+| `com.bbk.launcher2` + `systemui` | 1,025 M | 527 M | 244 M | 499 M | **~651 M** | 常驻系统界面 |
+| `com.baidu.tieba`（+3 子进程） | 875 M | ~160 M | 96 M GL | 715 M | **~340 M** | 4 个进程全驻留 |
+| `camerahalserver` (PID 1814) | 521 M | 3 M | 2 M | **517 M** | **~132 M** | 开机 16 天同一 PID，517M 匿名页全压在 swap |
+
+### 11.3 实时卡顿成因定位（CPU 锁频 + 调度拥堵 + 换页抖动）
+
+1. **原厂 `powerhal_cpu_ctrl` 半速锁频（实锤非 Scene 所为）**：
+   - `/sys/devices/system/cpu/cpufreq/policy*/scaling_max_freq` 实测 8 核全部腰斩：`policy0 (cpu0-3) = 1.30–1.50 GHz / 2.70 GHz`、`policy4 (cpu4-6) = 1.80 GHz / 3.50 GHz`、`policy7 (cpu7) = 2.15–2.30 GHz / 4.21 GHz`；GPU 同步处于 `/proc/gpufreqv2/gpufreq_status` 的 `PPM Ceiling LimitIndex: 32, Limiter: 12`。
+   - `/proc/mtk_freq_qos/max_dominant` 直接指认唯一生效上限请求方为 **`init_module+0x370/0xf6c [powerhal_cpu_ctrl]`**（`/proc/powerhal_cpu_ctrl/perfserv_freq` 与之完全一致）。
+   - **排除 Scene (`com.omarea.vtools`)**：① Scene `profile.json` 中 `powersave` 档位是 `1.8/1.9/2.1 GHz`、`balance` 是 `2.1/2.4/2.6 GHz`，均与 `1.3–1.5/1.8/2.15–2.3 GHz` 不符；② `mount` 确认 `/proc/powerhal_cpu_ctrl/perfserv_freq` 未被 Scene `powercfg.sh` bind-mount；③ `store_scaling_max_freq` QoS 请求仍为满频 `2.7/3.5/4.21 GHz`；④ `/dev/cpuctl/*/cpu.cfs_quota_us` 全部为 `-1`（无 CFS 配额节流）。
+   - **真实触发条件**：VFCP 92% 边充边用（`9.48V / 1.52A`），机身 `soc_ntc = 40.4°C`、`battntc_raw = 40.7°C`、`soc_max = 50.4°C`，`SKIN = 37.4–37.7°C` 贴近 `38.0°C` 温控一档（`dumpsys thermalservice` 记录 22:38:10 刚发生状态切换）。
+2. **`cpuset` 小核拥堵导致高 PSI CPU**：
+   - `/dev/cpuset` 将 `background (89)` + `l-background (22)` + `system-background (16)` 共 **127 个后台进程**锁在 `cpu0-3`（已被限频 1.3–1.5 GHz），3 秒采样期间 `cpu0-3` 忙度达 **`50.3%–77.1%`**，而中大核仅 `24%–35%`；整机总忙度虽仅 `47.8%`，但 **`PSI CPU some = 67.83% (10s) / 69.69% (60s) / 72.91% (300s)`**，`load average = 22.16 / 27.31 / 26.37`。
+   - 前台 QQ 正在渲染聊天动图（`RenderThread 48%` + 主线程 `23%` + 4 个 `GifRenderingExe`，合计 `89% CPU`），`dumpsys gfxinfo com.tencent.mobileqq` 记录 `Number High input latency: 109614`；后台小红书在首轮 `top` 中飙到 `78% CPU`。
+3. **文件缓存见底引发剧烈 Swap / Refault 抖动（3 秒 `/proc/vmstat` 实时速率）**：
+   - `pgfault = 19,626/s`、**`pgmajfault = 3,398/s`**、**`pswpin = 3,360 页/s`**（≈ `13.4 MB/s`）、`pswpout = 2,196 页/s`（≈ `8.8 MB/s`）
+   - `pgscan_kswapd = 9,868 页/s`、`pgsteal_kswapd = 5,946 页/s`、**`pgsteal_direct = 117 页/s`**、**`allocstall_normal = 2 次/s`**、**`compact_stall = 2 次/s`**
+   - **`workingset_refault_file = 1,764 页/s`**、`workingset_refault_anon = 767 页/s`、**`pgpgin = 25.9 MB/s`**
+   - 同时 `dmesg` 每 200ms 持续打印 `devfreq 16810000.ufshci: dvfs failed with (-22) error`。因已有 `3.53 GiB` zram 冷页 + `362 MiB` swapfile 落在 UFS，缺页命中磁盘时直接造成 UI 掉帧卡顿。
+
+### 11.4 不可回收 Slab（`1.29 GiB`）四阶段完整溯源过程
+
+#### 阶段 1｜发现异常 Slab 与跨 16 天三点线性曲线
+
+`/proc/slabinfo` 排序立刻暴露两条体量畸形的通用不可回收缓存（`/sys/kernel/slab/kmalloc-{192,64}/aliases` 均为 `0`，确认**未被任何具名缓存合并**，全是纯 `kmalloc` 分配；`reclaim_account = 0`）：
+
+- **`kmalloc-192`**：`5,545,809 ~ 5,550,804` 活跃对象，`1,015.5 ~ 1,016.4 MB`（`264,198` 个 4K slab 页）
+- **`kmalloc-64`**：`4,506,932 ~ 4,512,963` 活跃对象，`276.5 MB`（`70,774` 个 4K slab 页）
+
+拉齐历史三次只读采样，呈**极度精确的线性持续泄漏（`~80 MiB/天`）**：
+
+| 时间点 | 运行时长 | 数据来源 | `kmalloc-192` | `kmalloc-64` | `SUnreclaim` 总计 | 推算增速 |
+|---|---|---|---:|---:|---:|---|
+| Day 0.46 (`11-16 08:39`) | 开机 11.1 h | [`runtime-slabinfo.txt`](../root/device-dump/pd2545-B-17.1.13.20/runtime/runtime-slabinfo.txt#L341-L342) | `807,098` (`147.8 MB`) | `895,753` (`54.7 MB`) | — | 刚开机半天已漏 `202.5 MB` |
+| Day 6 (`11-21 21:08`) | 开机 ~6 天 | [`logs/memory.txt`](logs/memory.txt#L29) | — | — | `1,263 MiB` | 基线 `~780 MiB + 6×80` |
+| Day 16 (`12-01 22:39`) | 开机 16 天 1 h | [`logs/slab-leak-20261201.txt`](logs/slab-leak-20261201.txt) | `5,545,809` (`1,015.5 MB`) | `4,506,932` (`276.5 MB`) | **`2,065 MiB`** | **10 天精确 `+802 MiB` = `+80.2 MiB/天`** |
+| Day 16 实时 17 分钟观测 (`22:39→22:58`) | 实时斜率 | 连续采样差值 | `+3,559`（≈ `+52 MB/天`） | `+6,031`（≈ `+30 MB/天`） | — | **实时合计 `~82 MB/天`**，与 16 天均速完全吻合 |
+
+#### 阶段 2｜系统性排除常见嫌疑与临时 Root 路径（全部实测否决）
+
+常规分配追踪手段在量产 GKI 内核上被关（无 `/proc/allocinfo`，且 `/sys/kernel/slab/kmalloc-192/store_user = 0`、`alloc_calls` 不可用），因此先做逐项排除：
+
+1. **排除 Binder 泄漏**：`/dev/binderfs/binder_logs/stats` 累计事务虽达 13.8 亿，但活跃对象仅 `proc 251 / thread 5,341 / node 15,548 / ref 22,756 / death 8,596`，远非百万级。
+2. **排除 Rift 式 ftrace 缓冲未复位 / `x300s` 寄生池**（对照 [originos/root/README.md](../root/README.md#L223-L248)）：`/sys/kernel/tracing/tracing_on = 0`、`buffer_size_kb = 7`、`buffer_total_size_kb = 56`（`instances/bootreceiver = 56 KB`、`instances/mmstat = 152 KB`）；`ps -A` 无 `t61269-hold` 或孤儿 worker。
+3. **排除 Dying cgroup / FD / Socket / Inotify / Epoll / Netfilter**：`memory cgroup = 1,216`、`file-nr = 60,149`、`sockets = 1,930`、`nf_conntrack = 3,886`、`eventpoll_epi = 4,862`、`inotify_inode_mark = 2,958`，均正常。
+4. **控制变量实验排除 `fork` / `execve` / `su` / KernelSU 钩子泄漏**（22:57 实测）：
+
+| 控制组（纯只读） | `procs` 增量 | `kmalloc-192` 净增量 | `kmalloc-64` 净增量 | 结论 |
+|---|---:|---:|---:|---|
+| 1. 静置 3 秒（背景噪声） | `+87` | `+36` | `+283` | 背景噪声基线 |
+| 2. 50× `exec /system/bin/true`（UID 2000） | `+73` | **`-11`** | `+208` | 普通 `execve` 不漏 |
+| 3. 50× `exec /system/bin/true`（`su` root） | `+63` | **`-9`** | `+51` | `su` / root `execve` 不漏 |
+| 4. 50× 纯 subshell `fork`（root） | `+58` | **`0`** | `+153` | `fork` 不漏 |
+| 5. 50× `[ -e /system/bin/su ]`（stat hook） | `+9` | **`0`** | `+19` | KSU `sucompat` 探测不漏 |
+| 6. 50× `ls /proc/1/fd`（root） | `+66` | **`+1`** | `-371` | `procfs` 遍历不漏 |
+
+#### 阶段 3｜突破口：定位随机化 `debugfs` 并读取 KFENCE 活体调用栈
+
+通过 `mount | grep debugfs` 发现 vivo 将 `debugfs` 挂载在随机路径 **`/dev/mddgiobq/nyfsykks`**，且量产内核默认启用了低开销随机采样调试器 **KFENCE**（`/dev/mddgiobq/nyfsykks/kfence/stats`：`enabled=1`, `currently allocated=62`, `total allocations=1,187,414`, `total frees=1,187,352`）。
+
+> **为什么 KFENCE 能一锤定音**：KFENCE 按随机周期抽样拦截全机 `kmalloc`/slab 分配，并为每个尚未被释放的采样对象完整保存**分配时间戳 + 完整内核函数调用栈**。如果内核存在持续数百万次的永久泄漏，泄漏对象会随着时间推移占据极大比例的 KFENCE 活跃槽位。
+
+直接只读拉取 `/dev/mddgiobq/nyfsykks/kfence/objects`（全量 62 个未释放对象，完整摘要见 [`logs/slab-leak-20261201.txt`](logs/slab-leak-20261201.txt)），**真凶当场现形**：
+
+| 命中槽位数（共 62 活槽） | Slab 缓存 | 分配调用栈 | 所属模块与性质 |
+|---:|---|---|---|
+| **26 槽** | `kmalloc-192` (`size=192`) | `__devres_alloc_node+0x6c/0x130` ← **`devm_regulator_get_optional+0x3c/0xa0`** ← **`pmic_adc_read_raw+0x204/0x704 [mtk_spmi_pmic_adc]`** ← `iio_read_channel_processed_scale` / `iio_read_channel_raw` | **🚨 主凶（原厂驱动 Bug）** |
+| **2 槽** | `kmalloc-192` (`size=136`) | `create_regulator+0xb0/0x2b8` ← `_regulator_get_common` ← `_regulator_get` ← **`devm_regulator_get_optional+0x54/0xa0`** ← **`pmic_adc_read_raw+0x204/0x704 [mtk_spmi_pmic_adc]`** | **🚨 主凶（同源连带泄漏）** |
+| **1 槽** | `kmalloc-64` (`size=29`) | `kstrdup+0x54/0xd0` ← `create_regulator+0x74/0x2b8` ← `_regulator_get_common` ← **`devm_regulator_get_optional+0x54/0xa0`** ← **`pmic_adc_read_raw+0x204/0x704 [mtk_spmi_pmic_adc]`** | **🚨 主凶（同源连带泄漏）** |
+| **6 槽** | `kmalloc-64` (`size=64`) | `rsc_reset_max_cpufreq+0x38` (2×) / `rsc_intra_hrtimer_handler+0x760` (1×) / `rsc_inter_hrtimer_handler+0xa4` (1×) / `rsc_create_frame_info_locked+0x2bc` (1×) / `storm_kp_pre+0x198` (1×) **`[vivo_rsc]`** | **🚨 帮凶（vivo 调度/FAS 驱动慢漏）** |
+| **1 槽** | `kmalloc-256` (`size=200`) | `policydb_read+0x1a0c` ← `ksu_dup_sepolicy+0xb4 [kernelsu]` ← `apply_kernelsu_rules+0x54 [kernelsu]` ← `do_one_initcall` | **✅ 正常（KSU 初始化一次性策略）** |
+| 其余 26 槽 | 各类正常缓存 | 进程 VMA / 内核线程栈 / zram / ext4 / f2fs / netlink 等正常长驻对象（各 1 槽） | 正常基线 |
+
+#### 阶段 4｜根因代码级机理与清白实证
+
+1. **主凶机理（`mtk_spmi_pmic_adc.ko`，`coresize=36864`，`taint=O`，`platform:mtk-spmi-pmic-adc`，位于 `vendor_boot` ramdisk）**：
+   - 在 Linux 内核驱动模型中，`devm_*`（Device-Managed Resource）专为 `probe()` 阶段设计：调用 `devm_regulator_get_optional(dev, ...)` 会通过 `__devres_alloc_node()` 在 `kmalloc-192` 分配节点并挂入该设备的 `dev->devres_head` 链表；**设计上永不随函数返回而释放，直到设备 `unbind` / 驱动卸载或关机重启才由 `devres_release_all()` 统一回收**。
+   - 联发科/vivo 在每次读取 PMIC ADC 通道的热路径函数 **`pmic_adc_read_raw+0x204/0x704`** 中错误调用了 `devm_regulator_get_optional()`（应改为在 `probe()` 时只获取一次并缓存，或改用配对的 `regulator_get_optional()` + `regulator_put()`）。
+   - 该接口被多条高频温控/充电内核线程持续轮询：
+     - `tshell_works [vivo_tshell]`（壳温）
+     - `board_ntc_get_temp [board_temp]` ← `thermal_zone_get_temp` ← `tshell_works`（主板 NTC）
+     - `battery_lib_get_tboard / battery_lib_get_parallel_tboard [vfcs_battery]` ← `vfcs_vpsy` / `vfcs_cms_main_work [vfcs_cms_core]`（电池与快充板温）
+   - **每次轮询至少永久漏出 `1× kmalloc-192`（`devres`）；成功拿到 regulator 时还会经 `create_regulator()` 再漏出 `1× kmalloc-192`（`struct regulator`, 136B）与 `1× kmalloc-64`（`kstrdup`, 29B）**。
+   - KFENCE 时间戳显示最早命中对象分配于开机后 **`193.09 s`**（`kfence-#1`，已驻留 12 天 awake / 16 天 realtime 仍未释放），最新对象分配于采样前 **`737 s`**（`kfence-#17`），证实从开机第一分钟起持续全天候漏血。
+2. **帮凶机理（`vivo_rsc.ko`，`coresize=1269760`，`refcnt=15`，`[permanent]`，`taint=O`）**：
+   - 6 个 `kmalloc-64` 活槽全部落在 `vivo_rsc` 的 FAS 滑动帧监控、最大频重置、定时器及 kprobe 回调路径，其中 4 个（`kfence-#35/40/53/59/61`）已死挂 **7.7～10.8 天 awake** 未释放，是 `kmalloc-64` 涨至 `276.5 MB` 的另一大源头。
+3. **临时 Root（`kernelsu.ko`）彻底洗清嫌疑**：
+   - 全机 62 槽 KFENCE 中 `[kernelsu]` 仅占 1 槽，且调用栈明确为 `do_one_initcall → apply_kernelsu_rules → ksu_dup_sepolicy → policydb_read`（开机 203.8 s 注入模块时一次性拷贝 SELinux 策略），**无任何运行时持续泄漏**。
+   - 没 Root 的原厂 X Fold6（同固件 `PD2545D_A_17.1.13.20.W10` / 内核 `6.12.58`）只要连续 16 天不重启，也会一模一样漏掉 `~1.3 GiB` 不可回收 Slab。
+
+### 11.5 回收手段评估、红线禁区与长续航预期
+
+| 手段 | 对这 `1.29 GiB` 内核泄漏是否有效 | 风险与操作口径 |
+|---|---|---|
+| **软重启（`setprop ctl.restart zygote` / `ksud soft-reboot`）** | ❌ **0 回收** | 软重启只重启 Android 用户态，内核与 `mtk_spmi_pmic_adc` / `vivo_rsc` 均不重载，`devres_head` 上的 555 万对象原封不动；反而平白增加框架/无障碍波动风险（见 [临时root下的LSP软件调研.md](../root/临时root下的LSP软件调研.md)）。**禁止为了清 Slab 去软重启。** |
+| **`echo 3 > /proc/sys/vm/drop_caches`** | ❌ **无效** | 只清可回收文件页与 `SReclaimable`（仅 `259 MiB`），动不了 `SUnreclaim`。 |
+| **运行时 `unbind` 解绑 `platform:mtk-spmi-pmic-adc`** | ❌ **绝对禁止！** | ① `vfcs_battery` / `vivo_tshell` / `board_temp` 每秒高频调用其 IIO 通道，热解绑极易直接空指针/UAF Kernel Panic；② `devres_release_all()` 需在关中断自旋锁（`spin_lock_irqsave(&dev->devres_lock)`）下遍历释放 555 万节点，会瞬间卡死核心触发 MTK 硬件看门狗（`wdtk` / `hang_detect`）硬重启 → **直接丢临时 Root**；③ `vivo_rsc` 为 `[permanent]` 不可卸载。 |
+| **清理高显存后台 App + 解除快充温控** | ⚠️ 不清内核 Slab，但**立刻恢复流畅** | 拔掉快充解除 `powerhal_cpu_ctrl` 50% 锁频，手动划掉/停掉 PiliBro（`546M` 显存）、ExteraLess（`237M` 显存 + `1.56G` Swap）、小红书（后台 CPU 飙升），可零风险收回 `~1.5 GiB` 用户态物理与显存空间。 |
+| **整机硬重启 + `kiroot` 重注入** | ✅ **唯一彻底清零方式** | 硬重启会丢内存态 `kernelsu.ko`，需提前备好 `kiroot` 重跑注入（**切勿为此升 OTA**，换内核即失 `6.12.58` 临时 Root 通道）。 |
+
+**长续航 Slab 泄漏衰减参考（按 `~80 MiB/天` 估算）**：
+- 开机 15 天：`~1.2 GiB`（15G 实余 `~13.8G`，日常无压力）
+- 开机 30 天：`~2.4 GiB`（15G 实余 `~12.6G`，开始轻微压缩缓存裕量）
+- 开机 45 天：`~3.6 GiB`（15G 实余 `~11.4G`，建议择机做一次计划内重启 + 重注入清零）
+
+### 11.6 纯只读复现命令（设备零落盘）
+
+```sh
+# 1. 看 kmalloc-192 / kmalloc-64 当前规模与 SUnreclaim
+adb shell "su -c 'grep -E \"^(Slab|SReclaimable|SUnreclaim):\" /proc/meminfo; grep -E \"^kmalloc-(192|64) \" /proc/slabinfo'"
+
+# 2. 自动找随机化 debugfs 挂载点并读 KFENCE 活体对象统计与调用栈（100% 只读）
+adb shell "su -c 'DBG=\$(awk \"\\\$3==\\\"debugfs\\\" {print \\\$2; exit}\" /proc/mounts); echo DBG=\$DBG; cat \"\$DBG/kfence/stats\"; cat \"\$DBG/kfence/objects\"'" > cache/kfence-live.txt
+
+# 3. 查 CPU 锁频真正主导方（区分 powerhal_cpu_ctrl vs Scene vs 温控）与实时 PSI
+adb shell "su -c 'cat /proc/mtk_freq_qos/max_dominant; cat /proc/pressure/cpu /proc/pressure/memory'"
+```

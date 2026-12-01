@@ -1,0 +1,269 @@
+# vivo X Fold6 (PD2545D / V2545A) Day-16 性能卡顿与内核 Slab 泄漏只读采样证据
+# 采集时间: 2026-12-01 22:39-23:05 CST (全程只读，设备零落盘)
+# 设备: PD2545D_A_17.1.13.20.W10 | 6.12.58-android16-6-gdd6fd5c98918-abogki543627742-4k
+# btime: 1794749423 (2026-11-15 21:30:23 CST) | uptime: 16 days 1h (realtime ~1388129s, awake ~1033800s)
+
+## 1. KFENCE 统计与 62 个未释放活体对象调用栈汇总
+===KFENCE_STATS===
+enabled: 1
+currently allocated: 62
+total allocations: 1187414
+total frees: 1187352
+zombie allocations: 0
+total bugs: 0
+skipped allocations (incompatible): 2421
+skipped allocations (capacity): 49816
+skipped allocations (covered): 781718
+
+Total live (unfreed) KFENCE objects: 62
+  [23x] kmalloc-192        | __devres_alloc_node+0x6c/0x130 <- devm_regulator_get_optional+0x3c/0xa0 <- pmic_adc_read_raw+0x204/0x704 [mtk_spmi_pmic_adc] <- iio_read_channel_processed_scale+0x160/0x220
+  [ 3x] kmalloc-192        | __devres_alloc_node+0x6c/0x130 <- devm_regulator_get_optional+0x3c/0xa0 <- pmic_adc_read_raw+0x204/0x704 [mtk_spmi_pmic_adc] <- iio_read_channel_raw+0x140/0x154
+  [ 2x] kmalloc-192        | create_regulator+0xb0/0x2b8 <- _regulator_get_common+0x160/0x390 <- _regulator_get+0x48/0x98 <- devm_regulator_get_optional+0x54/0xa0
+  [ 1x] kmalloc-128        | __get_vm_area_node+0x94/0x1bc <- ___vmalloc_node_range_noprof+0x264/0x928 <- __vmalloc_init_range+0x34/0x48 <- copy_process+0x384/0x22a8
+  [ 1x] kmalloc-1k         | nqx_probe+0xd28/0xe68 [sn100] <- i2c_device_probe+0x1e0/0x280 <- really_probe+0x104/0x3e0 <- __driver_probe_device+0xa0/0x130
+  [ 1x] kmalloc-64         | mkp_set_mapping_xxx_helper+0x184/0x274 [mkp] <- module_enable_nx+0x6c/0x2a0 [mkp] <- mkp_module_load+0xac/0xbc [mkp] <- load_module+0x30c4/0x30f8
+  [ 1x] kmalloc-64         | binder_ioctl_write_read+0x1518/0x27e8 <- binder_ioctl+0x42c/0x1208 <- __arm64_sys_ioctl+0xd0/0x688 <- invoke_syscall+0x58/0xf0
+  [ 1x] kmalloc-64         | storm_kp_pre+0x198/0x3a0 [vivo_rsc] <- kprobe_breakpoint_handler+0xb0/0x2bc <- brk_handler+0x94/0x140 <- do_debug_exception+0x9c/0x128
+  [ 1x] kernfs_node_cache  | __kernfs_new_node+0x70/0x238 <- kernfs_new_node+0x4c/0xbc <- kernfs_create_link+0x44/0xa8 <- sysfs_do_create_link_sd+0x68/0xdc
+  [ 1x] kmalloc-2k         | osal_op_history_init+0x38/0xbc [conninfra] <- msg_thread_init+0xd0/0x14c [conninfra] <- connv3_core_init+0x1b8/0x294 [conninfra] <- mtk_connv3_probe+0x1b4/0x250 [conninfra]
+  [ 1x] vmap_area          | alloc_vmap_area+0x214/0xc94 <- __get_vm_area_node+0xd8/0x1bc <- ___vmalloc_node_range_noprof+0x264/0x928 <- __vmalloc_init_range+0x34/0x48
+  [ 1x] nf_conntrack       | init_conntrack+0xf4/0x328 <- nf_conntrack_in+0x960/0xa74 <- ipv4_conntrack_in+0x18/0x24 <- nf_hook_slow+0x64/0x108
+  [ 1x] f2fs_extent_tree   | __grab_extent_tree+0x74/0x1d8 <- f2fs_init_read_extent_tree+0xa8/0x258 <- f2fs_iget+0x608/0x106c <- f2fs_lookup+0x178/0x3b0
+  [ 1x] vm_area_struct     | vm_area_dup+0x2c/0x164 <- vma_modify+0x3f8/0x1440 <- vma_modify_flags+0x74/0xa0 <- do_mprotect_pkey+0x310/0x6c4
+  [ 1x] dm_bufio_buffer-4-7 | alloc_buffer+0x30/0x21c <- __alloc_buffer_wait_no_callback+0x4c/0x124 <- __bufio_new+0x48/0x410 <- dm_bufio_prefetch_with_ioprio+0x220/0x39c
+  [ 1x] radix_tree_node    | xas_alloc+0x64/0x130 <- xas_store+0x614/0xa44 <- __filemap_add_folio+0x134/0x458 <- filemap_add_folio+0x7c/0x1a0
+  [ 1x] zs_handle-zram0    | zs_malloc+0x64/0xb54 [zsmalloc] <- alloc_zspool_memory+0x40/0x194 [mtk_zram] <- hwcomp_copy_to_zspool+0x40/0xe8 [mtk_zram] <- hwcomp_compress_post_process_dc+0xf4/0x620 [mtk_zram]
+  [ 1x] vm_area_struct     | vm_area_dup+0x2c/0x164 <- copy_process+0xb88/0x22a8 <- kernel_clone+0x80/0x338 <- __arm64_sys_clone+0x60/0x90
+  [ 1x] kmalloc-256        | policydb_read+0x1a0c/0x2368 <- ksu_dup_sepolicy+0xb4/0x228 [kernelsu] <- apply_kernelsu_rules+0x54/0x6e0 [kernelsu] <- do_one_initcall+0xdc/0x380
+  [ 1x] kmalloc-192        | tcp_get_metrics+0x39c/0x5f4 <- tcp_update_metrics+0x84/0x22c <- tcp_rcv_state_process+0x6c8/0xe08 <- tcp_v4_do_rcv+0x108/0x2d8
+  [ 1x] kmalloc-64         | rsc_reset_max_cpufreq+0x38/0x13c [vivo_rsc] <- rsc_remove_scroll_info_locked+0x160/0x350 [vivo_rsc] <- fas_scroll_ioctl+0x240/0x2d8 [vivo_rsc] <- proc_reg_unlocked_ioctl+0xc0/0x138
+  [ 1x] anon_vma_chain     | __anon_vma_prepare+0x3c/0x1e0 <- do_pte_missing+0x84c/0x1f80 <- handle_mm_fault+0x5ec/0x70c <- do_translation_fault+0x320/0x6e8
+  [ 1x] kmalloc-64         | rsc_reset_max_cpufreq+0x38/0x13c [vivo_rsc] <- rsc_remove_scroll_info_locked+0x98/0x350 [vivo_rsc] <- fas_scroll_ioctl+0x240/0x2d8 [vivo_rsc] <- proc_reg_unlocked_ioctl+0xc0/0x138
+  [ 1x] anon_vma_chain     | anon_vma_fork+0x84/0x260 <- copy_process+0xbb4/0x22a8 <- kernel_clone+0x80/0x338 <- __arm64_sys_clone+0x60/0x90
+  [ 1x] skbuff_head_cache  | skb_clone+0x58/0x33c <- netlink_broadcast_filtered+0x188/0x68c <- netlink_broadcast+0x18/0x28 <- kobject_uevent_env+0x4e4/0x5d4
+  [ 1x] kmalloc-64         | ___vmalloc_node_range_noprof+0x60c/0x928 <- __vmalloc_init_range+0x34/0x48 <- copy_process+0x384/0x22a8 <- kernel_clone+0x80/0x338
+  [ 1x] kmalloc-256        | mbrTRxPerfEnqueue+0xac/0x584 [wlan_drv_gen4m_6993_6653] <- main_thread+0xcec/0x26a8 [wlan_drv_gen4m_6993_6653] <- kthread+0x11c/0x1a0 <- ret_from_fork+0x10/0x20
+  [ 1x] kmalloc-1k         | krealloc_noprof+0x78/0x2a0 <- cpufreq_task_times_realloc_locked+0x3c/0xd4 <- cpufreq_acct_update_power+0xb0/0x128 <- account_process_tick+0x18c/0x584
+  [ 1x] kmalloc-64         | kstrdup+0x54/0xd0 <- create_regulator+0x74/0x2b8 <- _regulator_get_common+0x160/0x390 <- _regulator_get+0x48/0x98
+  [ 1x] vm_area_struct     | vm_area_dup+0x2c/0x164 <- vms_gather_munmap_vmas+0x4ec/0xb2c <- do_vmi_munmap+0x128/0x480 <- __arm64_sys_munmap+0xc0/0x184
+  [ 1x] kmalloc-64         | rsc_intra_hrtimer_handler+0x760/0x924 [vivo_rsc] <- hrtimer_interrupt+0x188/0x690 <- arch_timer_handler_virt+0x50/0x64 <- handle_percpu_devid_irq+0xb4/0x248
+  [ 1x] kmalloc-1k         | cpufreq_task_times_alloc+0x34/0xa8 <- kernel_clone+0xa0/0x338 <- __arm64_sys_clone+0x60/0x90 <- invoke_syscall+0x58/0xf0
+  [ 1x] zs_handle-zram0    | zs_malloc+0x64/0xb54 [zsmalloc] <- eio_read+0x37c/0xb28 [mtk_zram] <- extent_read+0x4b4/0x930 [mtk_zram] <- zram_read_page+0x104/0x2bc [mtk_zram]
+  [ 1x] anon_vma_chain     | __anon_vma_prepare+0x3c/0x1e0 <- do_wp_page+0x904/0xefc <- handle_mm_fault+0x648/0x70c <- do_page_fault+0x464/0x600
+  [ 1x] kmalloc-64         | rsc_inter_hrtimer_handler+0xa4/0x284 [vivo_rsc] <- hrtimer_interrupt+0x188/0x690 <- arch_timer_handler_virt+0x50/0x64 <- handle_percpu_devid_irq+0xb4/0x248
+  [ 1x] kmalloc-64         | rsc_create_frame_info_locked+0x2bc/0x560 [vivo_rsc] <- fas_scroll_monitor_ioctl+0x17c/0x1fc [vivo_rsc] <- proc_reg_unlocked_ioctl+0xc0/0x138 <- __arm64_sys_ioctl+0xd0/0x688
+  [ 1x] vm_area_struct     | vm_area_dup+0x2c/0x164 <- vma_modify+0x1e4/0x1440 <- vma_modify_flags+0x74/0xa0 <- do_mprotect_pkey+0x310/0x6c4
+
+## 2. 代表性完整 KFENCE 调用栈（mtk_spmi_pmic_adc / vivo_rsc / kernelsu）
+kfence-#1: 0x00000000de9e6264-0x00000000a50a45f2, size=192, cache=kmalloc-192
+  allocated by task 442 on cpu 3 at 193.092917s (1033605.062156s ago):
+    __devres_alloc_node+0x6c/0x130
+    devm_regulator_get_optional+0x3c/0xa0
+    pmic_adc_read_raw+0x204/0x704 [mtk_spmi_pmic_adc]
+    iio_read_channel_processed_scale+0x160/0x220
+    iio_read_channel_processed+0x14/0x24
+    tshell_works+0x2a4c/0x2d20 [vivo_tshell]
+    process_scheduled_works+0x200/0x9d8
+    worker_thread+0x154/0x3b4
+    kthread+0x11c/0x1a0
+    ret_from_fork+0x10/0x20
+---
+kfence-#9: 0x000000007d962d86-0x00000000254b9118, size=192, cache=kmalloc-192
+  allocated by task 17748 on cpu 1 at 3699.326872s (1030098.828627s ago):
+    __devres_alloc_node+0x6c/0x130
+    devm_regulator_get_optional+0x3c/0xa0
+    pmic_adc_read_raw+0x204/0x704 [mtk_spmi_pmic_adc]
+    iio_read_channel_processed_scale+0x160/0x220
+    iio_read_channel_processed+0x14/0x24
+    battery_lib_get_parallel_tboard+0x40/0x18c [vfcs_battery]
+    battery_psy_get_property+0xc18/0x1230 [vfcs_battery]
+    vpsy_get_property+0x74/0xe8 [vfcs_vpsy]
+    vfcs_cms_get_parallel_board_temp+0x84/0x1d8 [vfcs_cms_core]
+    vfcs_cms_check_tc_chg_content+0x448/0x2128 [vfcs_cms_core]
+    vfcs_cms_main_work+0x8d0/0x13d0 [vfcs_cms_core]
+    process_scheduled_works+0x200/0x9d8
+    worker_thread+0x154/0x3b4
+    kthread+0x11c/0x1a0
+    ret_from_fork+0x10/0x20
+---
+kfence-#7: 0x00000000f0ffd294-0x0000000032a2d273, size=64, cache=kmalloc-64
+  allocated by task 27110 on cpu 2 at 1033323.810370s (474.344970s ago):
+    storm_kp_pre+0x198/0x3a0 [vivo_rsc]
+    kprobe_breakpoint_handler+0xb0/0x2bc
+    brk_handler+0x94/0x140
+    do_debug_exception+0x9c/0x128
+    el1_dbg+0x58/0x70
+    el1h_64_sync_handler+0x8c/0xd0
+    el1h_64_sync+0x7c/0x80
+    force_sig_fault+0x0/0x274
+    do_translation_fault+0x4fc/0x6e8
+    do_mem_abort+0x54/0xa8
+    el0_da+0x58/0xcc
+    el0t_64_sync_handler+0x5c/0xf4
+    el0t_64_sync+0x1bc/0x1c0
+---
+kfence-#17: 0x00000000dcbd9583-0x00000000ca411460, size=136, cache=kmalloc-192
+  allocated by task 3659 on cpu 0 at 1033061.154373s (737.001451s ago):
+    create_regulator+0xb0/0x2b8
+    _regulator_get_common+0x160/0x390
+    _regulator_get+0x48/0x98
+    devm_regulator_get_optional+0x54/0xa0
+    pmic_adc_read_raw+0x204/0x704 [mtk_spmi_pmic_adc]
+    iio_read_channel_raw+0x140/0x154
+    board_ntc_get_temp+0x140/0x600 [board_temp]
+    thermal_zone_get_temp+0x60/0x11c
+    tshell_works+0x188/0x2d20 [vivo_tshell]
+    process_scheduled_works+0x200/0x9d8
+    worker_thread+0x154/0x3b4
+    kthread+0x11c/0x1a0
+    ret_from_fork+0x10/0x20
+---
+kfence-#32: 0x00000000480b2bcc-0x000000009c7bd5d3, size=200, cache=kmalloc-256
+  allocated by task 20403 on cpu 2 at 203.836642s (1033594.319410s ago):
+    policydb_read+0x1a0c/0x2368
+    ksu_dup_sepolicy+0xb4/0x228 [kernelsu]
+    apply_kernelsu_rules+0x54/0x6e0 [kernelsu]
+    do_one_initcall+0xdc/0x380
+    do_init_module+0x60/0x494
+    load_module+0x2970/0x30f8
+    __arm64_sys_finit_module+0x264/0x304
+    invoke_syscall+0x58/0xf0
+    do_el0_svc+0x64/0xe0
+    el0_svc+0x4c/0xd8
+    el0t_64_sync_handler+0x20/0xf4
+    el0t_64_sync+0x1bc/0x1c0
+---
+kfence-#35: 0x000000000a7aadfb-0x00000000a378772b, size=64, cache=kmalloc-64
+  allocated by task 23984 on cpu 6 at 204464.403912s (829333.752199s ago):
+    rsc_reset_max_cpufreq+0x38/0x13c [vivo_rsc]
+    rsc_remove_scroll_info_locked+0x160/0x350 [vivo_rsc]
+    fas_scroll_ioctl+0x240/0x2d8 [vivo_rsc]
+    proc_reg_unlocked_ioctl+0xc0/0x138
+    __arm64_sys_ioctl+0xd0/0x688
+    invoke_syscall+0x58/0xf0
+    do_el0_svc+0x64/0xe0
+    el0_svc+0x4c/0xd8
+    el0t_64_sync_handler+0x20/0xf4
+    el0t_64_sync+0x1bc/0x1c0
+---
+kfence-#40: 0x00000000a50b2a2e-0x00000000282f55f0, size=64, cache=kmalloc-64
+  allocated by task 23984 on cpu 0 at 306531.325875s (727266.830356s ago):
+    rsc_reset_max_cpufreq+0x38/0x13c [vivo_rsc]
+    rsc_remove_scroll_info_locked+0x98/0x350 [vivo_rsc]
+    fas_scroll_ioctl+0x240/0x2d8 [vivo_rsc]
+    proc_reg_unlocked_ioctl+0xc0/0x138
+    __arm64_sys_ioctl+0xd0/0x688
+    invoke_syscall+0x58/0xf0
+    do_el0_svc+0x64/0xe0
+    el0_svc+0x4c/0xd8
+    el0t_64_sync_handler+0x20/0xf4
+    el0t_64_sync+0x1bc/0x1c0
+---
+kfence-#43: 0x00000000729ee6d3-0x000000007637c064, size=192, cache=kmalloc-192
+  allocated by task 21947 on cpu 2 at 787.043757s (1033011.112550s ago):
+    __devres_alloc_node+0x6c/0x130
+    devm_regulator_get_optional+0x3c/0xa0
+    pmic_adc_read_raw+0x204/0x704 [mtk_spmi_pmic_adc]
+    iio_read_channel_raw+0x140/0x154
+    board_ntc_get_temp+0x140/0x600 [board_temp]
+    thermal_zone_get_temp+0x60/0x11c
+    tshell_works+0x188/0x2d20 [vivo_tshell]
+    process_scheduled_works+0x200/0x9d8
+    worker_thread+0x154/0x3b4
+    kthread+0x11c/0x1a0
+    ret_from_fork+0x10/0x20
+---
+kfence-#49: 0x00000000d24b9e95-0x00000000cb16fc54, size=29, cache=kmalloc-64
+  allocated by task 9 on cpu 0 at 802.396620s (1032995.760072s ago):
+    kstrdup+0x54/0xd0
+    create_regulator+0x74/0x2b8
+    _regulator_get_common+0x160/0x390
+    _regulator_get+0x48/0x98
+    devm_regulator_get_optional+0x54/0xa0
+    pmic_adc_read_raw+0x204/0x704 [mtk_spmi_pmic_adc]
+    iio_read_channel_processed_scale+0x160/0x220
+    iio_read_channel_processed+0x14/0x24
+    battery_lib_get_tboard+0x40/0x18c [vfcs_battery]
+    battery_psy_get_property+0xf70/0x1230 [vfcs_battery]
+    vivo_power_supply_get_property+0x50/0x80 [vfcs_vpsy]
+    tshell_works+0x214/0x2d20 [vivo_tshell]
+    process_scheduled_works+0x200/0x9d8
+    worker_thread+0x154/0x3b4
+    kthread+0x11c/0x1a0
+    ret_from_fork+0x10/0x20
+---
+kfence-#53: 0x0000000065ebd959-0x0000000039003de4, size=64, cache=kmalloc-64
+  allocated by task 1436 on cpu 4 at 198497.427849s (835300.728891s ago):
+    rsc_intra_hrtimer_handler+0x760/0x924 [vivo_rsc]
+    hrtimer_interrupt+0x188/0x690
+    arch_timer_handler_virt+0x50/0x64
+    handle_percpu_devid_irq+0xb4/0x248
+    generic_handle_domain_irq+0x4c/0x7c
+    gic_handle_irq+0x1a0/0x3c0
+    call_on_irq_stack+0x48/0x68
+    do_interrupt_handler+0x4c/0x90
+    el0_interrupt+0x5c/0x130
+    __el0_irq_handler_common+0x18/0x28
+    el0t_64_irq_handler+0x10/0x1c
+    el0t_64_irq+0x1bc/0x1c0
+---
+kfence-#59: 0x00000000bf5d66d8-0x00000000f0060262, size=64, cache=kmalloc-64
+  allocated by task 0 on cpu 2 at 101100.061375s (932698.095493s ago):
+    rsc_inter_hrtimer_handler+0xa4/0x284 [vivo_rsc]
+    hrtimer_interrupt+0x188/0x690
+    arch_timer_handler_virt+0x50/0x64
+    handle_percpu_devid_irq+0xb4/0x248
+    generic_handle_domain_irq+0x4c/0x7c
+    gic_handle_irq+0x1a0/0x3c0
+    call_on_irq_stack+0x48/0x68
+    do_interrupt_handler+0x4c/0x90
+    el1_interrupt+0x44/0x9c
+    el1h_64_irq_handler+0x18/0x24
+    el1h_64_irq+0x7c/0x80
+    arch_local_irq_enable+0x8/0x20
+    cpuidle_enter+0x38/0x54
+    cpu_startup_entry+0x144/0x27c
+    secondary_start_kernel+0x128/0x19c
+    __secondary_switched+0xc0/0xc4
+---
+kfence-#61: 0x000000001908a340-0x00000000d008004e, size=64, cache=kmalloc-64
+  allocated by task 7345 on cpu 4 at 366972.676459s (666825.480462s ago):
+    rsc_create_frame_info_locked+0x2bc/0x560 [vivo_rsc]
+    fas_scroll_monitor_ioctl+0x17c/0x1fc [vivo_rsc]
+    proc_reg_unlocked_ioctl+0xc0/0x138
+    __arm64_sys_ioctl+0xd0/0x688
+    invoke_syscall+0x58/0xf0
+    do_el0_svc+0x64/0xe0
+    el0_svc+0x4c/0xd8
+    el0t_64_sync_handler+0x20/0xf4
+    el0t_64_sync+0x1bc/0x1c0
+---
+
+## 3. 内核模块元数据与控制变量实测摘要
+mtk_spmi_pmic_adc: coresize=36864 initstate=live refcnt=0 taint=O driver=platform:mtk-spmi-pmic-adc
+vivo_rsc:          coresize=1269760 initstate=live refcnt=15 taint=O [permanent]
+kernelsu:          coresize=221184 refcnt=2 (ksud 3.3.1-1-g013b0448, uapi: 5)
+tracing:           tracing_on=0 buffer_size_kb=7 buffer_total_size_kb=56 (instances: bootreceiver=56KB, mmstat=152KB)
+debugfs mount:     /dev/mddgiobq/nyfsykks (randomized path)
+
+Controlled syscall test (22:57 CST):
+  [1. Idle 3s                    ] procs=  +87 | kmalloc-192=   +36 (5549032) | kmalloc-64=  +283 (4512395)
+  [2. 50x exec true (shell/2000) ] procs=  +73 | kmalloc-192=   -11 (5549021) | kmalloc-64=  +208 (4512603)
+  [3. 50x exec true (root/su)    ] procs=  +63 | kmalloc-192=    -9 (5549012) | kmalloc-64=   +51 (4512654)
+  [4. 50x fork only (root)       ] procs=  +58 | kmalloc-192=    +0 (5549012) | kmalloc-64=  +153 (4512807)
+  [5. 50x stat /system/bin/su    ] procs=   +9 | kmalloc-192=    +0 (5549012) | kmalloc-64=   +19 (4512826)
+  [6. 50x ls /proc/1/fd (root)   ] procs=  +66 | kmalloc-192=    +1 (5549013) | kmalloc-64=  -371 (4512455)
+
+## 4. Day-16 内存/zram/PSI/vmstat/锁频关键快照 (22:39-22:45 CST)
+PSI CPU:  some avg10=67.83 avg60=69.69 avg300=72.91 | loadavg: 22.16 27.31 26.37 (2/12356 threads)
+PSI MEM:  some avg10=0.39 avg60=1.39 avg300=2.01 | full avg10=0.20 avg60=0.76 avg300=1.02
+PSI IO:   some avg10=0.04 avg60=0.62 avg300=1.22
+CPU max:  policy0=1300-1500MHz (hw 2700), policy4=1800MHz (hw 3500), policy7=2150-2300MHz (hw 4210)
+Dominant: /proc/mtk_freq_qos/max_dominant -> init_module+0x370/0xf6c [powerhal_cpu_ctrl]
+Thermal:  AC VFCP 92%, SKIN=37.4-37.7C (threshold1=38.0C), soc_max=50.4C, soc_ntc=40.4C, battntc_raw=40.7C
+vmstat/s: pgfault=19626/s pgmajfault=3398/s pswpin=3360/s pswpout=2196/s pgscan_kswapd=9868/s pgsteal_direct=117/s allocstall_normal=2/s compact_stall=2/s workingset_refault_file=1764/s pgpgin=25945KB/s
+MemInfo:  MemTotal=15349.4M MemFree=358.6M MemAvailable=2838.8M Cached=1952.8M AnonPages=2474.3M Mapped=1048.0M Slab=2324.4M SReclaimable=258.9M SUnreclaim=2065.4M KernelStack=223.3M PageTables=311.8M VmallocUsed=653.5M
+ZRAM0:    orig=10950.7M compr=2669.7M mem_used_total=2732.1M ratio=4.01x | orig_in_backing_dev=3617.8M (eram_used=1592.5M) orig_in_ram=7335.7M
+DiskSwap: /data/vendor/swap/zswapfile used=146M | /data/vendor/swap/hswapfile used=216M
+GPU/DMA:  GPU=2653520K (878008K dmabuf + 1775512K private) | DMA-BUF=1676496K (391860K mapped + 1284636K unmapped, pool=817140K) | Lost RAM=-25823K
+SlabTop:  kmalloc-192=1016.4MB (5550804 objs, aliases=0) | kmalloc-64=276.5MB (4511730 objs, aliases=0) | vm_area_struct=152.8MB | task_struct=82.3MB
