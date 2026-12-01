@@ -1,5 +1,5 @@
 diff --git a/app/build.gradle b/app/build.gradle
-index e91d6c0..56f3da8 100644
+index e91d6c0..4070710 100644
 --- a/app/build.gradle
 +++ b/app/build.gradle
 @@ -1,5 +1,8 @@
@@ -88,17 +88,242 @@ index e91d6c0..56f3da8 100644
      }
      packagingOptions {
          jniLibs {
-@@ -93,7 +106,9 @@ android {
+@@ -84,6 +97,9 @@ android {
+             excludes += ['META-INF/**', 'kotlin/**', 'google/**', '**.bin']
+         }
+     }
++    testOptions {
++        unitTests.returnDefaultValues = true
++    }
+     tasks.withType(JavaCompile).tap {
+         configureEach {
+             options.compilerArgs << "-Xlint:-options"
+@@ -93,7 +109,10 @@ android {
  
  dependencies {
      implementation fileTree(dir: 'libs', include: ['*.jar'])
 -    implementation 'dev.rikka.ndk.thirdparty:cxx:1.2.0'
++    implementation 'com.google.zxing:core:3.5.4'
 +    if (!usePrebuiltNative) {
 +        implementation 'dev.rikka.ndk.thirdparty:cxx:1.2.0'
 +    }
      testImplementation 'junit:junit:4.13.2'
      compileOnly 'de.robv.android.xposed:api:82'
      testImplementation 'de.robv.android.xposed:api:82'
+diff --git a/app/src/main/assets/copy_unlock.js b/app/src/main/assets/copy_unlock.js
+new file mode 100644
+index 0000000..ba007f5
+--- /dev/null
++++ b/app/src/main/assets/copy_unlock.js
+@@ -0,0 +1,158 @@
++(function (action) {
++    'use strict';
++    var api = window.__zhiliaoCopyUnlock;
++    if (!api) {
++        var selectors = '.AnswerItem .RichContent-inner,.Post-RichText,.Answer-content,' +
++            '.Article-content,[itemprop="articleBody"],.RichText,.ztext';
++        var excluded = '.CommentItem,.CommentList,.Comments-container,.CommentsV2,' +
++            '.Recommendations,[contenteditable="true"],textarea,input';
++        var styleId = 'zhiliao-copy-unlock-style';
++
++        function roots() {
++            return Array.prototype.filter.call(document.querySelectorAll(selectors), function (node) {
++                return !node.closest(excluded) && node.getClientRects().length > 0;
++            });
++        }
++
++        function selectedRoot() {
++            var selection = window.getSelection();
++            var node = selection && selection.anchorNode;
++            var candidates = roots();
++            var root = null;
++            candidates.forEach(function (candidate) {
++                if (node && candidate.contains(node) && (!root || candidate.contains(root))) {
++                    root = candidate;
++                }
++            });
++            return root;
++        }
++
++        function contentRoot() {
++            var root = selectedRoot();
++            if (root) return root;
++            var length = 0;
++            roots().forEach(function (candidate) {
++                var size = (candidate.innerText || '').length;
++                if (size > length) {
++                    root = candidate;
++                    length = size;
++                }
++            });
++            return root;
++        }
++
++        function ensureSelectionStyle() {
++            var host = document.head || document.documentElement;
++            if (!host) return;
++            if (!document.getElementById(styleId)) {
++                var style = document.createElement('style');
++                style.id = styleId;
++                style.textContent = selectors.split(',').map(function (selector) {
++                    return selector + ',' + selector + ' *';
++                }).join(',') + '{-webkit-user-select:text!important;user-select:text!important;' +
++                    '-webkit-touch-callout:default!important}';
++                host.appendChild(style);
++            }
++        }
++
++        function hasSelectionRestriction(node) {
++            return ['user-select', '-webkit-user-select'].some(function (property) {
++                var value = node.style.getPropertyValue(property);
++                return value && value !== 'text';
++            });
++        }
++
++        function unlockInlineStyle(node) {
++            if (!node.closest(selectors) || node.closest(excluded)) return;
++            ['user-select', '-webkit-user-select'].forEach(function (property) {
++                var value = node.style.getPropertyValue(property);
++                if (value && value !== 'text') node.style.setProperty(property, 'text', 'important');
++            });
++        }
++
++        function enableInlineSelection(scope) {
++            if (scope.nodeType === 1 && scope.hasAttribute('style')) unlockInlineStyle(scope);
++            Array.prototype.forEach.call(scope.querySelectorAll('[style]'), unlockInlineStyle);
++        }
++
++        function enableSelection() {
++            ensureSelectionStyle();
++            enableInlineSelection(document);
++        }
++
++        window.addEventListener('copy', function (event) {
++            if (!selectedRoot() || !event.clipboardData) return;
++            var text = window.getSelection().toString();
++            if (!text) return;
++            event.clipboardData.setData('text/plain', text);
++            event.preventDefault();
++            event.stopImmediatePropagation();
++        }, true);
++        ['selectstart', 'contextmenu'].forEach(function (type) {
++            window.addEventListener(type, function (event) {
++                var node = event.target;
++                if (node && node.nodeType !== 1) node = node.parentElement;
++                if (node && node.closest(selectors) && !node.closest(excluded)) {
++                    event.stopImmediatePropagation();
++                }
++            }, true);
++        });
++        document.addEventListener('DOMContentLoaded', enableSelection);
++        var scheduled = false;
++        var pending = new Set();
++
++        function queueContent(node) {
++            if (node.nodeType !== 1 || node.closest(excluded)) return;
++            if (node.closest(selectors) || node.querySelector(selectors)) pending.add(node);
++        }
++
++        var observer = new MutationObserver(function (records) {
++            records.forEach(function (record) {
++                if (record.type === 'childList') {
++                    Array.prototype.forEach.call(record.addedNodes, queueContent);
++                } else if (record.attributeName === 'class') {
++                    queueContent(record.target);
++                } else if (hasSelectionRestriction(record.target)) {
++                    queueContent(record.target);
++                }
++            });
++            if (scheduled || (!pending.size && document.getElementById(styleId))) return;
++            scheduled = true;
++            window.requestAnimationFrame(function () {
++                scheduled = false;
++                var nodes = Array.from(pending);
++                pending.clear();
++                ensureSelectionStyle();
++                nodes.forEach(function (node) {
++                    if (document.documentElement && document.documentElement.contains(node)) {
++                        enableInlineSelection(node);
++                    }
++                });
++            });
++        });
++        enableSelection();
++        observer.observe(document, { childList: true, subtree: true, attributes: true,
++            attributeFilter: ['style', 'class'] });
++        api = window.__zhiliaoCopyUnlock = {
++            enable: enableSelection,
++            root: contentRoot,
++            selectedRoot: selectedRoot
++        };
++    }
++    if (action === 'install') return null;
++    if (action === 'selection') {
++        return window.getSelection().toString();
++    }
++    var root = api.root();
++    if (!root) return null;
++    if (action === 'all') return root.innerText || root.textContent || null;
++    if (action === 'selectAll') {
++        var range = document.createRange();
++        range.selectNodeContents(root);
++        var selection = window.getSelection();
++        selection.removeAllRanges();
++        selection.addRange(range);
++        return true;
++    }
++    return null;
++})(__ZHILIAO_COPY_ACTION__)
+diff --git a/app/src/main/java/com/shatyuka/zhiliao/Hooks.java b/app/src/main/java/com/shatyuka/zhiliao/Hooks.java
+index 716fcb3..410a018 100644
+--- a/app/src/main/java/com/shatyuka/zhiliao/Hooks.java
++++ b/app/src/main/java/com/shatyuka/zhiliao/Hooks.java
+@@ -9,10 +9,12 @@ import com.shatyuka.zhiliao.hooks.AutoRefresh;
+ import com.shatyuka.zhiliao.hooks.Cleaner;
+ import com.shatyuka.zhiliao.hooks.ColorMode;
+ import com.shatyuka.zhiliao.hooks.CommentAd;
++import com.shatyuka.zhiliao.hooks.CopyUnlock;
+ import com.shatyuka.zhiliao.hooks.CustomFilter;
+ import com.shatyuka.zhiliao.hooks.ExternLink;
+ import com.shatyuka.zhiliao.hooks.FeedAd;
+ import com.shatyuka.zhiliao.hooks.FeedTopHotBanner;
++import com.shatyuka.zhiliao.hooks.FloatingAd;
+ import com.shatyuka.zhiliao.hooks.FollowButton;
+ import com.shatyuka.zhiliao.hooks.HeadZoneBanner;
+ import com.shatyuka.zhiliao.hooks.Horizontal;
+@@ -25,9 +27,12 @@ import com.shatyuka.zhiliao.hooks.NavButton;
+ import com.shatyuka.zhiliao.hooks.NavRes;
+ import com.shatyuka.zhiliao.hooks.NextAnswer;
+ import com.shatyuka.zhiliao.hooks.FullScreen;
++import com.shatyuka.zhiliao.hooks.PopupAd;
++import com.shatyuka.zhiliao.hooks.PremiumFilter;
+ import com.shatyuka.zhiliao.hooks.RedDot;
+ import com.shatyuka.zhiliao.hooks.SearchAd;
+ import com.shatyuka.zhiliao.hooks.ShareAd;
++import com.shatyuka.zhiliao.hooks.ShareClean;
+ import com.shatyuka.zhiliao.hooks.StatusBar;
+ import com.shatyuka.zhiliao.hooks.Tag;
+ import com.shatyuka.zhiliao.hooks.ThirdPartyLogin;
+@@ -41,7 +46,10 @@ public class Hooks {
+     static final IHook[] hooks = {
+             new ZhihuPreference(),
+             new LaunchAd(),
++            new FloatingAd(),
++            new PopupAd(),
+             new CustomFilter(),
++            new PremiumFilter(),
+             new FeedAd(),
+             new AnswerListAd(),
+             new CommentAd(),
+@@ -69,6 +77,8 @@ public class Hooks {
+             new MineHybridView(),
+             new FollowButton(),
+             new FullScreen(),
++            new ShareClean(),
++            new CopyUnlock(),
+             new AutoRefresh(),
+     };
+ 
 diff --git a/app/src/main/java/com/shatyuka/zhiliao/hooks/Article.java b/app/src/main/java/com/shatyuka/zhiliao/hooks/Article.java
 index d593a76..c84c0eb 100644
 --- a/app/src/main/java/com/shatyuka/zhiliao/hooks/Article.java
@@ -356,6 +581,426 @@ index dd1f728..a733490 100644
 +        }
      }
  }
+diff --git a/app/src/main/java/com/shatyuka/zhiliao/hooks/CopyUnlock.java b/app/src/main/java/com/shatyuka/zhiliao/hooks/CopyUnlock.java
+new file mode 100644
+index 0000000..d95199f
+--- /dev/null
++++ b/app/src/main/java/com/shatyuka/zhiliao/hooks/CopyUnlock.java
+@@ -0,0 +1,414 @@
++package com.shatyuka.zhiliao.hooks;
++
++import android.content.ClipData;
++import android.content.ClipboardManager;
++import android.content.Context;
++import android.graphics.Rect;
++import android.net.Uri;
++import android.view.ActionMode;
++import android.view.Menu;
++import android.view.MenuItem;
++import android.view.View;
++import android.webkit.ValueCallback;
++import android.widget.Toast;
++
++import com.shatyuka.zhiliao.Helper;
++
++import org.json.JSONObject;
++import org.json.JSONTokener;
++
++import java.io.ByteArrayOutputStream;
++import java.io.InputStream;
++import java.lang.reflect.Field;
++import java.lang.reflect.Method;
++import java.lang.reflect.Proxy;
++import java.nio.charset.StandardCharsets;
++import java.util.Locale;
++
++import de.robv.android.xposed.XC_MethodHook;
++import de.robv.android.xposed.XposedBridge;
++
++/**
++ * 解锁回答/文章全文自由复制（含复制/全选正文/复制全文菜单项，兼容系统 WebView 与 X5 WebView），
++ * 并配合 SelectionMenuScrollGuard 消除滚动时悬浮选择菜单闪烁。
++ */
++public class CopyUnlock implements IHook {
++    private static final int COPY_SELECTION = 0x6f7a0101;
++    private static final int COPY_ALL = 0x6f7a0102;
++    private static final int SELECT_ALL = 0x6f7a0103;
++
++    private String script;
++    private ClassLoader classLoader;
++    private Class<?> x5WebView;
++    private final SelectionMenuScrollGuard scrollGuard = new SelectionMenuScrollGuard();
++
++    @Override
++    public String getName() {
++        return "解锁回答与文章复制";
++    }
++
++    static boolean isEnabled() {
++        return Helper.prefs != null
++                && Helper.prefs.getBoolean("switch_mainswitch", false)
++                && Helper.prefs.getBoolean("switch_copy_unlock", true);
++    }
++
++    @Override
++    public void init(ClassLoader classLoader) {
++        this.classLoader = classLoader;
++        this.x5WebView = null;
++        try {
++            x5WebView = classLoader.loadClass("com.tencent.smtt.sdk.WebView");
++        } catch (Throwable ignored) {
++        }
++    }
++
++    private String loadScript() {
++        if (script != null) return script;
++        if (Helper.modRes == null) return null;
++        try (InputStream input = Helper.modRes.getAssets().open("copy_unlock.js");
++             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
++            byte[] buffer = new byte[4096];
++            int size;
++            while ((size = input.read(buffer)) != -1) output.write(buffer, 0, size);
++            script = new String(output.toByteArray(), StandardCharsets.UTF_8);
++            return script;
++        } catch (Throwable error) {
++            try {
++                XposedBridge.log("[Zhiliao] CopyUnlock loadScript: " + error);
++            } catch (Throwable ignored) {
++            }
++            return null;
++        }
++    }
++
++    @Override
++    public void hook() throws Throwable {
++        loadScript();
++
++        if (Helper.WebViewClientWrapper != null) {
++            hookPageCallbacks(Helper.WebViewClientWrapper, android.webkit.WebView.class);
++        }
++        if (x5WebView != null) {
++            try {
++                Class<?> wrapper = classLoader.loadClass("com.zhihu.android.app.mercury.web.x5.f");
++                hookPageCallbacks(wrapper, x5WebView);
++            } catch (ClassNotFoundException ignored) {
++            } catch (Throwable error) {
++                XposedBridge.log("[Zhiliao] CopyUnlock X5 page callbacks: " + error);
++            }
++        }
++
++        scrollGuard.hookTouchEvents();
++
++        for (Method method : View.class.getDeclaredMethods()) {
++            Class<?>[] types = method.getParameterTypes();
++            if (method.getName().equals("startActionMode") && types.length > 0
++                    && types[0] == ActionMode.Callback.class) {
++                XposedBridge.hookMethod(method, new XC_MethodHook() {
++                    @Override
++                    protected void beforeHookedMethod(MethodHookParam param) {
++                        if (!isEnabled()) return;
++                        boolean webView = param.thisObject instanceof android.webkit.WebView
++                                || (x5WebView != null && x5WebView.isInstance(param.thisObject));
++                        if (!webView || !isReadingView(param.thisObject)) return;
++                        if (isEditing(param.thisObject)) return;
++                        ActionMode.Callback callback = (ActionMode.Callback) param.args[0];
++                        if (callback == null || callback instanceof CopyCallback) return;
++                        install(param.thisObject);
++                        param.args[0] = new CopyCallback(param.thisObject, callback);
++                    }
++
++                    @Override
++                    protected void afterHookedMethod(MethodHookParam param) {
++                        if (param.args[0] instanceof CopyCallback && param.getResult() instanceof ActionMode) {
++                            scrollGuard.track((View) param.thisObject, (ActionMode) param.getResult());
++                        }
++                    }
++                });
++            }
++        }
++        hookX5Selection();
++    }
++
++    private void hookPageCallbacks(Class<?> wrapper, Class<?> webView) {
++        for (Method method : wrapper.getMethods()) {
++            String name = method.getName();
++            Class<?>[] types = method.getParameterTypes();
++            if ((name.equals("onPageStarted") || name.equals("onPageFinished")
++                    || name.equals("onPageCommitVisible")) && types.length >= 2
++                    && types[0] == webView) {
++                XposedBridge.hookMethod(method, new XC_MethodHook() {
++                    @Override
++                    protected void afterHookedMethod(MethodHookParam param) {
++                        if (isEnabled()) {
++                            install(param.args[0]);
++                        }
++                    }
++                });
++            }
++        }
++    }
++
++    static boolean isReadingUrl(String url) {
++        if (url == null) return false;
++        try {
++            Uri uri = Uri.parse(url);
++            String host = uri.getHost();
++            String path = uri.getPath();
++            String scheme = uri.getScheme();
++            if (path == null) return false;
++            boolean contentPath = path.matches("(?i).*(?:/answer(?:/|$)|/article(?:/|$)|/column(?:/|$)|/p/).*");
++            boolean zhihu = host != null && (host.equalsIgnoreCase("zhihu.com")
++                    || host.toLowerCase(Locale.ROOT).endsWith(".zhihu.com"));
++            return contentPath && ((zhihu && ("https".equals(scheme) || "http".equals(scheme)))
++                    || "file".equals(scheme));
++        } catch (Throwable ignored) {
++            return false;
++        }
++    }
++
++    private boolean isReadingView(Object webView) {
++        try {
++            String url = (String) webView.getClass().getMethod("getUrl").invoke(webView);
++            return isReadingUrl(url);
++        } catch (Exception ignored) {
++            return false;
++        }
++    }
++
++    private void install(Object webView) {
++        if (!isReadingView(webView)) return;
++        ((View) webView).setLongClickable(true);
++        evaluate(webView, "install", null);
++    }
++
++    private boolean isEditing(Object webView) {
++        try {
++            Object hit = webView.getClass().getMethod("getHitTestResult").invoke(webView);
++            return hit != null && ((Integer) hit.getClass().getMethod("getType").invoke(hit))
++                    == android.webkit.WebView.HitTestResult.EDIT_TEXT_TYPE;
++        } catch (Exception ignored) {
++            return false;
++        }
++    }
++
++    private void evaluate(Object webView, String action, ValueCallback<String> callback) {
++        String source = loadScript();
++        if (source == null) {
++            if (callback != null) callback.onReceiveValue(null);
++            return;
++        }
++        String js = source.replace("__ZHILIAO_COPY_ACTION__", JSONObject.quote(action));
++        try {
++            if (webView instanceof android.webkit.WebView) {
++                ((android.webkit.WebView) webView).evaluateJavascript(js, callback);
++                return;
++            }
++            Class<?> valueCallback = classLoader.loadClass("com.tencent.smtt.sdk.ValueCallback");
++            Object proxy = callback == null ? null : Proxy.newProxyInstance(classLoader,
++                    new Class<?>[]{valueCallback}, (object, method, args) -> {
++                        if (method.getName().equals("onReceiveValue")) {
++                            callback.onReceiveValue((String) args[0]);
++                        } else if (method.getName().equals("hashCode")) {
++                            return System.identityHashCode(object);
++                        } else if (method.getName().equals("equals")) {
++                            return object == args[0];
++                        } else if (method.getName().equals("toString")) {
++                            return "ZhiliaoCopyCallback";
++                        }
++                        return null;
++                    });
++            webView.getClass().getMethod("evaluateJavascript", String.class, valueCallback)
++                    .invoke(webView, js, proxy);
++        } catch (Exception error) {
++            XposedBridge.log("[Zhiliao] CopyUnlock: " + error);
++            if (callback != null) callback.onReceiveValue(null);
++        }
++    }
++
++    private void copy(Object webView, ActionMode mode, boolean all) {
++        evaluate(webView, all ? "all" : "selection", value -> {
++            try {
++                Object decoded = value == null ? null : new JSONTokener(value).nextValue();
++                if (!(decoded instanceof String) || ((String) decoded).isEmpty()) {
++                    Helper.toast(all ? "未找到已加载的正文" : "请先选中正文", Toast.LENGTH_SHORT);
++                    return;
++                }
++                Context context = ((View) webView).getContext();
++                ClipboardManager clipboard = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
++                if (clipboard == null) throw new IllegalStateException("Clipboard unavailable");
++                clipboard.setPrimaryClip(ClipData.newPlainText("", (String) decoded));
++                if (mode != null) mode.finish();
++                Helper.toast(all ? "已复制全文" : "已复制", Toast.LENGTH_SHORT);
++            } catch (Exception error) {
++                XposedBridge.log("[Zhiliao] CopyUnlock: " + error);
++                Helper.toast("复制失败，请重新选择正文", Toast.LENGTH_SHORT);
++            }
++        });
++    }
++
++    private boolean isCopyItem(MenuItem item) {
++        String title = String.valueOf(item.getTitle());
++        return item.getItemId() == android.R.id.copy || item.getItemId() == COPY_SELECTION
++                || title.equals("复制") || title.equalsIgnoreCase("copy");
++    }
++
++    private boolean isSelectAllItem(MenuItem item) {
++        String title = String.valueOf(item.getTitle());
++        return item.getItemId() == android.R.id.selectAll || item.getItemId() == SELECT_ALL
++                || title.equals("全选") || title.equalsIgnoreCase("select all");
++    }
++
++    private boolean handleItem(Object webView, ActionMode mode, MenuItem item) {
++        if (item.getItemId() == COPY_ALL || isCopyItem(item)) {
++            copy(webView, mode, item.getItemId() == COPY_ALL);
++            return true;
++        }
++        if (isSelectAllItem(item)) {
++            evaluate(webView, "selectAll", value -> {
++                if ("true".equals(value)) {
++                    if (mode != null) mode.invalidate();
++                } else {
++                    Helper.toast("未找到已加载的正文", Toast.LENGTH_SHORT);
++                }
++            });
++            return true;
++        }
++        return false;
++    }
++
++    private boolean prepareMenu(Object webView, ActionMode mode, Menu menu) {
++        boolean changed = false;
++        boolean hasCopy = false;
++        boolean hasSelectAll = false;
++        for (int i = 0; i < menu.size(); i++) {
++            MenuItem item = menu.getItem(i);
++            hasCopy |= isCopyItem(item);
++            hasSelectAll |= isSelectAllItem(item);
++            if (isCopyItem(item) || isSelectAllItem(item) || item.getItemId() == COPY_ALL) {
++                if (!item.isVisible()) {
++                    item.setVisible(true);
++                    changed = true;
++                }
++                if (!item.isEnabled()) {
++                    item.setEnabled(true);
++                    changed = true;
++                }
++                item.setOnMenuItemClickListener(clicked -> handleItem(webView, mode, clicked));
++            }
++        }
++        if (!hasCopy) {
++            addItem(webView, mode, menu, COPY_SELECTION, "复制");
++            changed = true;
++        }
++        if (!hasSelectAll) {
++            addItem(webView, mode, menu, SELECT_ALL, "全选正文");
++            changed = true;
++        }
++        if (menu.findItem(COPY_ALL) == null) {
++            addItem(webView, mode, menu, COPY_ALL, "复制全文");
++            changed = true;
++        }
++        return changed;
++    }
++
++    private void addItem(Object webView, ActionMode mode, Menu menu, int id, String title) {
++        menu.add(Menu.NONE, id, Menu.NONE, title)
++                .setOnMenuItemClickListener(item -> handleItem(webView, mode, item))
++                .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
++    }
++
++    private class CopyCallback extends ActionMode.Callback2 {
++        private final Object webView;
++        private final ActionMode.Callback delegate;
++
++        CopyCallback(Object webView, ActionMode.Callback delegate) {
++            this.webView = webView;
++            this.delegate = delegate;
++        }
++
++        @Override
++        public boolean onCreateActionMode(ActionMode mode, Menu menu) {
++            delegate.onCreateActionMode(mode, menu);
++            prepareMenu(webView, mode, menu);
++            scrollGuard.track((View) webView, mode);
++            return true;
++        }
++
++        @Override
++        public boolean onPrepareActionMode(ActionMode mode, Menu menu) {
++            scrollGuard.track((View) webView, mode);
++            if (scrollGuard.isScrolling(mode)) return false;
++            boolean changed = delegate.onPrepareActionMode(mode, menu);
++            return prepareMenu(webView, mode, menu) || changed;
++        }
++
++        @Override
++        public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
++            return handleItem(webView, mode, item) || delegate.onActionItemClicked(mode, item);
++        }
++
++        @Override
++        public void onDestroyActionMode(ActionMode mode) {
++            scrollGuard.release(mode);
++            delegate.onDestroyActionMode(mode);
++        }
++
++        @Override
++        public void onGetContentRect(ActionMode mode, View view, Rect outRect) {
++            if (delegate instanceof ActionMode.Callback2) {
++                ((ActionMode.Callback2) delegate).onGetContentRect(mode, view, outRect);
++            } else {
++                super.onGetContentRect(mode, view, outRect);
++            }
++        }
++    }
++
++    private void hookX5Selection() {
++        try {
++            Class<?> selection = classLoader.loadClass("com.zhihu.android.app.mercury.web.x5.c");
++            Field webView = selection.getDeclaredField("d");
++            if (!View.class.isAssignableFrom(webView.getType())
++                    || !webView.getType().getName().endsWith("X5WebView")) return;
++            webView.setAccessible(true);
++            Method prepare = selection.getDeclaredMethod("onPrepareActionMode", ActionMode.class, Menu.class);
++            XposedBridge.hookMethod(prepare, new XC_MethodHook() {
++                @Override
++                protected void beforeHookedMethod(MethodHookParam param) {
++                    if (isEnabled() && scrollGuard.isScrolling((ActionMode) param.args[0])) {
++                        param.setResult(false);
++                    }
++                }
++
++                @Override
++                protected void afterHookedMethod(MethodHookParam param) throws Throwable {
++                    if (!isEnabled()) return;
++                    ActionMode mode = (ActionMode) param.args[0];
++                    if (scrollGuard.isScrolling(mode)) return;
++                    Object view = webView.get(param.thisObject);
++                    if (!isReadingView(view) || isEditing(view)) return;
++                    scrollGuard.track((View) view, mode);
++                    if (prepareMenu(view, mode, (Menu) param.args[1])) {
++                        param.setResult(true);
++                    }
++                }
++            });
++            Method click = selection.getDeclaredMethod("onActionItemClicked", ActionMode.class, MenuItem.class);
++            XposedBridge.hookMethod(click, new XC_MethodHook() {
++                @Override
++                protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
++                    if (!isEnabled()) return;
++                    Object view = webView.get(param.thisObject);
++                    if (isReadingView(view) && !isEditing(view) && handleItem(view, (ActionMode) param.args[0],
++                            (MenuItem) param.args[1])) {
++                        param.setResult(true);
++                    }
++                }
++            });
++        } catch (ClassNotFoundException | NoSuchFieldException | NoSuchMethodException ignored) {
++        } catch (Throwable error) {
++            XposedBridge.log("[Zhiliao] CopyUnlock X5: " + error);
++        }
++    }
++}
 diff --git a/app/src/main/java/com/shatyuka/zhiliao/hooks/CustomFilter.java b/app/src/main/java/com/shatyuka/zhiliao/hooks/CustomFilter.java
 index 028387d..8b806d2 100644
 --- a/app/src/main/java/com/shatyuka/zhiliao/hooks/CustomFilter.java
@@ -829,59 +1474,579 @@ index 878a269..2f2739f 100644
 +        }
      }
  }
+diff --git a/app/src/main/java/com/shatyuka/zhiliao/hooks/FloatingAd.java b/app/src/main/java/com/shatyuka/zhiliao/hooks/FloatingAd.java
+new file mode 100644
+index 0000000..f58981d
+--- /dev/null
++++ b/app/src/main/java/com/shatyuka/zhiliao/hooks/FloatingAd.java
+@@ -0,0 +1,146 @@
++package com.shatyuka.zhiliao.hooks;
++
++import com.shatyuka.zhiliao.Helper;
++
++import java.lang.reflect.Field;
++import java.lang.reflect.Method;
++import java.util.ArrayList;
++import java.util.List;
++
++import de.robv.android.xposed.XC_MethodHook;
++import de.robv.android.xposed.XposedBridge;
++
++/**
++ * 拦截全量悬浮/浮层/彩蛋广告（适配知乎 11.14.0 并保留启动等待器释放分支，防止首页卡死）：
++ * 1. 首屏浮层图片弹窗广告：AdFloat.lambda$onHostResume$0$AdFloat(Boolean) 置 FALSE（保留无图分支释放 d.a(0)）
++ * 2. 二屏滚动浮层图片广告：AdFloatSecond.lambda$checkShowFloatSecond$0$AdFloatSecond(Boolean) 置 FALSE
++ * 3. 首页右下角悬浮彩蛋广告：AdEgg.lambda$onHostResume$0$AdEgg(Boolean) 置 FALSE + AdEgg.show() 拦截
++ * 4. 推荐页悬浮彩蛋广告：AdFeedEggManager.b() / a(Boolean) / e() 拦截
++ * 5. 推广视频结束后右侧广告挂件：AdFloatVideo.endVideo(int) 触发原生 remove() 并阻断展示
++ */
++public class FloatingAd implements IHook {
++    static final List<Method> booleanFalseArgTargets = new ArrayList<>();
++    static final List<Method> voidSkipTargets = new ArrayList<>();
++    static Method showPendant;
++    static Method removePendant;
++    static Field pendantContainer;
++
++    @Override
++    public String getName() {
++        return "去悬浮与彩蛋广告";
++    }
++
++    static boolean isEnabled() {
++        return Helper.prefs != null
++                && Helper.prefs.getBoolean("switch_mainswitch", false)
++                && Helper.prefs.getBoolean("switch_floatad", true);
++    }
++
++    @Override
++    public void init(ClassLoader classLoader) throws Throwable {
++        booleanFalseArgTargets.clear();
++        voidSkipTargets.clear();
++        showPendant = null;
++        removePendant = null;
++        pendantContainer = null;
++
++        // 1. 首屏浮层图片广告（保留无图分支以释放冷启等待器）
++        addMethodIfFound(booleanFalseArgTargets, classLoader,
++                "com.zhihu.android.ad.special.AdFloat", "lambda$onHostResume$0$AdFloat", Boolean.class);
++
++        // 2. 二屏浮层图片广告
++        addMethodIfFound(booleanFalseArgTargets, classLoader,
++                "com.zhihu.android.ad.special.AdFloatSecond", "lambda$checkShowFloatSecond$0$AdFloatSecond", Boolean.class);
++
++        // 3. 首页右下角悬浮彩蛋广告 AdEgg
++        addMethodIfFound(booleanFalseArgTargets, classLoader,
++                "com.zhihu.android.ad.special.AdEgg", "lambda$onHostResume$0$AdEgg", Boolean.class);
++        addMethodIfFound(voidSkipTargets, classLoader,
++                "com.zhihu.android.ad.special.AdEgg", "show");
++
++        // 4. 推荐页悬浮彩蛋广告 AdFeedEggManager
++        addMethodIfFound(booleanFalseArgTargets, classLoader,
++                "com.zhihu.android.app.feed.ui.fragment.helper.AdFeedEggManager", "a", Boolean.class);
++        addMethodIfFound(voidSkipTargets, classLoader,
++                "com.zhihu.android.app.feed.ui.fragment.helper.AdFeedEggManager", "b");
++        addMethodIfFound(voidSkipTargets, classLoader,
++                "com.zhihu.android.app.feed.ui.fragment.helper.AdFeedEggManager", "e");
++
++        // 5. 推广视频结束后的悬浮广告挂件 AdFloatVideo
++        Class<?> videoAd = loadClass(classLoader, "com.zhihu.android.ad.special.AdFloatVideo");
++        if (videoAd != null) {
++            try {
++                showPendant = videoAd.getDeclaredMethod("endVideo", int.class);
++                removePendant = videoAd.getDeclaredMethod("remove");
++                removePendant.setAccessible(true);
++                pendantContainer = videoAd.getDeclaredField("adContainer");
++                pendantContainer.setAccessible(true);
++            } catch (Throwable ignored) {
++                showPendant = null;
++                removePendant = null;
++                pendantContainer = null;
++            }
++        }
++    }
++
++    @Override
++    public void hook() {
++        XC_MethodHook forceFalseArg = new XC_MethodHook() {
++            @Override
++            protected void beforeHookedMethod(MethodHookParam param) {
++                if (isEnabled() && param.args != null && param.args.length > 0) {
++                    param.args[0] = Boolean.FALSE;
++                }
++            }
++        };
++        for (Method method : booleanFalseArgTargets) {
++            XposedBridge.hookMethod(method, forceFalseArg);
++        }
++
++        XC_MethodHook skipVoid = new XC_MethodHook() {
++            @Override
++            protected void beforeHookedMethod(MethodHookParam param) {
++                if (isEnabled()) {
++                    param.setResult(null);
++                }
++            }
++        };
++        for (Method method : voidSkipTargets) {
++            XposedBridge.hookMethod(method, skipVoid);
++        }
++
++        if (showPendant != null && removePendant != null && pendantContainer != null) {
++            XposedBridge.hookMethod(showPendant, new XC_MethodHook() {
++                @Override
++                protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
++                    if (isEnabled() && pendantContainer.get(param.thisObject) != null) {
++                        removePendant.invoke(param.thisObject);
++                        param.setResult(null);
++                    }
++                }
++            });
++        }
++    }
++
++    private static Class<?> loadClass(ClassLoader classLoader, String name) {
++        try {
++            return classLoader.loadClass(name);
++        } catch (Throwable ignored) {
++            return null;
++        }
++    }
++
++    private static void addMethodIfFound(List<Method> list, ClassLoader classLoader, String clsName,
++                                         String methodName, Class<?>... paramTypes) {
++        Class<?> clazz = loadClass(classLoader, clsName);
++        if (clazz == null) return;
++        try {
++            Method m = clazz.getDeclaredMethod(methodName, paramTypes);
++            m.setAccessible(true);
++            if (!list.contains(m)) {
++                list.add(m);
++            }
++        } catch (Throwable ignored) {
++        }
++    }
++}
 diff --git a/app/src/main/java/com/shatyuka/zhiliao/hooks/FullScreen.java b/app/src/main/java/com/shatyuka/zhiliao/hooks/FullScreen.java
-index 99941ad..98e4c6c 100644
+index 99941ad..ae25544 100644
 --- a/app/src/main/java/com/shatyuka/zhiliao/hooks/FullScreen.java
 +++ b/app/src/main/java/com/shatyuka/zhiliao/hooks/FullScreen.java
-@@ -1,5 +1,7 @@
+@@ -1,37 +1,409 @@
  package com.shatyuka.zhiliao.hooks;
  
 +import android.app.Activity;
 +
  import com.shatyuka.zhiliao.Helper;
  
++import org.json.JSONObject;
++
++import java.lang.reflect.Field;
++import java.lang.reflect.Method;
++import java.lang.reflect.Modifier;
++import java.util.ArrayList;
++import java.util.List;
++
  import de.robv.android.xposed.XC_MethodHook;
-@@ -15,9 +17,28 @@ public class FullScreen implements IHook {
+-import de.robv.android.xposed.XposedHelpers;
++import de.robv.android.xposed.XposedBridge;
+ 
++/**
++ * 彻底禁止进入全屏/清屏模式（覆盖知乎 11.14.0 全量 5 条内容浏览全屏链路，同时保留视频全屏/电子书/相册等合法全屏与旧版兼容）：
++ * 1. 旧短内容卡片容器：short_container_feature...clearscreen.c ($c.invoke + d())
++ * 2. 全文视图/回答/文章混合页（头号元凶，页面打开即自动全屏）：mix.module.connectauthor.clearscreen.c (e() / f() / $b.invoke)
++ * 3. 新版混合短内容容器：DefaultShortContainerFunctionCombine.isSupportClearScreen / NewAnswerFragment.clearScreenEnable
++ *    / ArticleFragment.clearScreenEnable + mixshortcontainer.a.b (b() / $c.invoke)
++ * 4. 纯 Hybrid 连续阅读页：SwitchPlugin.clearScreen("on") + ContentMixNextOnlyHybridFragment$e.a(true)
++ * 5. 单列表短内容流：SingleListClearScreenPlugin.(RecyclerView, int, int) (dy > 0) + h()
++ * 6. 兼容旧版具名 ClearScreenToolBarView.enterClearScreen()
++ */
+ public class FullScreen implements IHook {
+-    static Class<?> ClearScreenHelper_lambda;
++    static final List<Method> voidBlockTargets = new ArrayList<>();
++    static final List<Method> falseReturnTargets = new ArrayList<>();
++
++    static Method switchPluginClearScreen;
++    static Method h5EventGetParams;
++    static Field h5EventParamsField;
++    static Method hybridClearScreenBoolCallback;
++    static Method singleListOnScrolled;
  
      @Override
+     public String getName() {
+         return "禁止进入全屏模式";
+     }
+ 
++    static boolean isEnabled() {
++        return Helper.prefs != null
++                && Helper.prefs.getBoolean("switch_mainswitch", false)
++                && Helper.prefs.getBoolean("switch_fullscreen", true);
++    }
++
+     @Override
      public void init(ClassLoader classLoader) throws Throwable {
--        try {
++        voidBlockTargets.clear();
++        falseReturnTargets.clear();
++        switchPluginClearScreen = null;
++        h5EventGetParams = null;
++        h5EventParamsField = null;
++        hybridClearScreenBoolCallback = null;
++        singleListOnScrolled = null;
++
++        // 1. 旧短内容卡片容器 ClearScreenHelper
++        initShortContainerLegacy(classLoader);
++
++        // 2. 全文视图 / 回答 / 文章混合页 ClearScreenFragmentDelegate（默认进入全屏 + 下滑进入清屏）
++        initConnectAuthorClearScreen(classLoader);
++
++        // 3. 新版混合短内容容器 MixShortContainerFragment
++        initMixShortContainer(classLoader);
++
++        // 4. 纯 Hybrid 连续阅读页 ContentMixNextOnlyHybridFragment / SwitchPlugin
++        initHybridClearScreen(classLoader);
++
++        // 5. 单列表短内容流 SingleListClearScreenPlugin
++        initSingleListClearScreen(classLoader);
++
++        // 6. 兼容旧版具名 ClearScreenToolBarView.enterClearScreen()
++        addMethodIfFound(voidBlockTargets, classLoader,
++                "com.zhihu.android.mix.mixshort.clearscreen.ClearScreenToolBarView", "enterClearScreen");
++        addMethodIfFound(voidBlockTargets, classLoader,
++                "com.zhihu.android.answer.module.container.AnswerClearScreenToolBarView", "enterClearScreen");
++
++        int total = voidBlockTargets.size()
++                + falseReturnTargets.size()
++                + (switchPluginClearScreen != null ? 1 : 0)
++                + (hybridClearScreenBoolCallback != null ? 1 : 0)
++                + (singleListOnScrolled != null ? 1 : 0);
+         try {
 -            ClearScreenHelper_lambda = classLoader.loadClass("com.zhihu.android.feature.short_container_feature.ui.widget.toolbar.clearscreen.d$c");
 -        } catch (ClassNotFoundException ignored) {
++            XposedBridge.log("[Zhiliao] FullScreen targets=" + total
++                    + " (block=" + voidBlockTargets.size()
++                    + ", disable=" + falseReturnTargets.size()
++                    + ", hybridJs=" + (switchPluginClearScreen != null)
++                    + ", hybridCb=" + (hybridClearScreenBoolCallback != null)
++                    + ", singleList=" + (singleListOnScrolled != null) + ")");
++        } catch (Throwable ignored) {
++        }
++    }
++
++    private void initShortContainerLegacy(ClassLoader classLoader) {
 +        String pkg = "com.zhihu.android.feature.short_container_feature.ui.widget.toolbar.clearscreen.";
-+        String[] candidates = {pkg + "d$c", pkg + "c$c"};
-+        for (String name : candidates) {
-+            try {
-+                Class<?> candidate = classLoader.loadClass(name);
-+                candidate.getDeclaredMethod("invoke");
-+                ClearScreenHelper_lambda = candidate;
-+                return;
-+            } catch (ClassNotFoundException | NoSuchMethodException ignored) {
++        Class<?> helperClass = null;
++        String[] helperCandidates = {pkg + "c", pkg + "d"};
++        for (String name : helperCandidates) {
++            Class<?> clazz = loadClass(classLoader, name);
++            if (clazz != null && hasConstructor(clazz, Activity.class)) {
++                helperClass = clazz;
++                break;
++            }
++        }
++        if (helperClass == null) {
++            helperClass = Helper.findClass(classLoader, pkg, 0, 1, clazz -> {
++                clazz.getDeclaredConstructor(Activity.class);
++                return true;
++            });
++        }
++        if (helperClass != null) {
++            addMethodIfFound(voidBlockTargets, loadClass(classLoader, helperClass.getName() + "$c"), "invoke");
++            // 11.14.0 ClearScreenHelper.d() 是实际执行 z.d(activity) 的唯一进入清屏方法（e() 为退出清屏，不拦）
++            Method enter = findNoArgVoid(helperClass, "d");
++            Method exit = findNoArgVoid(helperClass, "e");
++            if (enter != null && exit != null && Modifier.isPrivate(enter.getModifiers())) {
++                addUnique(voidBlockTargets, enter);
++            }
++        } else {
++            addMethodIfFound(voidBlockTargets, classLoader, pkg + "d$c", "invoke");
++            addMethodIfFound(voidBlockTargets, classLoader, pkg + "c$c", "invoke");
++        }
++    }
++
++    private void initConnectAuthorClearScreen(ClassLoader classLoader) {
++        String pkg = "com.zhihu.android.mix.module.connectauthor.clearscreen.";
++        Class<?> pagerFragment = loadClass(classLoader, "com.zhihu.android.mix.fragment.ContentMixPagerFragment");
++        Class<?> delegate = loadClass(classLoader, pkg + "c");
++        if (delegate != null && pagerFragment != null && !hasConstructor(delegate, pagerFragment)) {
++            delegate = null;
++        }
++        if (delegate == null && pagerFragment != null) {
++            final Class<?> targetArg = pagerFragment;
++            delegate = Helper.findClass(classLoader, pkg, 0, 1, clazz -> {
++                clazz.getDeclaredConstructor(targetArg);
++                return true;
++            });
++        }
++        if (delegate == null) {
++            return;
++        }
++        // 校验确为 ClearScreenFragmentDelegate（含 (int, boolean, int) 滚动分发与无参 e/f/g）
++        Method onScroll = Helper.getMethodByParameterTypes(delegate, int.class, boolean.class, int.class);
++        Method enterDirect = findNoArgVoid(delegate, "e");
++        Method enterScroll = findNoArgVoid(delegate, "f");
++        Method exit = findNoArgVoid(delegate, "g");
++        if (onScroll != null && enterDirect != null && enterScroll != null && exit != null) {
++            addUnique(voidBlockTargets, enterDirect);
++            addUnique(voidBlockTargets, enterScroll);
++        }
++        // $b 为下滑触发进入清屏的 Function0 回调（$c 为退出，不拦）
++        addMethodIfFound(voidBlockTargets, loadClass(classLoader, delegate.getName() + "$b"), "invoke");
++    }
++
++    private void initMixShortContainer(ClassLoader classLoader) {
++        // 源头关闭清屏能力（未混淆公开接口）
++        addBooleanMethodIfFound(falseReturnTargets, classLoader,
++                "com.zhihu.android.mixshortcontainer.foundation.combine.impl.DefaultShortContainerFunctionCombine",
++                "isSupportClearScreen");
++        addBooleanMethodIfFound(falseReturnTargets, classLoader,
++                "com.zhihu.android.answer.module.new_answer.fragment.NewAnswerFragment",
++                "clearScreenEnable");
++        addBooleanMethodIfFound(falseReturnTargets, classLoader,
++                "com.zhihu.android.article.ArticleFragment",
++                "clearScreenEnable");
++
++        // 双保险：MixShortContainer 的 ClearScreenHelper (com.zhihu.android.mixshortcontainer.a.b)
++        Class<?> helper = loadClass(classLoader, "com.zhihu.android.mixshortcontainer.a.b");
++        if (helper != null) {
++            Method enter = findNoArgVoid(helper, "b");
++            Method exit = findNoArgVoid(helper, "c");
++            Method isClear = findNoArgBoolean(helper, "d");
++            Method isDisabled = findNoArgBoolean(helper, "e");
++            if (enter != null && exit != null && isClear != null && isDisabled != null) {
++                addUnique(voidBlockTargets, enter);
++            }
++            addMethodIfFound(voidBlockTargets, loadClass(classLoader, helper.getName() + "$c"), "invoke");
++        }
++    }
++
++    private void initHybridClearScreen(ClassLoader classLoader) {
++        Class<?> switchPlugin = loadClass(classLoader, "com.zhihu.android.mix.fragment.SwitchPlugin");
++        if (switchPlugin != null) {
++            for (Method method : switchPlugin.getDeclaredMethods()) {
++                if ("clearScreen".equals(method.getName()) && method.getParameterCount() == 1) {
++                    method.setAccessible(true);
++                    switchPluginClearScreen = method;
++                    Class<?> h5Event = method.getParameterTypes()[0];
++                    h5EventGetParams = findNoArgReturn(h5Event, JSONObject.class);
++                    try {
++                        Field field = h5Event.getDeclaredField("i");
++                        if (field.getType() == JSONObject.class) {
++                            field.setAccessible(true);
++                            h5EventParamsField = field;
++                        }
++                    } catch (Throwable ignored) {
++                    }
++                    break;
++                }
 +            }
 +        }
 +
-+        // 动态兜底：定位带 (Activity) 构造函数的 ClearScreenHelper，再取其内部 $c
-+        Class<?> helperClass = Helper.findClass(classLoader, pkg, 0, 1, clazz -> {
-+            clazz.getDeclaredConstructor(Activity.class);
-+            Class<?> inner = classLoader.loadClass(clazz.getName() + "$c");
-+            inner.getDeclaredMethod("invoke");
-+            ClearScreenHelper_lambda = inner;
-+            return true;
-+        });
-+        if (helperClass == null) {
-+            ClearScreenHelper_lambda = null;
++        Class<?> hybridCallback = loadClass(classLoader, "com.zhihu.android.mix.fragment.ContentMixNextOnlyHybridFragment$e");
++        if (hybridCallback != null) {
++            Method m = Helper.getMethodByParameterTypes(hybridCallback, boolean.class);
++            if (m != null && m.getReturnType() == void.class) {
++                m.setAccessible(true);
++                hybridClearScreenBoolCallback = m;
++            }
++        }
++    }
++
++    private void initSingleListClearScreen(ClassLoader classLoader) {
++        Class<?> plugin = loadClass(classLoader,
++                "com.zhihu.android.ui.shared.short_container_shared_ui.widget.singlelist.plugin.SingleListClearScreenPlugin");
++        if (plugin == null) {
++            return;
++        }
++        for (Method method : plugin.getDeclaredMethods()) {
++            Class<?>[] types = method.getParameterTypes();
++            if (types.length == 3
++                    && types[1] == int.class
++                    && types[2] == int.class
++                    && types[0].getName().endsWith("RecyclerView")
++                    && method.getReturnType() == void.class) {
++                method.setAccessible(true);
++                singleListOnScrolled = method;
++                break;
++            }
++        }
++        // 双保险：private void h() 进入清屏（不碰 i() 退出清屏）
++        Method enter = findNoArgVoid(plugin, "h");
++        Method exit = findNoArgVoid(plugin, "i");
++        if (enter != null && exit != null
++                && Modifier.isPrivate(enter.getModifiers())
++                && Modifier.isPrivate(exit.getModifiers())) {
++            addUnique(voidBlockTargets, enter);
          }
      }
  
-@@ -27,7 +48,7 @@ public class FullScreen implements IHook {
-             XposedHelpers.findAndHookMethod(ClearScreenHelper_lambda, "invoke", new XC_MethodHook() {
+     @Override
+     public void hook() throws Throwable {
+-        if (ClearScreenHelper_lambda != null) {
+-            XposedHelpers.findAndHookMethod(ClearScreenHelper_lambda, "invoke", new XC_MethodHook() {
++        XC_MethodHook blockEnterHook = new XC_MethodHook() {
++            @Override
++            protected void beforeHookedMethod(MethodHookParam param) {
++                if (isEnabled()) {
++                    param.setResult(null);
++                }
++            }
++        };
++        for (Method method : voidBlockTargets) {
++            XposedBridge.hookMethod(method, blockEnterHook);
++        }
++
++        XC_MethodHook returnFalseHook = new XC_MethodHook() {
++            @Override
++            protected void beforeHookedMethod(MethodHookParam param) {
++                if (isEnabled()) {
++                    param.setResult(false);
++                }
++            }
++        };
++        for (Method method : falseReturnTargets) {
++            XposedBridge.hookMethod(method, returnFalseHook);
++        }
++
++        if (switchPluginClearScreen != null) {
++            XposedBridge.hookMethod(switchPluginClearScreen, new XC_MethodHook() {
++                @Override
++                protected void beforeHookedMethod(MethodHookParam param) {
++                    if (!isEnabled() || param.args == null || param.args.length == 0 || param.args[0] == null) {
++                        return;
++                    }
++                    try {
++                        JSONObject params = extractH5Params(param.args[0]);
++                        if (params != null && "on".equalsIgnoreCase(params.optString("state"))) {
++                            param.setResult(null);
++                        }
++                    } catch (Throwable ignored) {
++                    }
++                }
++            });
++        }
++
++        if (hybridClearScreenBoolCallback != null) {
++            XposedBridge.hookMethod(hybridClearScreenBoolCallback, new XC_MethodHook() {
                  @Override
                  protected void beforeHookedMethod(MethodHookParam param) {
 -                    if (Helper.prefs.getBoolean("switch_fullscreen", false)) {
-+                    if (Helper.prefs.getBoolean("switch_mainswitch", false) && Helper.prefs.getBoolean("switch_fullscreen", false)) {
++                    if (isEnabled() && param.args != null && param.args.length > 0 && Boolean.TRUE.equals(param.args[0])) {
                          param.setResult(null);
                      }
                  }
+             });
+         }
++
++        if (singleListOnScrolled != null) {
++            XposedBridge.hookMethod(singleListOnScrolled, new XC_MethodHook() {
++                @Override
++                protected void beforeHookedMethod(MethodHookParam param) {
++                    if (isEnabled() && param.args != null && param.args.length >= 3 && param.args[2] instanceof Integer) {
++                        int dy = (Integer) param.args[2];
++                        if (dy > 0) {
++                            param.setResult(null);
++                        }
++                    }
++                }
++            });
++        }
++    }
++
++    private static JSONObject extractH5Params(Object h5Event) throws Exception {
++        if (h5EventGetParams != null) {
++            Object res = h5EventGetParams.invoke(h5Event);
++            if (res instanceof JSONObject) {
++                return (JSONObject) res;
++            }
++        }
++        if (h5EventParamsField != null) {
++            Object res = h5EventParamsField.get(h5Event);
++            if (res instanceof JSONObject) {
++                return (JSONObject) res;
++            }
++        }
++        return null;
++    }
++
++    private static Class<?> loadClass(ClassLoader classLoader, String name) {
++        try {
++            return classLoader.loadClass(name);
++        } catch (Throwable ignored) {
++            return null;
++        }
++    }
++
++    private static boolean hasConstructor(Class<?> clazz, Class<?>... paramTypes) {
++        try {
++            clazz.getDeclaredConstructor(paramTypes);
++            return true;
++        } catch (Throwable ignored) {
++            return false;
++        }
++    }
++
++    private static Method findNoArgVoid(Class<?> clazz, String name) {
++        if (clazz == null) return null;
++        try {
++            Method m = clazz.getDeclaredMethod(name);
++            if (m.getReturnType() == void.class) {
++                m.setAccessible(true);
++                return m;
++            }
++        } catch (Throwable ignored) {
++        }
++        return null;
++    }
++
++    private static Method findNoArgBoolean(Class<?> clazz, String name) {
++        if (clazz == null) return null;
++        try {
++            Method m = clazz.getDeclaredMethod(name);
++            if (m.getReturnType() == boolean.class) {
++                m.setAccessible(true);
++                return m;
++            }
++        } catch (Throwable ignored) {
++        }
++        return null;
++    }
++
++    private static Method findNoArgReturn(Class<?> clazz, Class<?> returnType) {
++        if (clazz == null) return null;
++        for (Method m : clazz.getDeclaredMethods()) {
++            if (m.getParameterCount() == 0 && m.getReturnType() == returnType && !Modifier.isStatic(m.getModifiers())) {
++                m.setAccessible(true);
++                return m;
++            }
++        }
++        return null;
++    }
++
++    private static void addMethodIfFound(List<Method> list, ClassLoader classLoader, String className, String methodName) {
++        addMethodIfFound(list, loadClass(classLoader, className), methodName);
++    }
++
++    private static void addMethodIfFound(List<Method> list, Class<?> clazz, String methodName) {
++        if (clazz == null) return;
++        try {
++            Method m = clazz.getDeclaredMethod(methodName);
++            m.setAccessible(true);
++            addUnique(list, m);
++        } catch (Throwable ignored) {
++        }
++    }
++
++    private static void addBooleanMethodIfFound(List<Method> list, ClassLoader classLoader, String className, String methodName) {
++        Method m = findNoArgBoolean(loadClass(classLoader, className), methodName);
++        if (m != null) {
++            addUnique(list, m);
++        }
++    }
++
++    private static void addUnique(List<Method> list, Method m) {
++        if (m != null && !list.contains(m)) {
++            list.add(m);
++        }
+     }
+ }
 diff --git a/app/src/main/java/com/shatyuka/zhiliao/hooks/HeadZoneBanner.java b/app/src/main/java/com/shatyuka/zhiliao/hooks/HeadZoneBanner.java
 index 6db5775..1870883 100644
 --- a/app/src/main/java/com/shatyuka/zhiliao/hooks/HeadZoneBanner.java
@@ -1087,6 +2252,1049 @@ index 407dd96..c3e7265 100644
                              param.args[0] = View.GONE;
                      }
                  });
+diff --git a/app/src/main/java/com/shatyuka/zhiliao/hooks/PopupAd.java b/app/src/main/java/com/shatyuka/zhiliao/hooks/PopupAd.java
+new file mode 100644
+index 0000000..596dbc8
+--- /dev/null
++++ b/app/src/main/java/com/shatyuka/zhiliao/hooks/PopupAd.java
+@@ -0,0 +1,124 @@
++package com.shatyuka.zhiliao.hooks;
++
++import com.shatyuka.zhiliao.Helper;
++
++import java.lang.reflect.Field;
++import java.lang.reflect.Method;
++
++import de.robv.android.xposed.XC_MethodHook;
++import de.robv.android.xposed.XposedBridge;
++
++/**
++ * 拦截透明视频弹窗广告（首页启动覆盖透明视频 + 搜索页透明视频弹窗）：
++ * 1. AdFloatVideo.startAlphaVideo()：拦截拉起 AdAlphaVideoActivity，并调用 AdCommonUtils.a(0) 释放启动等待器；
++ * 2. AdSearchFloatVideo.tryToStartVideo() / startAlphaVideo()：拦截搜索页全屏透明视频弹窗。
++ */
++public class PopupAd implements IHook {
++    static Method startAlphaVideo;
++    static Field configField;
++    static Field advertField;
++    static Method finishStartupAd;
++
++    static Method searchTryStartVideo;
++    static Method searchStartAlphaVideo;
++
++    @Override
++    public String getName() {
++        return "去弹窗广告";
++    }
++
++    static boolean isEnabled() {
++        return Helper.prefs != null
++                && Helper.prefs.getBoolean("switch_mainswitch", false)
++                && Helper.prefs.getBoolean("switch_popupad", true);
++    }
++
++    @Override
++    public void init(ClassLoader classLoader) throws Throwable {
++        startAlphaVideo = null;
++        configField = null;
++        advertField = null;
++        finishStartupAd = null;
++        searchTryStartVideo = null;
++        searchStartAlphaVideo = null;
++
++        // 1. 首页启动覆盖透明视频弹窗 AdFloatVideo
++        try {
++            Class<?> videoAd = classLoader.loadClass("com.zhihu.android.ad.special.AdFloatVideo");
++            startAlphaVideo = videoAd.getDeclaredMethod("startAlphaVideo");
++            startAlphaVideo.setAccessible(true);
++            configField = findFieldRecursive(videoAd, "config");
++            Class<?> configClass = configField != null
++                    ? configField.getType()
++                    : classLoader.loadClass("com.zhihu.android.ad.special.c.a");
++            advertField = configClass.getDeclaredField("a");
++            advertField.setAccessible(true);
++            finishStartupAd = classLoader.loadClass("com.zhihu.android.ad.utils.d")
++                    .getDeclaredMethod("a", int.class);
++            finishStartupAd.setAccessible(true);
++        } catch (Throwable ignored) {
++            startAlphaVideo = null;
++        }
++
++        // 2. 搜索页透明视频弹窗 AdSearchFloatVideo
++        try {
++            Class<?> searchVideo = classLoader.loadClass("com.zhihu.android.ad.special.AdSearchFloatVideo");
++            searchTryStartVideo = searchVideo.getDeclaredMethod("tryToStartVideo");
++            searchTryStartVideo.setAccessible(true);
++            searchStartAlphaVideo = searchVideo.getDeclaredMethod("startAlphaVideo");
++            searchStartAlphaVideo.setAccessible(true);
++        } catch (Throwable ignored) {
++        }
++    }
++
++    @Override
++    public void hook() {
++        if (startAlphaVideo != null && configField != null && advertField != null && finishStartupAd != null) {
++            XposedBridge.hookMethod(startAlphaVideo, new XC_MethodHook() {
++                @Override
++                protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
++                    if (!isEnabled()) return;
++                    Object nativeConfig = configField.get(param.thisObject);
++                    // 保留宿主空广告分支（其自身会发结束通知）
++                    if (nativeConfig == null || advertField.get(nativeConfig) == null) return;
++                    // 主动发送结束通知，释放待执行的首页启动任务
++                    finishStartupAd.invoke(null, 0);
++                    param.setResult(null);
++                }
++            });
++        }
++
++        if (searchTryStartVideo != null) {
++            XposedBridge.hookMethod(searchTryStartVideo, new XC_MethodHook() {
++                @Override
++                protected void beforeHookedMethod(MethodHookParam param) {
++                    if (isEnabled()) {
++                        param.setResult(false);
++                    }
++                }
++            });
++        }
++        if (searchStartAlphaVideo != null) {
++            XposedBridge.hookMethod(searchStartAlphaVideo, new XC_MethodHook() {
++                @Override
++                protected void beforeHookedMethod(MethodHookParam param) {
++                    if (isEnabled()) {
++                        param.setResult(null);
++                    }
++                }
++            });
++        }
++    }
++
++    private static Field findFieldRecursive(Class<?> clazz, String name) {
++        for (Class<?> cur = clazz; cur != null && cur != Object.class; cur = cur.getSuperclass()) {
++            try {
++                Field f = cur.getDeclaredField(name);
++                f.setAccessible(true);
++                return f;
++            } catch (NoSuchFieldException ignored) {
++            }
++        }
++        return null;
++    }
++}
+diff --git a/app/src/main/java/com/shatyuka/zhiliao/hooks/PremiumBrowserContinuation.java b/app/src/main/java/com/shatyuka/zhiliao/hooks/PremiumBrowserContinuation.java
+new file mode 100644
+index 0000000..091ed10
+--- /dev/null
++++ b/app/src/main/java/com/shatyuka/zhiliao/hooks/PremiumBrowserContinuation.java
+@@ -0,0 +1,306 @@
++package com.shatyuka.zhiliao.hooks;
++
++import java.lang.ref.ReferenceQueue;
++import java.lang.ref.WeakReference;
++import java.lang.reflect.Constructor;
++import java.lang.reflect.Field;
++import java.lang.reflect.Method;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Map;
++
++import de.robv.android.xposed.XC_MethodHook;
++import de.robv.android.xposed.XposedBridge;
++
++/** 回答浏览流整页盐选被过滤空时，保留原生完成态并自动向后翻页（上限 3 页防死循环）。 */
++final class PremiumBrowserContinuation {
++    private static final String UI = "com.zhihu.android.feature.short_container_feature.ui.";
++    private static final int MAX_AUTOMATIC_SKIPS = 3;
++    private final WeakIdentityMap<Boolean> filteredEmpty = new WeakIdentityMap<>();
++    private final WeakIdentityMap<Sequence> sequences = new WeakIdentityMap<>();
++    private Host host;
++    private boolean installed;
++    private boolean reportedFailure;
++
++    PremiumBrowserContinuation() { }
++
++    PremiumBrowserContinuation(Host host) { this.host = host; }
++
++    boolean install(ClassLoader loader) {
++        if (installed) return true;
++        ArrayList<XC_MethodHook.Unhook> hooks = new ArrayList<>();
++        try {
++            ReflectiveHost binding = new ReflectiveHost(loader);
++            host = binding;
++            for (int index = 0; index < binding.initial.length; index++) {
++                final Field owner = binding.initialOwners[index];
++                hooks.add(XposedBridge.hookMethod(binding.initial[index], new XC_MethodHook() {
++                    @Override protected void beforeHookedMethod(MethodHookParam param) {
++                        try {
++                            if (beforeInitial(owner.get(param.thisObject), param.args[0])) param.setResult(null);
++                        } catch (ReflectiveOperationException | ClassCastException failure) {
++                            unavailable(failure);
++                        }
++                    }
++                }));
++            }
++            hooks.add(XposedBridge.hookMethod(binding.zeroPage, new XC_MethodHook() {
++                @Override protected void beforeHookedMethod(MethodHookParam param) throws IllegalAccessException {
++                    sequence(binding.zeroOwner.get(param.thisObject)).nativeCompletionDepth++;
++                }
++                @Override protected void afterHookedMethod(MethodHookParam param) throws IllegalAccessException {
++                    Object vm = binding.zeroOwner.get(param.thisObject);
++                    try {
++                        if (!param.hasThrowable()) afterZeroPage(vm, binding.skipNextAfterZero.getBoolean(param.thisObject));
++                    } catch (ReflectiveOperationException | ClassCastException failure) { unavailable(failure); }
++                    finally { sequence(vm).nativeCompletionDepth--; }
++                }
++            }));
++            hooks.add(XposedBridge.hookMethod(binding.loadMore, new XC_MethodHook() {
++                @Override protected void beforeHookedMethod(MethodHookParam param) throws IllegalAccessException {
++                    sequence(binding.loadOwner.get(param.thisObject)).nativeCompletionDepth++;
++                }
++                @Override protected void afterHookedMethod(MethodHookParam param) throws IllegalAccessException {
++                    Object vm = binding.loadOwner.get(param.thisObject);
++                    try {
++                        if (!param.hasThrowable()) afterLoadMore(vm,
++                                binding.requestPaging.get(param.thisObject), param.args[0]);
++                    } catch (ReflectiveOperationException | ClassCastException failure) { unavailable(failure); }
++                    finally { sequence(vm).nativeCompletionDepth--; }
++                }
++            }));
++            hooks.add(XposedBridge.hookMethod(binding.request, new XC_MethodHook() {
++                @Override protected void beforeHookedMethod(MethodHookParam param) {
++                    beforeRequest(param.thisObject);
++                }
++            }));
++            installed = true;
++            return true;
++        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
++            for (XC_MethodHook.Unhook hook : hooks) hook.unhook();
++            host = null;
++            unavailable(failure);
++            return false;
++        }
++    }
++
++    void markFilteredEmpty(Object response) { filteredEmpty.put(response, Boolean.TRUE); }
++
++    boolean beforeInitial(Object viewModel, Object response) throws ReflectiveOperationException {
++        Sequence sequence = sequence(viewModel);
++        sequence.reset();
++        if (!isFilteredEmpty(response)) return false;
++        host.cacheInitial(viewModel, response);
++        sequence.nativeCompletionDepth++;
++        try {
++            if (host.zeroPageReady(viewModel)) {
++                host.emitInitial(viewModel, response);
++                skip(viewModel, sequence, null, response);
++            } else {
++                sequence.deferred = new WeakReference<>(response);
++            }
++            return true;
++        } finally { sequence.nativeCompletionDepth--; }
++    }
++
++    void afterZeroPage(Object viewModel, boolean skipNext) throws ReflectiveOperationException {
++        Sequence sequence = sequences.get(viewModel);
++        if (sequence == null || sequence.deferred == null || skipNext
++                || !host.zeroPageReady(viewModel) || !host.nextRenderEnabled(viewModel)) return;
++        Object response = sequence.deferred.get();
++        sequence.deferred = null;
++        if (isFilteredEmpty(response)) skip(viewModel, sequence, null, response);
++    }
++
++    void afterLoadMore(Object viewModel, Object requestedPaging, Object response)
++            throws ReflectiveOperationException {
++        Sequence sequence = sequence(viewModel);
++        if (isFilteredEmpty(response)) {
++            skip(viewModel, sequence, requestedPaging, response);
++        } else {
++            sequence.reset();
++        }
++    }
++
++    void beforeRequest(Object viewModel) {
++        Sequence sequence = sequence(viewModel);
++        if (sequence.automaticInvocationDepth == 0 && sequence.nativeCompletionDepth == 0) sequence.reset();
++    }
++
++    private boolean isFilteredEmpty(Object response) throws ReflectiveOperationException {
++        return response != null && filteredEmpty.get(response) != null && host.empty(response);
++    }
++
++    private void skip(Object viewModel, Sequence sequence, Object requestedPaging, Object response)
++            throws ReflectiveOperationException {
++        Object paging = host.paging(response);
++        if (paging == null || host.end(paging)) return;
++        String next = host.next(paging);
++        if (next == null || next.isEmpty() || sequence.automaticSkips >= MAX_AUTOMATIC_SKIPS) return;
++        if (requestedPaging != null) {
++            String requested = host.next(requestedPaging);
++            if (next.equals(requested)) return;
++            if (requested != null) sequence.seen.add(requested);
++        }
++        if (!sequence.seen.add(next)) return;
++        sequence.automaticSkips++;
++        sequence.automaticInvocationDepth++;
++        try { host.request(viewModel, paging); }
++        finally { sequence.automaticInvocationDepth--; }
++    }
++
++    private Sequence sequence(Object viewModel) {
++        Sequence sequence = sequences.get(viewModel);
++        if (sequence == null) {
++            sequence = new Sequence();
++            sequences.put(viewModel, sequence);
++        }
++        return sequence;
++    }
++
++    private void unavailable(Throwable failure) {
++        if (reportedFailure) return;
++        reportedFailure = true;
++        try {
++            XposedBridge.log("[Zhiliao] premium browser continuation unavailable: " + failure);
++        } catch (Throwable ignored) {
++        }
++    }
++
++    interface Host {
++        boolean empty(Object response) throws ReflectiveOperationException;
++        Object paging(Object response) throws ReflectiveOperationException;
++        boolean end(Object paging) throws ReflectiveOperationException;
++        String next(Object paging) throws ReflectiveOperationException;
++        boolean zeroPageReady(Object viewModel) throws ReflectiveOperationException;
++        boolean nextRenderEnabled(Object viewModel) throws ReflectiveOperationException;
++        void cacheInitial(Object viewModel, Object response) throws ReflectiveOperationException;
++        void emitInitial(Object viewModel, Object response) throws ReflectiveOperationException;
++        void request(Object viewModel, Object paging) throws ReflectiveOperationException;
++    }
++
++    private static final class Sequence {
++        final HashSet<String> seen = new HashSet<>();
++        int automaticSkips;
++        int automaticInvocationDepth;
++        int nativeCompletionDepth;
++        WeakReference<Object> deferred;
++        void reset() {
++            automaticSkips = 0;
++            seen.clear();
++            deferred = null;
++        }
++    }
++
++    private static final class ReflectiveHost implements Host {
++        final Method[] initial = new Method[2];
++        final Field[] initialOwners = new Field[2];
++        final Method zeroPage, loadMore, request, getNext, setValue, nextDisabled;
++        final Field zeroOwner, skipNextAfterZero, loadOwner, requestPaging, data, paging, isEnd, ready, cached, loading, events;
++        final Constructor<?> initialEvent;
++
++        ReflectiveHost(ClassLoader loader) throws ReflectiveOperationException {
++            Class<?> list = loader.loadClass("com.zhihu.android.api.model.ZHObjectList");
++            Class<?> page = loader.loadClass("com.zhihu.android.api.model.Paging");
++            Class<?> vm = loader.loadClass(UI + "b.b");
++            String[] initialNames = {"b.b$b$1", "b.b$e"};
++            for (int index = 0; index < initialNames.length; index++) {
++                Class<?> callback = loader.loadClass(UI + initialNames[index]);
++                initial[index] = method(callback, "a", void.class, list);
++                initialOwners[index] = field(callback, "a", vm);
++            }
++            Class<?> zero = loader.loadClass(UI + "b.b$c");
++            Class<?> more = loader.loadClass(UI + "b.b$i$1");
++            zeroPage = method(zero, "a", void.class, List.class);
++            zeroOwner = field(zero, "a", vm);
++            skipNextAfterZero = field(zero, "d", boolean.class);
++            loadMore = method(more, "a", void.class, list);
++            loadOwner = field(more, "a", vm);
++            requestPaging = field(more, "b", page);
++            request = method(vm, "a", void.class, page);
++            data = field(list, "data", List.class);
++            paging = field(list, "paging", page);
++            isEnd = field(page, "isEnd", boolean.class);
++            getNext = method(page, "getNext", String.class);
++            ready = field(vm, "g", boolean.class);
++            cached = field(vm, "h", list);
++            loading = field(vm, "i", boolean.class);
++            events = field(vm, "c", loader.loadClass("androidx.lifecycle.ad"));
++            nextDisabled = method(vm, "c", boolean.class);
++            setValue = method(events.getType(), "setValue", void.class, Object.class);
++            initialEvent = loader.loadClass(UI + "a.a$g").getDeclaredConstructor(list);
++            initialEvent.setAccessible(true);
++        }
++
++        @Override public boolean empty(Object response) throws IllegalAccessException {
++            List<?> items = (List<?>) data.get(response);
++            return items != null && items.isEmpty();
++        }
++        @Override public Object paging(Object response) throws IllegalAccessException { return paging.get(response); }
++        @Override public boolean end(Object page) throws IllegalAccessException { return isEnd.getBoolean(page); }
++        @Override public String next(Object page) throws ReflectiveOperationException { return (String) getNext.invoke(page); }
++        @Override public boolean zeroPageReady(Object vm) throws IllegalAccessException { return ready.getBoolean(vm); }
++        @Override public boolean nextRenderEnabled(Object vm) throws ReflectiveOperationException {
++            return !((Boolean) nextDisabled.invoke(vm));
++        }
++        @Override public void cacheInitial(Object vm, Object response) throws IllegalAccessException {
++            cached.set(vm, response);
++            loading.setBoolean(vm, false);
++        }
++        @Override public void emitInitial(Object vm, Object response) throws ReflectiveOperationException {
++            setValue.invoke(events.get(vm), initialEvent.newInstance(response));
++        }
++        @Override public void request(Object vm, Object page) throws ReflectiveOperationException { request.invoke(vm, page); }
++    }
++
++    private static Method method(Class<?> type, String name, Class<?> returns, Class<?>... parameters) throws NoSuchMethodException {
++        for (Class<?> current = type; current != null; current = current.getSuperclass()) {
++            try {
++                Method method = current.getDeclaredMethod(name, parameters);
++                if (method.getReturnType() != returns) throw new NoSuchMethodException(type.getName() + "." + name);
++                method.setAccessible(true);
++                return method;
++            } catch (NoSuchMethodException inherited) { }
++        }
++        throw new NoSuchMethodException(type.getName() + "." + name);
++    }
++
++    private static Field field(Class<?> type, String name, Class<?> expected) throws NoSuchFieldException {
++        for (Class<?> current = type; current != null; current = current.getSuperclass()) {
++            try {
++                Field field = current.getDeclaredField(name);
++                if (!expected.isAssignableFrom(field.getType())) throw new NoSuchFieldException(type.getName() + "." + name);
++                field.setAccessible(true);
++                return field;
++            } catch (NoSuchFieldException inherited) { }
++        }
++        throw new NoSuchFieldException(type.getName() + "." + name);
++    }
++
++    private static final class WeakIdentityMap<T> {
++        private final ReferenceQueue<Object> queue = new ReferenceQueue<>();
++        private final Map<IdentityReference, T> values = new HashMap<>();
++        synchronized T get(Object key) { clean(); return values.get(new IdentityReference(key)); }
++        synchronized void put(Object key, T value) { clean(); values.put(new IdentityReference(key, queue), value); }
++        private void clean() {
++            IdentityReference expired;
++            while ((expired = (IdentityReference) queue.poll()) != null) values.remove(expired);
++        }
++    }
++
++    private static final class IdentityReference extends WeakReference<Object> {
++        private final int hash;
++        IdentityReference(Object object) { super(object); hash = System.identityHashCode(object); }
++        IdentityReference(Object object, ReferenceQueue<Object> queue) {
++            super(object, queue);
++            hash = System.identityHashCode(object);
++        }
++        @Override public int hashCode() { return hash; }
++        @Override public boolean equals(Object other) {
++            return this == other || other instanceof IdentityReference && get() != null
++                    && get() == ((IdentityReference) other).get();
++        }
++    }
++}
+diff --git a/app/src/main/java/com/shatyuka/zhiliao/hooks/PremiumFilter.java b/app/src/main/java/com/shatyuka/zhiliao/hooks/PremiumFilter.java
+new file mode 100644
+index 0000000..ddf40a4
+--- /dev/null
++++ b/app/src/main/java/com/shatyuka/zhiliao/hooks/PremiumFilter.java
+@@ -0,0 +1,189 @@
++package com.shatyuka.zhiliao.hooks;
++
++import com.shatyuka.zhiliao.Helper;
++
++import java.lang.reflect.Field;
++import java.lang.reflect.Method;
++import java.util.List;
++
++import de.robv.android.xposed.XC_MethodHook;
++import de.robv.android.xposed.XposedBridge;
++
++/**
++ * 过滤首页推荐流、问题回答列表、回答连续浏览流中的盐选/会员付费回答，
++ * 并保持整页过滤后的自动续翻页与正常分页结束行为。
++ */
++public final class PremiumFilter implements IHook {
++    private static final String MODELS = "com.zhihu.android.api.model.";
++    private ClassLoader loader;
++    private boolean reportedModelFailure;
++    private final PremiumBrowserContinuation browserContinuation = new PremiumBrowserContinuation();
++    private final PremiumListContinuation listContinuation = new PremiumListContinuation();
++
++    @Override
++    public String getName() { return "盐选付费内容过滤"; }
++
++    @Override
++    public void init(ClassLoader classLoader) { loader = classLoader; }
++
++    @Override
++    public void hook() {
++        install("recommend", () -> {
++            Class<?> fragment = loader.loadClass("com.zhihu.android.app.feed.ui.fragment.FeedRecommendItemFragment2");
++            Class<?> feedList = loader.loadClass(MODELS + "FeedList");
++            Method refresh = fragment.getDeclaredMethod("a", feedList);
++            Method more = fragment.getDeclaredMethod("b", feedList);
++            if (!listContinuation.installHome(loader))
++                throw new NoSuchMethodException("recommend continuation callbacks unavailable");
++            hookList(refresh, "recommend");
++            hookList(more, "recommend");
++        });
++        install("question", () -> {
++            Class<?> wrapper = loader.loadClass("com.zhihu.android.question.api.model.AnswerListWrapper");
++            Class<?> answerList = loader.loadClass(MODELS + "IAnswerList");
++            Class<?> extensions = loader.loadClass(MODELS + "IAnswerListKt");
++            Method get = extensions.getDeclaredMethod("data", answerList);
++            Method set = extensions.getDeclaredMethod("setData", answerList, List.class);
++            Method setup = wrapper.getDeclaredMethod("setupAnswerData", answerList, boolean.class);
++            if (!listContinuation.installQuestion(loader))
++                throw new NoSuchMethodException("question continuation callbacks unavailable");
++            XposedBridge.hookMethod(setup, new XC_MethodHook() {
++                @Override
++                protected void beforeHookedMethod(MethodHookParam param) {
++                    if (!enabled("question")) return;
++                    try {
++                        List<?> source = (List<?>) get.invoke(null, param.args[0]);
++                        if (source == null) return;
++                        List<?> kept = filterAnswers(source);
++                        if (kept != source) {
++                            set.invoke(null, param.args[0], kept);
++                            if (kept.isEmpty()) listContinuation.markQuestion(param.thisObject);
++                        }
++                    } catch (ReflectiveOperationException | ClassCastException error) {
++                        modelFailure(error);
++                    }
++                }
++            });
++        });
++        install("browser", () -> {
++            Class<?> repository = loader.loadClass("com.zhihu.android.service.short_container_service.dataflow.repo.c");
++            Method collection = repository.getDeclaredMethod("a", loader.loadClass(MODELS + "ZHObjectList"));
++            if (!browserContinuation.install(loader))
++                throw new NoSuchMethodException("browser continuation callbacks unavailable");
++            hookList(collection, "browser");
++        });
++    }
++
++    private void hookList(Method method, String surface) {
++        XposedBridge.hookMethod(method, new XC_MethodHook() {
++            @Override
++            protected void beforeHookedMethod(MethodHookParam param) {
++                if (!enabled(surface)) return;
++                if ("recommend".equals(surface) && param.thisObject.getClass() != method.getDeclaringClass()) return;
++                try {
++                    Object response = param.args[0];
++                    if (response == null) return;
++                    Field data = field(response.getClass(), "data");
++                    List<?> source = (List<?>) data.get(response);
++                    if (source == null) return;
++                    List<?> kept = "browser".equals(surface)
++                            ? PremiumFilterPolicy.filter(source, PremiumFilter.this::paidShortContent)
++                            : PremiumFilterPolicy.filter(source, PremiumFilter.this::paidRecommendation);
++                    if (kept != source) {
++                        data.set(response, kept);
++                        if ("browser".equals(surface) && kept.isEmpty())
++                            browserContinuation.markFilteredEmpty(response);
++                        if ("recommend".equals(surface) && kept.isEmpty())
++                            listContinuation.markHome(response);
++                    }
++                } catch (ReflectiveOperationException | ClassCastException error) {
++                    modelFailure(error);
++                }
++            }
++        });
++    }
++
++    private static boolean enabled(String surface) {
++        return Helper.prefs != null
++                && Helper.prefs.getBoolean("switch_mainswitch", false)
++                && Helper.prefs.getBoolean("switch_filter_paid_" + surface, true);
++    }
++
++    private List<?> filterAnswers(List<?> source) {
++        return PremiumFilterPolicy.filter(source, this::paidAnswer);
++    }
++
++    private boolean paidRecommendation(Object item) {
++        try {
++            if (item != null && (MODELS + "Feed").equals(item.getClass().getName()))
++                item = optional(item, "target");
++            return paidAnswer(item);
++        } catch (ReflectiveOperationException error) {
++            modelFailure(error);
++            return false;
++        }
++    }
++
++    private boolean paidAnswer(Object item) {
++        try {
++            if (item != null && (MODELS + "MixShortCardTargetWrapper").equals(item.getClass().getName()))
++                item = item.getClass().getMethod("getTarget").invoke(item);
++            if (item == null || !(MODELS + "Answer").equals(item.getClass().getName())) return false;
++            Object label = optional(item, "labelInfo");
++            return PremiumFilterPolicy.paidAnswer(optional(item, "businessType"), optional(label, "text"));
++        } catch (ReflectiveOperationException error) {
++            modelFailure(error);
++            return false;
++        }
++    }
++
++    private boolean paidShortContent(Object item) {
++        if (item == null || !"com.zhihu.android.service.short_container_service.dataflow.model.ShortContent".equals(item.getClass().getName()))
++            return false;
++        try {
++            return PremiumFilterPolicy.paidShortContent(optional(item, "contentType"), optional(item, "businessType"));
++        } catch (ReflectiveOperationException error) {
++            modelFailure(error);
++            return false;
++        }
++    }
++
++    private static Field field(Class<?> type, String name) throws NoSuchFieldException {
++        for (Class<?> current = type; current != null; current = current.getSuperclass()) {
++            try {
++                Field field = current.getDeclaredField(name);
++                field.setAccessible(true);
++                return field;
++            } catch (NoSuchFieldException missing) { }
++        }
++        throw new NoSuchFieldException(type.getName() + "." + name);
++    }
++
++    private static Object optional(Object model, String name) throws IllegalAccessException {
++        if (model == null) return null;
++        try { return field(model.getClass(), name).get(model); }
++        catch (NoSuchFieldException missing) { return null; }
++    }
++
++    private synchronized void modelFailure(Exception error) {
++        if (reportedModelFailure) return;
++        reportedModelFailure = true;
++        try {
++            XposedBridge.log("[Zhiliao] premium model unavailable: " + error);
++        } catch (Throwable ignored) {
++        }
++    }
++
++    private interface Installation { void run() throws ReflectiveOperationException; }
++
++    private void install(String surface, Installation installation) {
++        try {
++            installation.run();
++        } catch (ReflectiveOperationException | LinkageError unavailable) {
++            try {
++                XposedBridge.log("[Zhiliao] premium " + surface + " hook unavailable: " + unavailable);
++            } catch (Throwable ignored) {
++            }
++        }
++    }
++}
+diff --git a/app/src/main/java/com/shatyuka/zhiliao/hooks/PremiumFilterPolicy.java b/app/src/main/java/com/shatyuka/zhiliao/hooks/PremiumFilterPolicy.java
+new file mode 100644
+index 0000000..a9bc37e
+--- /dev/null
++++ b/app/src/main/java/com/shatyuka/zhiliao/hooks/PremiumFilterPolicy.java
+@@ -0,0 +1,29 @@
++package com.shatyuka.zhiliao.hooks;
++
++import java.util.ArrayList;
++import java.util.List;
++import java.util.function.Predicate;
++
++/** 仅依据内容元数据识别盐选/付费内容，不误伤普通回答。 */
++final class PremiumFilterPolicy {
++    static boolean paidAnswer(Object businessType, Object labelText) {
++        return "paid".equals(businessType) || "选自盐选专栏".equals(labelText);
++    }
++
++    static boolean paidShortContent(Object contentType, Object businessType) {
++        return "answer".equals(contentType) && "paid".equals(businessType);
++    }
++
++    static <T> List<T> filter(List<T> source, Predicate<T> paid) {
++        ArrayList<T> kept = null;
++        for (int index = 0; index < source.size(); index++) {
++            T item = source.get(index);
++            if (paid.test(item)) {
++                if (kept == null) kept = new ArrayList<>(source.subList(0, index));
++            } else if (kept != null) {
++                kept.add(item);
++            }
++        }
++        return kept == null ? source : kept;
++    }
++}
+diff --git a/app/src/main/java/com/shatyuka/zhiliao/hooks/PremiumListContinuation.java b/app/src/main/java/com/shatyuka/zhiliao/hooks/PremiumListContinuation.java
+new file mode 100644
+index 0000000..dbe45ec
+--- /dev/null
++++ b/app/src/main/java/com/shatyuka/zhiliao/hooks/PremiumListContinuation.java
+@@ -0,0 +1,365 @@
++package com.shatyuka.zhiliao.hooks;
++
++import java.lang.ref.ReferenceQueue;
++import java.lang.ref.WeakReference;
++import java.lang.reflect.Field;
++import java.lang.reflect.Method;
++import java.lang.reflect.Proxy;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Map;
++
++import de.robv.android.xposed.XC_MethodHook;
++import de.robv.android.xposed.XposedBridge;
++
++/** 推荐流与问题回答列表整页被盐选过滤清空时，自动续翻页（最多 3 次，随后提供“继续加载”条）。 */
++final class PremiumListContinuation {
++    private final Engine home = new Engine();
++    private final Engine question = new Engine();
++
++    boolean installHome(ClassLoader loader) { return install(loader, home, false); }
++    boolean installQuestion(ClassLoader loader) { return install(loader, question, true); }
++
++    private boolean install(ClassLoader loader, Engine engine, boolean isQuestion) {
++        if (engine.host != null) return true;
++        ArrayList<XC_MethodHook.Unhook> hooks = new ArrayList<>();
++        try {
++            ReflectiveHost binding = new ReflectiveHost(loader, isQuestion);
++            engine.host = binding;
++            Method[] completions = {binding.refresh, binding.more};
++            for (int index = 0; index < completions.length; index++) {
++                final boolean refresh = index == 0;
++                hooks.add(XposedBridge.hookMethod(completions[index], new XC_MethodHook() {
++                    @Override protected void afterHookedMethod(MethodHookParam param) {
++                        if (!binding.owns(param.thisObject) || param.hasThrowable()) return;
++                        try { engine.afterCompletion(param.thisObject, param.args[0], refresh); }
++                        catch (ReflectiveOperationException failure) { binding.failure(failure); }
++                    }
++                }));
++            }
++            hooks.add(XposedBridge.hookMethod(binding.onLoadMore, new XC_MethodHook() {
++                @Override protected void beforeHookedMethod(MethodHookParam param) {
++                    if (!binding.owns(param.thisObject)) return;
++                    try { engine.beforeLoadMore(param.thisObject, param.args[0]); }
++                    catch (ReflectiveOperationException failure) { binding.failure(failure); }
++                }
++            }));
++            hooks.add(XposedBridge.hookMethod(binding.onRefresh, new XC_MethodHook() {
++                @Override protected void beforeHookedMethod(MethodHookParam param) {
++                    if (!binding.owns(param.thisObject)) return;
++                    try { engine.newFlow(param.thisObject); }
++                    catch (ReflectiveOperationException failure) { binding.failure(failure); }
++                }
++            }));
++            hooks.add(XposedBridge.hookMethod(binding.onDestroyView, new XC_MethodHook() {
++                @Override protected void beforeHookedMethod(MethodHookParam param) {
++                    if (!binding.owns(param.thisObject)) return;
++                    try { engine.destroy(param.thisObject); }
++                    catch (ReflectiveOperationException failure) { binding.failure(failure); }
++                }
++            }));
++            return true;
++        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
++            for (XC_MethodHook.Unhook hook : hooks) hook.unhook();
++            engine.host = null;
++            try {
++                XposedBridge.log("[Zhiliao] premium " + (isQuestion ? "question" : "recommend")
++                        + " continuation unavailable: " + failure);
++            } catch (Throwable ignored) {
++            }
++            return false;
++        }
++    }
++
++    void markHome(Object response) { home.mark(response); }
++    void markQuestion(Object wrapper) { question.mark(wrapper); }
++
++    static final class Engine {
++        private static final int MAX_AUTOMATIC_REQUESTS = 3;
++        private final WeakIdentityMap<Boolean> marked = new WeakIdentityMap<>();
++        private final WeakIdentityMap<Sequence> sequences = new WeakIdentityMap<>();
++        Host host;
++
++        Engine() { }
++        Engine(Host host) { this.host = host; }
++        void mark(Object response) { marked.put(response, Boolean.TRUE); }
++
++        void newFlow(Object fragment) throws ReflectiveOperationException {
++            Sequence sequence = sequence(fragment);
++            dismiss(fragment, sequence);
++            sequence.reset();
++        }
++
++        void beforeLoadMore(Object fragment, Object paging) throws ReflectiveOperationException {
++            Sequence sequence = sequence(fragment);
++            if (sequence.pendingPaging != paging) {
++                dismiss(fragment, sequence);
++                sequence.reset();
++            }
++            sequence.pendingPaging = null;
++            sequence.requestedNext = host.next(paging);
++        }
++
++        void afterCompletion(Object fragment, Object response, boolean refresh)
++                throws ReflectiveOperationException {
++            Sequence sequence = sequence(fragment);
++            if (refresh) {
++                dismiss(fragment, sequence);
++                sequence.reset();
++            }
++            boolean filteredEmpty = marked.remove(response) != null;
++            Object paging = filteredEmpty ? host.paging(response) : null;
++            int generation = ++sequence.generation;
++            host.enqueue(fragment, () -> {
++                if (sequences.get(fragment) != sequence || sequence.generation != generation) return;
++                try {
++                    if (!host.active(fragment)) { destroy(fragment); return; }
++                    finishCompletion(fragment, sequence, filteredEmpty, paging);
++                } catch (ReflectiveOperationException failure) { host.failure(failure); }
++            });
++        }
++
++        private void finishCompletion(Object fragment, Sequence sequence, boolean filteredEmpty,
++                                      Object paging) throws ReflectiveOperationException {
++            if (!filteredEmpty) {
++                dismiss(fragment, sequence);
++                sequence.reset();
++                return;
++            }
++            if (paging == null) return;
++            if (host.end(paging)) {
++                dismiss(fragment, sequence);
++                sequence.reset();
++                return;
++            }
++            host.restore(fragment, paging);
++            String next = host.next(paging);
++            if (next == null || next.isEmpty()) return;
++            boolean progressed = !next.equals(sequence.requestedNext) && sequence.seen.add(next);
++            if (progressed && sequence.automaticRequests < MAX_AUTOMATIC_REQUESTS) {
++                sequence.automaticRequests++;
++                request(fragment, sequence, paging);
++            } else if (!host.hasVisibleRows(fragment)) {
++                dismiss(fragment, sequence);
++                WeakReference<Object> owner = new WeakReference<>(fragment);
++                int generation = sequence.controlGeneration;
++                int delivery = sequence.generation;
++                sequence.control = host.showContinue(fragment, () -> {
++                    Object current = owner.get();
++                    if (current == null || sequences.get(current) != sequence
++                            || sequence.controlGeneration != generation || sequence.generation != delivery) return;
++                    try {
++                        if (!host.active(current)) { destroy(current); return; }
++                        dismiss(current, sequence);
++                        sequence.reset();
++                        sequence.seen.add(next);
++                        request(current, sequence, paging);
++                    } catch (ReflectiveOperationException failure) { host.failure(failure); }
++                });
++            }
++        }
++
++        void destroy(Object fragment) throws ReflectiveOperationException {
++            Sequence sequence = sequences.remove(fragment);
++            if (sequence != null) dismiss(fragment, sequence);
++        }
++
++        private void request(Object fragment, Sequence sequence, Object paging)
++                throws ReflectiveOperationException {
++            sequence.pendingPaging = paging;
++            host.request(fragment, paging);
++        }
++
++        private void dismiss(Object fragment, Sequence sequence) throws ReflectiveOperationException {
++            sequence.controlGeneration++;
++            if (sequence.control != null) host.dismiss(fragment, sequence.control);
++            sequence.control = null;
++        }
++
++        private Sequence sequence(Object fragment) {
++            Sequence sequence = sequences.get(fragment);
++            if (sequence == null) {
++                sequence = new Sequence();
++                sequences.put(fragment, sequence);
++            }
++            return sequence;
++        }
++    }
++
++    interface Host {
++        void enqueue(Object fragment, Runnable action) throws ReflectiveOperationException;
++        void failure(Throwable failure);
++        boolean active(Object fragment) throws ReflectiveOperationException;
++        Object paging(Object response) throws ReflectiveOperationException;
++        boolean end(Object paging) throws ReflectiveOperationException;
++        String next(Object paging) throws ReflectiveOperationException;
++        boolean hasVisibleRows(Object fragment) throws ReflectiveOperationException;
++        void restore(Object fragment, Object paging) throws ReflectiveOperationException;
++        void request(Object fragment, Object paging) throws ReflectiveOperationException;
++        Object showContinue(Object fragment, Runnable action) throws ReflectiveOperationException;
++        void dismiss(Object fragment, Object control) throws ReflectiveOperationException;
++    }
++
++    private static final class ReflectiveHost implements Host {
++        final Class<?> fragment;
++        final Method refresh, more, onLoadMore, onRefresh, onDestroyView;
++        final Method setPaging, clear, loadMore, getDataList, getView, getRecyclerView, post, getNext;
++        final Method makeSnackbar, setAction, showSnackbar, dismissSnackbar;
++        final Class<?> clickListener;
++        final Field paging, isEnd;
++        boolean reportedFailure;
++
++        ReflectiveHost(ClassLoader loader, boolean question) throws ReflectiveOperationException {
++            String models = "com.zhihu.android.api.model.";
++            Class<?> page = loader.loadClass(models + "Paging");
++            Class<?> list = loader.loadClass(models + "ZHObjectList");
++            Class<?> response = loader.loadClass(question
++                    ? "com.zhihu.android.question.api.model.AnswerListWrapper" : models + "FeedList");
++            fragment = loader.loadClass(question
++                    ? "com.zhihu.android.question.list.QuestionPagerAnswerListFragment"
++                    : "com.zhihu.android.app.feed.ui.fragment.FeedRecommendItemFragment2");
++            refresh = method(fragment, question ? "postRefreshSucceed" : "a", void.class,
++                    question ? list : response);
++            more = method(fragment, question ? "postLoadMoreSucceed" : "b", void.class,
++                    question ? list : response);
++            onLoadMore = method(fragment, "onLoadMore", void.class, page);
++            onRefresh = method(fragment, "onRefresh", void.class, boolean.class);
++            onDestroyView = method(fragment, "onDestroyView", void.class);
++            setPaging = method(fragment, "setPaging", void.class, page);
++            clear = method(fragment, "clearLoadingEmptyAndError", void.class);
++            loadMore = method(fragment, "loadMore", void.class, page);
++            getDataList = method(fragment, "getDataList", List.class);
++            Class<?> view = loader.loadClass("android.view.View");
++            getView = method(fragment, "getView", view);
++            Class<?> recyclerView = loader.loadClass("androidx.recyclerview.widget.RecyclerView");
++            getRecyclerView = method(fragment, "getRecyclerView", recyclerView);
++            post = method(view, "post", boolean.class, Runnable.class);
++            getNext = method(page, "getNext", String.class);
++            paging = field(response, "paging", page);
++            isEnd = field(page, "isEnd", boolean.class);
++            Class<?> snackbar = loader.loadClass("com.google.android.material.snackbar.Snackbar");
++            clickListener = loader.loadClass("android.view.View$OnClickListener");
++            makeSnackbar = method(snackbar, "make", snackbar, view, CharSequence.class, int.class);
++            setAction = method(snackbar, "setAction", snackbar, CharSequence.class, clickListener);
++            showSnackbar = method(snackbar, "show", void.class);
++            dismissSnackbar = method(snackbar, "dismiss", void.class);
++        }
++
++        boolean owns(Object receiver) { return receiver.getClass() == fragment; }
++        @Override public void enqueue(Object receiver, Runnable action) throws ReflectiveOperationException {
++            if (getView.invoke(receiver) != null) post.invoke(getRecyclerView.invoke(receiver), action);
++        }
++        @Override public boolean active(Object receiver) throws ReflectiveOperationException {
++            return getView.invoke(receiver) != null;
++        }
++        @Override public Object paging(Object response) throws IllegalAccessException { return paging.get(response); }
++        @Override public boolean end(Object page) throws IllegalAccessException { return isEnd.getBoolean(page); }
++        @Override public String next(Object page) throws ReflectiveOperationException {
++            return (String) getNext.invoke(page);
++        }
++        @Override public boolean hasVisibleRows(Object receiver) throws ReflectiveOperationException {
++            return !((List<?>) getDataList.invoke(receiver)).isEmpty();
++        }
++        @Override public void restore(Object receiver, Object page) throws ReflectiveOperationException {
++            setPaging.invoke(receiver, page);
++            clear.invoke(receiver);
++        }
++        @Override public void request(Object receiver, Object page) throws ReflectiveOperationException {
++            loadMore.invoke(receiver, page);
++        }
++        @Override public Object showContinue(Object receiver, Runnable action) throws ReflectiveOperationException {
++            Object snackbar = makeSnackbar.invoke(null, getView.invoke(receiver), "本页盐选回答已过滤", -2);
++            Object listener = Proxy.newProxyInstance(clickListener.getClassLoader(), new Class<?>[]{clickListener},
++                    (proxy, method, args) -> {
++                        if ("onClick".equals(method.getName())) { action.run(); return null; }
++                        if ("hashCode".equals(method.getName())) return System.identityHashCode(proxy);
++                        if ("equals".equals(method.getName())) return proxy == args[0];
++                        return "PremiumListContinueClick";
++                    });
++            setAction.invoke(snackbar, "继续加载", listener);
++            showSnackbar.invoke(snackbar);
++            return snackbar;
++        }
++        @Override public void dismiss(Object receiver, Object control) throws ReflectiveOperationException {
++            dismissSnackbar.invoke(control);
++        }
++        @Override public void failure(Throwable failure) {
++            if (reportedFailure) return;
++            reportedFailure = true;
++            try {
++                XposedBridge.log("[Zhiliao] premium list continuation unavailable: " + failure);
++            } catch (Throwable ignored) {
++            }
++        }
++    }
++
++    private static Method method(Class<?> type, String name, Class<?> returns, Class<?>... parameters)
++            throws NoSuchMethodException {
++        for (Class<?> current = type; current != null; current = current.getSuperclass()) {
++            try {
++                Method method = current.getDeclaredMethod(name, parameters);
++                if (method.getReturnType() != returns) throw new NoSuchMethodException(type.getName() + "." + name);
++                method.setAccessible(true);
++                return method;
++            } catch (NoSuchMethodException inherited) { }
++        }
++        throw new NoSuchMethodException(type.getName() + "." + name);
++    }
++
++    private static Field field(Class<?> type, String name, Class<?> expected) throws NoSuchFieldException {
++        for (Class<?> current = type; current != null; current = current.getSuperclass()) {
++            try {
++                Field field = current.getDeclaredField(name);
++                if (!expected.isAssignableFrom(field.getType())) throw new NoSuchFieldException(type.getName() + "." + name);
++                field.setAccessible(true);
++                return field;
++            } catch (NoSuchFieldException inherited) { }
++        }
++        throw new NoSuchFieldException(type.getName() + "." + name);
++    }
++
++    private static final class Sequence {
++        final HashSet<String> seen = new HashSet<>();
++        int automaticRequests;
++        int generation;
++        String requestedNext;
++        Object pendingPaging;
++        Object control;
++        int controlGeneration;
++        void reset() {
++            generation++;
++            automaticRequests = 0;
++            seen.clear();
++            requestedNext = null;
++            pendingPaging = null;
++        }
++    }
++
++    private static final class WeakIdentityMap<T> {
++        private final ReferenceQueue<Object> queue = new ReferenceQueue<>();
++        private final Map<IdentityReference, T> values = new HashMap<>();
++        synchronized T get(Object key) { clean(); return values.get(new IdentityReference(key)); }
++        synchronized void put(Object key, T value) { clean(); values.put(new IdentityReference(key, queue), value); }
++        synchronized T remove(Object key) { clean(); return values.remove(new IdentityReference(key)); }
++        private void clean() {
++            IdentityReference expired;
++            while ((expired = (IdentityReference) queue.poll()) != null) values.remove(expired);
++        }
++    }
++
++    private static final class IdentityReference extends WeakReference<Object> {
++        private final int hash;
++        IdentityReference(Object value) { super(value); hash = System.identityHashCode(value); }
++        IdentityReference(Object value, ReferenceQueue<Object> queue) {
++            super(value, queue);
++            hash = System.identityHashCode(value);
++        }
++        @Override public int hashCode() { return hash; }
++        @Override public boolean equals(Object other) {
++            return this == other || other instanceof IdentityReference && get() != null
++                    && get() == ((IdentityReference) other).get();
++        }
++    }
++}
 diff --git a/app/src/main/java/com/shatyuka/zhiliao/hooks/RedDot.java b/app/src/main/java/com/shatyuka/zhiliao/hooks/RedDot.java
 index c96543e..deaeab3 100644
 --- a/app/src/main/java/com/shatyuka/zhiliao/hooks/RedDot.java
@@ -1189,6 +3397,1326 @@ index 01311b8..90be967 100644
                                  break;
                              }
                              case "com.zhihu.android.api.model.HotSearchBean": {
+diff --git a/app/src/main/java/com/shatyuka/zhiliao/hooks/SelectionMenuScrollGuard.java b/app/src/main/java/com/shatyuka/zhiliao/hooks/SelectionMenuScrollGuard.java
+new file mode 100644
+index 0000000..4fda031
+--- /dev/null
++++ b/app/src/main/java/com/shatyuka/zhiliao/hooks/SelectionMenuScrollGuard.java
+@@ -0,0 +1,243 @@
++package com.shatyuka.zhiliao.hooks;
++
++import android.os.SystemClock;
++import android.view.ActionMode;
++import android.view.MotionEvent;
++import android.view.View;
++import android.view.ViewConfiguration;
++import android.view.ViewGroup;
++import android.view.ViewTreeObserver;
++
++import java.lang.reflect.Method;
++import java.lang.reflect.Modifier;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.HashSet;
++import java.util.Map;
++import java.util.Set;
++
++import de.robv.android.xposed.XC_MethodHook;
++import de.robv.android.xposed.XposedBridge;
++
++/** 滚动页面时暂停悬浮选择菜单刷新与重排，消除选择工具栏闪烁同时保留当前文本选区。 */
++final class SelectionMenuScrollGuard {
++    private static final long SCROLL_IDLE_MS = 250;
++    private static final long HIDE_DURATION_MS = 2000;
++    private static final long HIDE_RENEW_MS = 1000;
++
++    private final Map<ActionMode, Controller> controllers = new HashMap<>();
++    private final Map<View, ArrayList<Controller>> touchRoots = new HashMap<>();
++    private final Set<Class<?>> hookedClasses = new HashSet<>();
++    private final Set<Method> hookedMethods = new HashSet<>();
++
++    void hookTouchEvents() {
++        XposedBridge.hookAllMethods(ViewGroup.class, "dispatchTouchEvent", new XC_MethodHook() {
++            @Override
++            protected void beforeHookedMethod(MethodHookParam param) {
++                ArrayList<Controller> window = touchRoots.get(param.thisObject);
++                if (window == null) return;
++                MotionEvent event = (MotionEvent) param.args[0];
++                for (Controller controller : new ArrayList<>(window)) controller.onTouch(event);
++            }
++        });
++    }
++
++    void track(View view, ActionMode mode) {
++        if (mode == null || mode.getType() != ActionMode.TYPE_FLOATING
++                || controllers.containsKey(mode)) return;
++        hookActionMode(mode.getClass());
++        Controller controller = new Controller(view, mode);
++        controllers.put(mode, controller);
++        controller.attach();
++    }
++
++    boolean isScrolling(ActionMode mode) {
++        Controller controller = controllers.get(mode);
++        return controller != null && controller.suspended;
++    }
++
++    void release(ActionMode mode) {
++        Controller controller = controllers.remove(mode);
++        if (controller != null) controller.detach();
++    }
++
++    private void hookActionMode(Class<?> modeClass) {
++        if (!hookedClasses.add(modeClass)) return;
++        for (Class<?> type = modeClass; type != null && ActionMode.class.isAssignableFrom(type);
++             type = type.getSuperclass()) {
++            for (Method method : type.getDeclaredMethods()) {
++                if (Modifier.isAbstract(method.getModifiers()) || Modifier.isStatic(method.getModifiers())
++                        || method.getReturnType() != void.class || hookedMethods.contains(method)) continue;
++                String name = method.getName();
++                boolean refresh = name.equals("invalidate") || name.equals("invalidateContentRect")
++                        || name.equals("updateViewLocationInWindow") || name.equals("repositionToolbar");
++                boolean hide = name.equals("hide") && method.getParameterTypes().length == 1
++                        && method.getParameterTypes()[0] == long.class;
++                boolean finish = name.equals("finish") && method.getParameterTypes().length == 0;
++                if (!refresh && !hide && !finish) continue;
++                try {
++                    XposedBridge.hookMethod(method, new XC_MethodHook() {
++                        @Override
++                        protected void beforeHookedMethod(MethodHookParam param) {
++                            if (finish) {
++                                release((ActionMode) param.thisObject);
++                            } else if (isScrolling((ActionMode) param.thisObject)) {
++                                if (hide) {
++                                    param.args[0] = HIDE_DURATION_MS;
++                                } else {
++                                    param.setResult(null);
++                                }
++                            }
++                        }
++                    });
++                    hookedMethods.add(method);
++                } catch (Throwable error) {
++                    try {
++                        XposedBridge.log("[Zhiliao] CopyUnlock scroll hook: " + error);
++                    } catch (Throwable ignored) {
++                    }
++                }
++            }
++        }
++    }
++
++    private final class Controller implements ViewTreeObserver.OnScrollChangedListener,
++            View.OnAttachStateChangeListener {
++        private final View view;
++        private final View touchRoot;
++        private final ActionMode mode;
++        private final int touchSlop;
++        private ViewTreeObserver observer;
++        private boolean suspended;
++        private boolean touching;
++        private boolean resumeQueued;
++        private float downX;
++        private float downY;
++        private long lastMotion;
++
++        private final Runnable renewHide = new Runnable() {
++            @Override
++            public void run() {
++                if (!isActive() || !suspended) return;
++                mode.hide(HIDE_DURATION_MS);
++                view.postDelayed(this, HIDE_RENEW_MS);
++            }
++        };
++
++        private final Runnable resume = new Runnable() {
++            @Override
++            public void run() {
++                resumeQueued = false;
++                if (!isActive() || !suspended || touching) return;
++                long remaining = SCROLL_IDLE_MS - (SystemClock.uptimeMillis() - lastMotion);
++                if (remaining > 0) {
++                    resumeQueued = true;
++                    view.postDelayed(this, remaining);
++                    return;
++                }
++                suspended = false;
++                view.removeCallbacks(renewHide);
++                mode.invalidate();
++                if (isActive()) mode.hide(0);
++            }
++        };
++
++        Controller(View view, ActionMode mode) {
++            this.view = view;
++            this.touchRoot = view.getRootView();
++            this.mode = mode;
++            touchSlop = ViewConfiguration.get(view.getContext()).getScaledTouchSlop();
++        }
++
++        private boolean isActive() {
++            return controllers.get(mode) == this;
++        }
++
++        void attach() {
++            ArrayList<Controller> window = touchRoots.get(touchRoot);
++            if (window == null) {
++                window = new ArrayList<>();
++                touchRoots.put(touchRoot, window);
++            }
++            window.add(this);
++            observer = view.getViewTreeObserver();
++            observer.addOnScrollChangedListener(this);
++            view.addOnAttachStateChangeListener(this);
++        }
++
++        void detach() {
++            ArrayList<Controller> window = touchRoots.get(touchRoot);
++            if (window != null) {
++                window.remove(this);
++                if (window.isEmpty()) touchRoots.remove(touchRoot);
++            }
++            view.removeCallbacks(renewHide);
++            view.removeCallbacks(resume);
++            resumeQueued = false;
++            if (observer != null && observer.isAlive()) observer.removeOnScrollChangedListener(this);
++            ViewTreeObserver current = view.getViewTreeObserver();
++            if (current != observer && current.isAlive()) current.removeOnScrollChangedListener(this);
++            view.removeOnAttachStateChangeListener(this);
++        }
++
++        void onTouch(MotionEvent event) {
++            if (!isActive()) return;
++            switch (event.getActionMasked()) {
++                case MotionEvent.ACTION_DOWN:
++                    touching = true;
++                    downX = event.getX();
++                    downY = event.getY();
++                    if (suspended) lastMotion = SystemClock.uptimeMillis();
++                    break;
++                case MotionEvent.ACTION_MOVE:
++                    if (!touching) {
++                        touching = true;
++                        downX = event.getX();
++                        downY = event.getY();
++                    }
++                    float dx = event.getX() - downX;
++                    float dy = event.getY() - downY;
++                    if (suspended || dx * dx + dy * dy > (float) touchSlop * touchSlop) pause();
++                    break;
++                case MotionEvent.ACTION_UP:
++                case MotionEvent.ACTION_CANCEL:
++                    touching = false;
++                    if (suspended) {
++                        lastMotion = SystemClock.uptimeMillis();
++                        queueResume();
++                    }
++                    break;
++                default:
++                    break;
++            }
++        }
++
++        @Override
++        public void onScrollChanged() {
++            if (isActive()) pause();
++        }
++
++        private void pause() {
++            lastMotion = SystemClock.uptimeMillis();
++            if (!suspended) {
++                suspended = true;
++                renewHide.run();
++            }
++            queueResume();
++        }
++
++        private void queueResume() {
++            if (touching || resumeQueued) return;
++            resumeQueued = true;
++            view.postDelayed(resume, SCROLL_IDLE_MS);
++        }
++
++        @Override
++        public void onViewAttachedToWindow(View attached) {}
++
++        @Override
++        public void onViewDetachedFromWindow(View detached) {
++            release(mode);
++        }
++    }
++}
+diff --git a/app/src/main/java/com/shatyuka/zhiliao/hooks/ShareClean.java b/app/src/main/java/com/shatyuka/zhiliao/hooks/ShareClean.java
+new file mode 100644
+index 0000000..7becf01
+--- /dev/null
++++ b/app/src/main/java/com/shatyuka/zhiliao/hooks/ShareClean.java
+@@ -0,0 +1,1065 @@
++package com.shatyuka.zhiliao.hooks;
++
++import android.content.ClipData;
++import android.content.ClipDescription;
++import android.content.ClipboardManager;
++import android.content.Intent;
++import android.graphics.Bitmap;
++import android.graphics.Color;
++import android.graphics.drawable.BitmapDrawable;
++import android.graphics.drawable.Drawable;
++import android.net.Uri;
++import android.os.Bundle;
++import android.view.View;
++
++import com.google.zxing.BarcodeFormat;
++import com.google.zxing.EncodeHintType;
++import com.google.zxing.common.BitMatrix;
++import com.google.zxing.qrcode.QRCodeWriter;
++import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel;
++import com.shatyuka.zhiliao.Helper;
++
++import java.lang.reflect.Field;
++import java.lang.reflect.Method;
++import java.lang.reflect.Modifier;
++import java.net.URLDecoder;
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.Collections;
++import java.util.EnumMap;
++import java.util.HashMap;
++import java.util.HashSet;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Locale;
++import java.util.Map;
++import java.util.Set;
++import java.util.WeakHashMap;
++import java.util.concurrent.atomic.AtomicInteger;
++import java.util.regex.Matcher;
++import java.util.regex.Pattern;
++
++import de.robv.android.xposed.XC_MethodHook;
++import de.robv.android.xposed.XposedBridge;
++
++/**
++ * 清理分享与复制链接中的身份/渠道追踪参数（六层纵深防线，适配知乎 11.14.0 并兼容旧版）：
++ * 1. UtmUtils 源头拼参拦截（composeUtmSourceSuffix / composeUtmQuery，阻断 utm_oi 等 UID 泄露）
++ * 2. ShareCoreHelper (sharecore.j.g / 兼容 sharecore.v.o) 拼参净化 + 分享回执上报阻断 + SharePortalHandlerImpl.handleReport 阻断
++ * 3. ShareUnifyDispather (app.share.d 及内部类) 就地清洗服务端返回的 ShareUnifyInfo (url / content / pictureShareUrl)
++ * 4. 系统剪贴板 ClipboardManager.setPrimaryClip 与 Intent EXTRA_TEXT / PARAM_COPY_LINK 文本级终极兜底
++ * 5. 三大社交 SDK 出口净化（微信 WXMediaMessage$Builder.toBundle、QQ/QZone Tencent.shareToQQ/Qzone、微博 WeiboMultiMessage.writeToBundle）
++ * 6. 分享卡片二维码 ZHDraweeView.setImageURI(String) 本地 ZXing 生成，彻底绕开服务端 s.zhihu.com 短链追踪
++ */
++public class ShareClean implements IHook {
++    static final String EXTRA_COPY_LINK = "PARAM_COPY_LINK";
++
++    /** 匹配分享文案中的知乎链接，排除空白及常见中英文界定符号 */
++    static final Pattern ZHIHU_URL = Pattern.compile(
++            "(?i)https?://(?:[a-z0-9-]+\\.)*zhihu\\.com/[^\\s\"'<>()（）【】「」『』《》\\u3000，。；！？、]*");
++
++    /** 匹配 link.zhihu.com / s.zhihu.com 跳转短链的 target 参数 */
++    static final Pattern REDIRECT_URL = Pattern.compile(
++            "(?i)^https?://(?:link|s)\\.zhihu\\.com/[^#]*?[?&]target=([^&#]+)");
++
++    static final Set<String> TRACKING_PARAMS = new HashSet<>(Arrays.asList(
++            "utm",
++            "utm_source", "utm_medium", "utm_term", "utm_content", "utm_campaign",
++            "utm_id", "utm_oi", "utm_psn", "utm_suid", "utm_division",
++            "share_code", "share_from", "share_channel", "share_id", "share_source",
++            "s_s_i", "s_r", "za_source", "extra_utm_source", "growth_utm_id",
++            "hybrid_search_source", "hybrid_search_extra", "hb_prohibit_undefined"));
++
++    static final List<Method> utmComposeMethods = new ArrayList<>();
++    static final List<Method> shareCoreStringAppenders = new ArrayList<>();
++    static Method shareCoreMapAppender;
++    static final List<Method> shareReportVoidMethods = new ArrayList<>();
++    static final List<Method> shareReportObservableMethods = new ArrayList<>();
++    static Method observableEmpty;
++
++    static Class<?> shareUnifyInfoClass;
++    static Field shareUnifyInfoDataField;
++    static Field shareUnifyDataUrlField;
++    static Field shareUnifyDataContentField;
++    static Field shareUnifyDataPictureUrlField;
++    static final List<Method> shareUnifyConsumers = new ArrayList<>();
++
++    static Method clipboardSetPrimaryClip;
++    static final List<Method> intentTextPutters = new ArrayList<>();
++    static Method intentPutExtras;
++
++    static Method wxToBundle;
++    static final List<Method> qqShareMethods = new ArrayList<>();
++    static Method weiboWriteToBundle;
++
++    static final List<Method> draweeSetImageUriMethods = new ArrayList<>();
++
++    static final AtomicInteger cleanLogs = new AtomicInteger();
++    static final AtomicInteger qrLogs = new AtomicInteger();
++
++    /** 记录绘制过本地二维码的控件，供 RecyclerView 复用时擦除残留 */
++    static final Set<View> qrPainted = Collections.newSetFromMap(new WeakHashMap<>());
++
++    @Override
++    public String getName() {
++        return "净化分享与复制链接";
++    }
++
++    static boolean isEnabled() {
++        return Helper.prefs != null
++                && Helper.prefs.getBoolean("switch_mainswitch", false)
++                && Helper.prefs.getBoolean("switch_shareclean", true);
++    }
++
++    @Override
++    public void init(ClassLoader classLoader) throws Throwable {
++        utmComposeMethods.clear();
++        shareCoreStringAppenders.clear();
++        shareCoreMapAppender = null;
++        shareReportVoidMethods.clear();
++        shareReportObservableMethods.clear();
++        observableEmpty = null;
++        shareUnifyInfoClass = null;
++        shareUnifyInfoDataField = null;
++        shareUnifyDataUrlField = null;
++        shareUnifyDataContentField = null;
++        shareUnifyDataPictureUrlField = null;
++        shareUnifyConsumers.clear();
++        clipboardSetPrimaryClip = null;
++        intentTextPutters.clear();
++        intentPutExtras = null;
++        wxToBundle = null;
++        qqShareMethods.clear();
++        weiboWriteToBundle = null;
++        draweeSetImageUriMethods.clear();
++
++        // 1. UtmUtils
++        initUtmUtils(classLoader);
++
++        // 2. ShareCoreHelper & SharePortalHandlerImpl
++        initShareCore(classLoader);
++
++        // 3. ShareUnifyDispather & ShareUnifyInfo
++        initShareUnify(classLoader);
++
++        // 4. 系统剪贴板与 Intent
++        initSystemTextCleaners(classLoader);
++
++        // 5. 微信 / QQ / 微博官方 SDK
++        initThirdPartySdks(classLoader);
++
++        // 6. 分享卡片二维码控件 ZHDraweeView
++        initLocalQrTargets(classLoader);
++
++        int total = utmComposeMethods.size()
++                + shareCoreStringAppenders.size()
++                + (shareCoreMapAppender != null ? 1 : 0)
++                + shareReportVoidMethods.size()
++                + shareReportObservableMethods.size()
++                + shareUnifyConsumers.size()
++                + (clipboardSetPrimaryClip != null ? 1 : 0)
++                + intentTextPutters.size()
++                + (intentPutExtras != null ? 1 : 0)
++                + (wxToBundle != null ? 1 : 0)
++                + qqShareMethods.size()
++                + (weiboWriteToBundle != null ? 1 : 0)
++                + draweeSetImageUriMethods.size();
++        if (total == 0) {
++            throw new NoSuchMethodException("ShareClean: 未定位到任何可拦截的分享/复制链接入口");
++        }
++        try {
++            XposedBridge.log("[Zhiliao] ShareClean targets=" + total
++                    + " (utm=" + utmComposeMethods.size()
++                    + ", shareCore=" + (shareCoreStringAppenders.size() + (shareCoreMapAppender != null ? 1 : 0))
++                    + ", report=" + (shareReportVoidMethods.size() + shareReportObservableMethods.size())
++                    + ", unify=" + shareUnifyConsumers.size()
++                    + ", sys=" + ((clipboardSetPrimaryClip != null ? 1 : 0) + intentTextPutters.size() + (intentPutExtras != null ? 1 : 0))
++                    + ", sdk=" + ((wxToBundle != null ? 1 : 0) + qqShareMethods.size() + (weiboWriteToBundle != null ? 1 : 0))
++                    + ", qr=" + draweeSetImageUriMethods.size() + ")");
++        } catch (Throwable ignored) {
++        }
++    }
++
++    private void initUtmUtils(ClassLoader classLoader) {
++        Class<?> utmUtils = loadClass(classLoader, "com.zhihu.android.app.util.UtmUtils");
++        if (utmUtils == null) return;
++        for (Method m : utmUtils.getDeclaredMethods()) {
++            if (!Modifier.isStatic(m.getModifiers()) || m.getReturnType() != String.class) {
++                continue;
++            }
++            String name = m.getName();
++            if (!"composeUtmSourceSuffix".equals(name) && !"composeUtmQuery".equals(name)) {
++                continue;
++            }
++            Class<?>[] types = m.getParameterTypes();
++            if (types.length >= 2 && types[0] == String.class) {
++                m.setAccessible(true);
++                addUnique(utmComposeMethods, m);
++            }
++        }
++    }
++
++    private void initShareCore(ClassLoader classLoader) {
++        Class<?> rxObservable = loadClass(classLoader, "io.reactivex.Observable");
++        if (rxObservable != null) {
++            try {
++                observableEmpty = rxObservable.getMethod("empty");
++            } catch (Throwable ignored) {
++            }
++        }
++
++        // 11.14.0 为 sharecore.j.g，11.10.0 为 sharecore.v.o
++        String[] helperNames = {
++                "com.zhihu.android.library.sharecore.j.g",
++                "com.zhihu.android.library.sharecore.v.o"
++        };
++        for (String name : helperNames) {
++            Class<?> helper = loadClass(classLoader, name);
++            if (helper == null) continue;
++            for (Method m : helper.getDeclaredMethods()) {
++                if (m.isSynthetic()) continue;
++                Class<?>[] types = m.getParameterTypes();
++                boolean isStatic = Modifier.isStatic(m.getModifiers());
++                if (isStatic && m.getReturnType() == String.class) {
++                    if (types.length == 1 && types[0] == String.class) {
++                        m.setAccessible(true);
++                        addUnique(shareCoreStringAppenders, m);
++                    } else if (types.length == 2 && types[0] == String.class && types[1] == String.class) {
++                        m.setAccessible(true);
++                        addUnique(shareCoreStringAppenders, m);
++                    } else if (types.length == 2 && types[0] == String.class && types[1] == Map.class) {
++                        m.setAccessible(true);
++                        shareCoreMapAppender = m;
++                    }
++                } else if (!isStatic && m.getReturnType() == void.class) {
++                    // 实例方法：a(Intent, Uri)、c(String)、d(String)（或旧版 h(String)）均为分享回执上报
++                    if ((types.length == 2 && types[0] == Intent.class && types[1] == Uri.class)
++                            || (types.length == 1 && types[0] == String.class)) {
++                        m.setAccessible(true);
++                        addUnique(shareReportVoidMethods, m);
++                    }
++                } else if (rxObservable != null && m.getReturnType() == rxObservable) {
++                    if (types.length == 1 && (types[0] == String.class || types[0] == HashMap.class)) {
++                        m.setAccessible(true);
++                        addUnique(shareReportObservableMethods, m);
++                    }
++                }
++            }
++            if (!shareCoreStringAppenders.isEmpty() || shareCoreMapAppender != null) {
++                break;
++            }
++        }
++
++        // 兼容旧版 sharecore.u.d 分享上报
++        Class<?> legacyUd = loadClass(classLoader, "com.zhihu.android.library.sharecore.u.d");
++        if (legacyUd != null && rxObservable != null) {
++            for (Method m : legacyUd.getDeclaredMethods()) {
++                Class<?>[] types = m.getParameterTypes();
++                if (m.getReturnType() == rxObservable
++                        && types.length == 1
++                        && (types[0] == String.class || types[0] == HashMap.class)) {
++                    m.setAccessible(true);
++                    addUnique(shareReportObservableMethods, m);
++                }
++            }
++        }
++
++        // 未混淆回执处理器 SharePortalHandlerImpl.handleReport(Intent, Uri)
++        Class<?> portal = loadClass(classLoader, "com.zhihu.android.library.sharecore.SharePortalHandlerImpl");
++        if (portal != null) {
++            for (Method m : portal.getDeclaredMethods()) {
++                Class<?>[] types = m.getParameterTypes();
++                if (types.length == 2 && types[0] == Intent.class && types[1] == Uri.class
++                        && m.getReturnType() == void.class) {
++                    m.setAccessible(true);
++                    addUnique(shareReportVoidMethods, m);
++                }
++            }
++        }
++    }
++
++    private void initShareUnify(ClassLoader classLoader) {
++        shareUnifyInfoClass = loadClass(classLoader, "com.zhihu.android.api.model.ShareUnifyInfo");
++        if (shareUnifyInfoClass == null) return;
++        try {
++            shareUnifyInfoDataField = shareUnifyInfoClass.getField("data");
++            shareUnifyInfoDataField.setAccessible(true);
++            Class<?> dataClass = shareUnifyInfoDataField.getType();
++            shareUnifyDataUrlField = findFieldIfPresent(dataClass, "url");
++            shareUnifyDataContentField = findFieldIfPresent(dataClass, "content");
++            shareUnifyDataPictureUrlField = findFieldIfPresent(dataClass, "pictureShareUrl");
++        } catch (Throwable ignored) {
++            return;
++        }
++
++        Class<?> dispatcher = loadClass(classLoader, "com.zhihu.android.app.share.d");
++        if (dispatcher == null) return;
++        collectShareUnifyMethods(dispatcher);
++        try {
++            for (Class<?> inner : dispatcher.getDeclaredClasses()) {
++                if (!inner.isInterface()) {
++                    collectShareUnifyMethods(inner);
++                }
++            }
++        } catch (Throwable ignored) {
++        }
++    }
++
++    private void collectShareUnifyMethods(Class<?> clazz) {
++        for (Method m : clazz.getDeclaredMethods()) {
++            if (m.isSynthetic() || m.isBridge()) continue;
++            for (Class<?> type : m.getParameterTypes()) {
++                if (type == shareUnifyInfoClass) {
++                    m.setAccessible(true);
++                    addUnique(shareUnifyConsumers, m);
++                    break;
++                }
++            }
++        }
++    }
++
++    private void initSystemTextCleaners(ClassLoader classLoader) {
++        Class<?> clipboard = loadClass(classLoader, "android.content.ClipboardManager");
++        if (clipboard != null) {
++            try {
++                Method m = clipboard.getDeclaredMethod("setPrimaryClip", ClipData.class);
++                m.setAccessible(true);
++                clipboardSetPrimaryClip = m;
++            } catch (Throwable ignored) {
++            }
++        }
++
++        Class<?> intentCls = loadClass(classLoader, "android.content.Intent");
++        if (intentCls != null) {
++            for (Method m : intentCls.getDeclaredMethods()) {
++                Class<?>[] types = m.getParameterTypes();
++                if ("putExtra".equals(m.getName()) && types.length == 2 && types[0] == String.class
++                        && (types[1] == String.class || types[1] == CharSequence.class)) {
++                    m.setAccessible(true);
++                    addUnique(intentTextPutters, m);
++                } else if ("putExtras".equals(m.getName()) && types.length == 1 && types[0] == Bundle.class) {
++                    m.setAccessible(true);
++                    intentPutExtras = m;
++                }
++            }
++        }
++    }
++
++    private void initThirdPartySdks(ClassLoader classLoader) {
++        // 微信 SDK：WXMediaMessage$Builder.toBundle(WXMediaMessage)
++        Class<?> wxMsg = loadClass(classLoader, "com.tencent.mm.opensdk.modelmsg.WXMediaMessage");
++        Class<?> wxBuilder = loadClass(classLoader, "com.tencent.mm.opensdk.modelmsg.WXMediaMessage$Builder");
++        if (wxMsg != null && wxBuilder != null) {
++            try {
++                Method m = wxBuilder.getDeclaredMethod("toBundle", wxMsg);
++                m.setAccessible(true);
++                wxToBundle = m;
++            } catch (Throwable ignored) {
++            }
++        }
++
++        // QQ / QZone SDK：Tencent.shareToQQ / shareToQzone
++        Class<?> tencent = loadClass(classLoader, "com.tencent.tauth.Tencent");
++        if (tencent != null) {
++            for (Method m : tencent.getDeclaredMethods()) {
++                String name = m.getName();
++                if (!"shareToQQ".equals(name) && !"shareToQzone".equals(name)) continue;
++                Class<?>[] types = m.getParameterTypes();
++                if (types.length >= 2 && types[1] == Bundle.class) {
++                    m.setAccessible(true);
++                    addUnique(qqShareMethods, m);
++                }
++            }
++        }
++
++        // 微博 SDK：WeiboMultiMessage.writeToBundle(Bundle)
++        Class<?> weibo = loadClass(classLoader, "com.sina.weibo.sdk.api.WeiboMultiMessage");
++        if (weibo != null) {
++            try {
++                Method m = weibo.getDeclaredMethod("writeToBundle", Bundle.class);
++                m.setAccessible(true);
++                weiboWriteToBundle = m;
++            } catch (Throwable ignored) {
++            }
++        }
++    }
++
++    private void initLocalQrTargets(ClassLoader classLoader) {
++        Class<?> drawee = loadClass(classLoader, "com.zhihu.android.base.widget.ZHDraweeView");
++        for (Class<?> c = drawee; c != null && c != Object.class; c = c.getSuperclass()) {
++            for (Method m : c.getDeclaredMethods()) {
++                if ("setImageURI".equals(m.getName()) && m.getParameterCount() == 1
++                        && m.getParameterTypes()[0] == String.class) {
++                    m.setAccessible(true);
++                    addUnique(draweeSetImageUriMethods, m);
++                }
++            }
++        }
++    }
++
++    @Override
++    public void hook() throws Throwable {
++        // 1. UtmUtils 源头拼参净化
++        for (Method m : utmComposeMethods) {
++            XposedBridge.hookMethod(m, new XC_MethodHook() {
++                @Override
++                protected void beforeHookedMethod(MethodHookParam param) {
++                    if (!isEnabled()) return;
++                    String url = (String) param.args[0];
++                    if (url == null || url.isEmpty()) {
++                        param.setResult("");
++                    } else {
++                        param.setResult(cleanUrl(url));
++                    }
++                }
++            });
++        }
++
++        // 2. ShareCoreHelper 拼参净化 & 回执上报阻断
++        for (Method m : shareCoreStringAppenders) {
++            XposedBridge.hookMethod(m, new XC_MethodHook() {
++                @Override
++                protected void beforeHookedMethod(MethodHookParam param) {
++                    if (!isEnabled()) return;
++                    String url = (String) param.args[0];
++                    param.setResult(cleanUrl(url));
++                }
++            });
++        }
++        if (shareCoreMapAppender != null) {
++            XposedBridge.hookMethod(shareCoreMapAppender, new XC_MethodHook() {
++                @Override
++                protected void beforeHookedMethod(MethodHookParam param) {
++                    if (!isEnabled()) return;
++                    String url = (String) param.args[0];
++                    String cleaned = cleanUrl(url);
++                    if (!(param.args[1] instanceof Map)) {
++                        param.setResult(cleaned);
++                        return;
++                    }
++                    Map<?, ?> rawMap = (Map<?, ?>) param.args[1];
++                    Map<String, String> kept = new LinkedHashMap<>();
++                    for (Map.Entry<?, ?> entry : rawMap.entrySet()) {
++                        if (entry.getKey() == null) continue;
++                        String key = String.valueOf(entry.getKey());
++                        if (!isTrackingParam(percentDecode(key))) {
++                            kept.put(key, entry.getValue() == null ? "" : String.valueOf(entry.getValue()));
++                        }
++                    }
++                    if (kept.isEmpty()) {
++                        param.setResult(cleaned);
++                    } else {
++                        param.args[0] = cleaned;
++                        param.args[1] = kept;
++                    }
++                }
++            });
++        }
++        for (Method m : shareReportVoidMethods) {
++            XposedBridge.hookMethod(m, new XC_MethodHook() {
++                @Override
++                protected void beforeHookedMethod(MethodHookParam param) {
++                    if (isEnabled()) {
++                        param.setResult(null);
++                    }
++                }
++            });
++        }
++        if (observableEmpty != null) {
++            for (Method m : shareReportObservableMethods) {
++                XposedBridge.hookMethod(m, new XC_MethodHook() {
++                    @Override
++                    protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
++                        if (isEnabled()) {
++                            param.setResult(observableEmpty.invoke(null));
++                        }
++                    }
++                });
++            }
++        }
++
++        // 3. ShareUnifyInfo 就地清洗
++        for (Method m : shareUnifyConsumers) {
++            XposedBridge.hookMethod(m, new XC_MethodHook() {
++                @Override
++                protected void beforeHookedMethod(MethodHookParam param) {
++                    if (!isEnabled() || param.args == null) return;
++                    for (Object arg : param.args) {
++                        if (arg != null && shareUnifyInfoClass.isInstance(arg)) {
++                            cleanShareUnifyInfo(arg);
++                        }
++                    }
++                }
++            });
++        }
++
++        // 4. 系统剪贴板与 Intent
++        if (clipboardSetPrimaryClip != null) {
++            XposedBridge.hookMethod(clipboardSetPrimaryClip, new XC_MethodHook() {
++                @Override
++                protected void beforeHookedMethod(MethodHookParam param) {
++                    if (!isEnabled() || !(param.args[0] instanceof ClipData)) return;
++                    ClipData cleaned = cleanClip((ClipData) param.args[0]);
++                    if (cleaned != null) {
++                        param.args[0] = cleaned;
++                        logClean("剪贴板");
++                    }
++                }
++            });
++        }
++        for (Method m : intentTextPutters) {
++            XposedBridge.hookMethod(m, new XC_MethodHook() {
++                @Override
++                protected void beforeHookedMethod(MethodHookParam param) {
++                    if (!isEnabled()) return;
++                    Object key = param.args[0];
++                    if (!Intent.EXTRA_TEXT.equals(key) && !EXTRA_COPY_LINK.equals(key)) return;
++                    if (!(param.args[1] instanceof CharSequence)) return;
++                    CharSequence original = (CharSequence) param.args[1];
++                    String cleaned = cleanShareText(original.toString());
++                    if (!cleaned.contentEquals(original)) {
++                        param.args[1] = cleaned;
++                        logClean("Intent." + key);
++                    }
++                }
++            });
++        }
++        if (intentPutExtras != null) {
++            XposedBridge.hookMethod(intentPutExtras, new XC_MethodHook() {
++                @Override
++                protected void beforeHookedMethod(MethodHookParam param) {
++                    if (!isEnabled() || !(param.args[0] instanceof Bundle)) return;
++                    Bundle bundle = (Bundle) param.args[0];
++                    cleanBundleTextKey(bundle, Intent.EXTRA_TEXT);
++                    cleanBundleTextKey(bundle, EXTRA_COPY_LINK);
++                }
++            });
++        }
++
++        // 5. 三大社交 SDK 出口兜底
++        if (wxToBundle != null) {
++            XposedBridge.hookMethod(wxToBundle, new XC_MethodHook() {
++                @Override
++                protected void beforeHookedMethod(MethodHookParam param) {
++                    if (!isEnabled() || param.args[0] == null) return;
++                    cleanWeChatMessage(param.args[0]);
++                }
++            });
++        }
++        for (Method m : qqShareMethods) {
++            XposedBridge.hookMethod(m, new XC_MethodHook() {
++                @Override
++                protected void beforeHookedMethod(MethodHookParam param) {
++                    if (!isEnabled() || !(param.args[1] instanceof Bundle)) return;
++                    cleanQqBundle((Bundle) param.args[1]);
++                }
++            });
++        }
++        if (weiboWriteToBundle != null) {
++            XposedBridge.hookMethod(weiboWriteToBundle, new XC_MethodHook() {
++                @Override
++                protected void beforeHookedMethod(MethodHookParam param) {
++                    if (!isEnabled() || param.thisObject == null) return;
++                    cleanWeiboMessage(param.thisObject);
++                }
++            });
++        }
++
++        // 6. 分享卡片二维码本地生成
++        for (Method m : draweeSetImageUriMethods) {
++            XposedBridge.hookMethod(m, new XC_MethodHook() {
++                @Override
++                protected void beforeHookedMethod(MethodHookParam param) {
++                    if (!(param.args[0] instanceof String)) return;
++                    String url = (String) param.args[0];
++                    if (!url.contains("image_share") || !url.contains("content=")) {
++                        Object view = param.thisObject;
++                        if (view instanceof View && qrPainted.remove(view)) {
++                            clearLocalQr((View) view);
++                        }
++                        return;
++                    }
++                    if (!isEnabled()) return;
++                    try {
++                        if (renderLocalQr(param.thisObject, url)) {
++                            param.setResult(null);
++                            return;
++                        }
++                    } catch (Throwable e) {
++                        XposedBridge.log("[Zhiliao][ShareClean] 本地二维码渲染异常，回退净化参数: " + e);
++                    }
++                    // 兜底降级：即便本地编码失败，也净化请求中的 content 参数，保证卡片不空白不崩溃
++                    String fallback = cleanQrContentParam(url);
++                    if (!fallback.equals(url)) {
++                        param.args[0] = fallback;
++                    }
++                }
++            });
++        }
++    }
++
++    private static void cleanShareUnifyInfo(Object info) {
++        try {
++            Object data = shareUnifyInfoDataField.get(info);
++            if (data == null) return;
++            cleanUrlField(data, shareUnifyDataUrlField);
++            cleanUrlField(data, shareUnifyDataPictureUrlField);
++            cleanTextField(data, shareUnifyDataContentField);
++        } catch (Throwable ignored) {
++        }
++    }
++
++    private static void cleanWeChatMessage(Object wxMsg) {
++        try {
++            cleanStringFieldByName(wxMsg, "description", false);
++            Field mediaField = findFieldIfPresent(wxMsg.getClass(), "mediaObject");
++            if (mediaField == null) return;
++            Object media = mediaField.get(wxMsg);
++            if (media == null) return;
++            cleanStringFieldByName(media, "webpageUrl", true);
++            cleanStringFieldByName(media, "videoUrl", true);
++            cleanStringFieldByName(media, "videoLowBandUrl", true);
++            cleanStringFieldByName(media, "musicUrl", true);
++            cleanStringFieldByName(media, "musicLowBandUrl", true);
++            cleanStringFieldByName(media, "text", false);
++            // 小程序 path 形如 pages/answer/answer?id=1&utm_psn=xxx，按 query 剥参保留路径
++            Field pathField = findFieldIfPresent(media.getClass(), "path");
++            if (pathField != null && pathField.getType() == String.class) {
++                String path = (String) pathField.get(media);
++                if (path != null) {
++                    String cleaned = stripTracking(path);
++                    if (!cleaned.equals(path)) {
++                        pathField.set(media, cleaned);
++                        logClean("微信SDK.path");
++                    }
++                }
++            }
++        } catch (Throwable ignored) {
++        }
++    }
++
++    private static void cleanQqBundle(Bundle bundle) {
++        try {
++            String targetUrl = bundle.getString("targetUrl");
++            if (targetUrl != null) {
++                String cleaned = cleanUrl(targetUrl);
++                if (!cleaned.equals(targetUrl)) {
++                    bundle.putString("targetUrl", cleaned);
++                    logClean("QQ.targetUrl");
++                }
++            }
++            String summary = bundle.getString("summary");
++            if (summary != null) {
++                String cleaned = cleanShareText(summary);
++                if (!cleaned.equals(summary)) {
++                    bundle.putString("summary", cleaned);
++                    logClean("QQ.summary");
++                }
++            }
++            String miniPath = bundle.getString("mini_program_path");
++            if (miniPath != null) {
++                String cleaned = stripTracking(miniPath);
++                if (!cleaned.equals(miniPath)) {
++                    bundle.putString("mini_program_path", cleaned);
++                    logClean("QQ.mini_program_path");
++                }
++            }
++        } catch (Throwable ignored) {
++        }
++    }
++
++    private static void cleanWeiboMessage(Object weiboMsg) {
++        try {
++            Field textObjField = findFieldIfPresent(weiboMsg.getClass(), "textObject");
++            if (textObjField != null) {
++                Object textObj = textObjField.get(weiboMsg);
++                if (textObj != null) {
++                    cleanStringFieldByName(textObj, "text", false);
++                }
++            }
++            Field mediaObjField = findFieldIfPresent(weiboMsg.getClass(), "mediaObject");
++            if (mediaObjField != null) {
++                Object mediaObj = mediaObjField.get(weiboMsg);
++                if (mediaObj != null) {
++                    cleanStringFieldByName(mediaObj, "actionUrl", true);
++                    cleanStringFieldByName(mediaObj, "defaultText", false);
++                }
++            }
++        } catch (Throwable ignored) {
++        }
++    }
++
++    private static void cleanUrlField(Object obj, Field field) throws IllegalAccessException {
++        if (field == null) return;
++        Object val = field.get(obj);
++        if (val instanceof String) {
++            String s = (String) val;
++            String cleaned = cleanUrl(s);
++            if (!cleaned.equals(s)) {
++                field.set(obj, cleaned);
++                logClean("ShareUnify." + field.getName());
++            }
++        }
++    }
++
++    private static void cleanTextField(Object obj, Field field) throws IllegalAccessException {
++        if (field == null) return;
++        Object val = field.get(obj);
++        if (val instanceof String) {
++            String s = (String) val;
++            String cleaned = cleanShareText(s);
++            if (!cleaned.equals(s)) {
++                field.set(obj, cleaned);
++                logClean("ShareUnify." + field.getName());
++            }
++        }
++    }
++
++    private static void cleanStringFieldByName(Object obj, String fieldName, boolean asUrl) throws IllegalAccessException {
++        Field field = findFieldIfPresent(obj.getClass(), fieldName);
++        if (field == null || field.getType() != String.class) return;
++        String val = (String) field.get(obj);
++        if (val == null || val.isEmpty()) return;
++        String cleaned = asUrl ? cleanUrl(val) : cleanShareText(val);
++        if (!cleaned.equals(val)) {
++            field.set(obj, cleaned);
++            logClean("SDK." + fieldName);
++        }
++    }
++
++    private static void cleanBundleTextKey(Bundle bundle, String key) {
++        if (!bundle.containsKey(key)) return;
++        CharSequence text = bundle.getCharSequence(key);
++        if (text == null) return;
++        String cleaned = cleanShareText(text.toString());
++        if (!cleaned.contentEquals(text)) {
++            bundle.putCharSequence(key, cleaned);
++            logClean("Bundle." + key);
++        }
++    }
++
++    private static boolean renderLocalQr(Object targetView, String url) {
++        if (!(targetView instanceof View)) return false;
++        Uri uri = Uri.parse(url);
++        String content = uri.getQueryParameter("content");
++        if (content == null || content.isEmpty()) return false;
++        String cleanContent = cleanUrl(content);
++        View view = (View) targetView;
++        int sizeDp = parseInt(uri.getQueryParameter("size"), 138);
++        int fill = parseColor(uri.getQueryParameter("fill_color"), Color.BLACK);
++        int back = parseColor(uri.getQueryParameter("back_color"), Color.WHITE);
++        float density = view.getResources().getDisplayMetrics().density;
++        int px = Math.min(Math.max(Math.round(sizeDp * density), 256), 768);
++        Bitmap bitmap = generateQrBitmap(cleanContent, px, fill, back);
++        if (bitmap == null) return false;
++        Drawable drawable = new BitmapDrawable(view.getResources(), bitmap);
++        Object hierarchy = invokeNoArg(view, "getHierarchy");
++        boolean appliedHierarchy = hierarchy != null && applyDrawableToHierarchy(hierarchy, drawable);
++        view.setBackground(drawable);
++        qrPainted.add(view);
++        view.invalidate();
++        if (qrLogs.getAndIncrement() < 8) {
++            XposedBridge.log("[Zhiliao][ShareClean] 本地生成干净二维码: " + shortUrl(cleanContent)
++                    + (appliedHierarchy ? " (hierarchy+bg)" : " (bg)"));
++        }
++        return true;
++    }
++
++    private static void clearLocalQr(View view) {
++        view.setBackground(null);
++        Object hierarchy = invokeNoArg(view, "getHierarchy");
++        if (hierarchy != null) {
++            applyDrawableToHierarchy(hierarchy, null);
++        }
++    }
++
++    private static boolean applyDrawableToHierarchy(Object hierarchy, Drawable drawable) {
++        boolean applied = false;
++        for (Method m : hierarchy.getClass().getMethods()) {
++            if (m.getParameterCount() != 1 || m.getReturnType() != void.class) continue;
++            if (!m.getParameterTypes()[0].isAssignableFrom(BitmapDrawable.class)) continue;
++            try {
++                m.setAccessible(true);
++                m.invoke(hierarchy, drawable);
++                applied = true;
++            } catch (Throwable ignored) {
++            }
++        }
++        return applied;
++    }
++
++    private static Bitmap generateQrBitmap(String content, int px, int fill, int back) {
++        Map<EncodeHintType, Object> hints = new EnumMap<>(EncodeHintType.class);
++        hints.put(EncodeHintType.CHARACTER_SET, "UTF-8");
++        hints.put(EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.M);
++        hints.put(EncodeHintType.MARGIN, 1);
++        try {
++            BitMatrix matrix = new QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, px, px, hints);
++            int width = matrix.getWidth();
++            int height = matrix.getHeight();
++            int[] pixels = new int[width * height];
++            for (int y = 0; y < height; y++) {
++                int row = y * width;
++                for (int x = 0; x < width; x++) {
++                    pixels[row + x] = matrix.get(x, y) ? fill : back;
++                }
++            }
++            Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
++            bitmap.setPixels(pixels, 0, width, 0, 0, width, height);
++            return bitmap;
++        } catch (Throwable e) {
++            XposedBridge.log("[Zhiliao][ShareClean] ZXing 编码失败: " + e);
++            return null;
++        }
++    }
++
++    /** 兜底：当无法本地渲染二维码时，把二维码接口 URL 中的 content 参数值净化 */
++    static String cleanQrContentParam(String qrApiUrl) {
++        if (qrApiUrl == null || !qrApiUrl.contains("content=")) return qrApiUrl;
++        int q = qrApiUrl.indexOf('?');
++        if (q < 0) return qrApiUrl;
++        String head = qrApiUrl.substring(0, q);
++        String query = qrApiUrl.substring(q + 1);
++        StringBuilder out = new StringBuilder();
++        boolean changed = false;
++        for (String pair : query.split("&")) {
++            if (pair.isEmpty()) continue;
++            int eq = pair.indexOf('=');
++            String key = eq >= 0 ? pair.substring(0, eq) : pair;
++            String val = eq >= 0 ? pair.substring(eq + 1) : "";
++            if ("content".equals(key)) {
++                String decoded = percentDecode(val);
++                String cleaned = cleanUrl(decoded);
++                if (!cleaned.equals(decoded)) {
++                    try {
++                        pair = "content=" + java.net.URLEncoder.encode(cleaned, "UTF-8");
++                        changed = true;
++                    } catch (Throwable ignored) {
++                    }
++                }
++            }
++            if (out.length() > 0) out.append('&');
++            out.append(pair);
++        }
++        return changed ? head + "?" + out : qrApiUrl;
++    }
++
++    /** 清洗 ClipData；若含 Uri / Intent 或无任何改动则返回 null */
++    static ClipData cleanClip(ClipData data) {
++        boolean changed = false;
++        List<CharSequence> texts = new ArrayList<>();
++        for (int i = 0; i < data.getItemCount(); i++) {
++            ClipData.Item item = data.getItemAt(i);
++            if (item.getUri() != null || item.getIntent() != null) {
++                return null;
++            }
++            CharSequence text = item.getText();
++            if (text == null) {
++                texts.add(null);
++                continue;
++            }
++            String cleaned = cleanShareText(text.toString());
++            if (!cleaned.contentEquals(text)) {
++                changed = true;
++                texts.add(cleaned);
++            } else {
++                texts.add(text);
++            }
++        }
++        if (!changed || texts.isEmpty()) {
++            return null;
++        }
++        ClipDescription description = data.getDescription();
++        CharSequence label = description == null ? "" : (description.getLabel() == null ? "" : description.getLabel());
++        ClipData out = ClipData.newPlainText(label, texts.get(0));
++        for (int i = 1; i < texts.size(); i++) {
++            CharSequence text = texts.get(i);
++            out.addItem(new ClipData.Item(text == null ? "" : text));
++        }
++        return out;
++    }
++
++    /** 纯字符串清洗一段分享文案中的全部知乎链接（保留标题、正文、非知乎链接不变） */
++    public static String cleanShareText(String text) {
++        if (text == null || text.isEmpty()) {
++            return text;
++        }
++        Matcher matcher = ZHIHU_URL.matcher(text);
++        StringBuilder sb = new StringBuilder();
++        boolean changed = false;
++        while (matcher.find()) {
++            String url = matcher.group();
++            String cleaned = cleanUrl(url);
++            if (!cleaned.equals(url)) {
++                changed = true;
++            }
++            matcher.appendReplacement(sb, Matcher.quoteReplacement(cleaned));
++        }
++        if (!changed) {
++            return text;
++        }
++        matcher.appendTail(sb);
++        return sb.toString();
++    }
++
++    /** 纯字符串清洗单条 URL：先展开 link/s.zhihu.com?target= 重定向，再剥离全部追踪参数 */
++    public static String cleanUrl(String url) {
++        return stripTracking(unwrapRedirect(url));
++    }
++
++    /** 展开 link.zhihu.com / s.zhihu.com 的 target 重定向（最多 3 层防循环） */
++    public static String unwrapRedirect(String url) {
++        if (url == null || url.isEmpty()) {
++            return url;
++        }
++        String current = url;
++        for (int depth = 0; depth < 3; depth++) {
++            Matcher matcher = REDIRECT_URL.matcher(current);
++            if (!matcher.find()) {
++                break;
++            }
++            try {
++                String target = URLDecoder.decode(matcher.group(1), "UTF-8");
++                if (target.regionMatches(true, 0, "http://", 0, 7)
++                        || target.regionMatches(true, 0, "https://", 0, 8)) {
++                    current = target;
++                } else {
++                    break;
++                }
++            } catch (Throwable ignored) {
++                break;
++            }
++        }
++        return current;
++    }
++
++    public static boolean isTrackingParam(String name) {
++        if (name == null || name.isEmpty()) {
++            return false;
++        }
++        String lower = name.toLowerCase(Locale.ROOT);
++        return lower.startsWith("utm_") || TRACKING_PARAMS.contains(lower);
++    }
++
++    /** 剥离 URL（或相对路径）query 中的所有追踪参数，保留正常业务参数与 #fragment */
++    public static String stripTracking(String url) {
++        if (url == null || url.isEmpty()) {
++            return url;
++        }
++        int qIndex = url.indexOf('?');
++        if (qIndex < 0) {
++            return url;
++        }
++        String head = url.substring(0, qIndex);
++        String rest = url.substring(qIndex + 1);
++        String fragment = "";
++        int hashIndex = rest.indexOf('#');
++        if (hashIndex >= 0) {
++            fragment = rest.substring(hashIndex);
++            rest = rest.substring(0, hashIndex);
++        }
++        if (rest.isEmpty()) {
++            return head + fragment;
++        }
++        StringBuilder kept = new StringBuilder();
++        boolean dirty = false;
++        for (String pair : rest.split("&")) {
++            if (pair.isEmpty()) {
++                dirty = true;
++                continue;
++            }
++            int eq = pair.indexOf('=');
++            String rawName = eq >= 0 ? pair.substring(0, eq) : pair;
++            if (isTrackingParam(percentDecode(rawName))) {
++                dirty = true;
++                continue;
++            }
++            if (kept.length() > 0) {
++                kept.append('&');
++            }
++            kept.append(pair);
++        }
++        if (!dirty) {
++            return url;
++        }
++        return kept.length() == 0 ? head + fragment : head + "?" + kept + fragment;
++    }
++
++    private static String percentDecode(String value) {
++        if (value == null || value.indexOf('%') < 0) {
++            return value;
++        }
++        try {
++            return URLDecoder.decode(value, "UTF-8");
++        } catch (Throwable ignored) {
++            return value;
++        }
++    }
++
++    private static Object invokeNoArg(Object target, String name) {
++        for (Method m : target.getClass().getMethods()) {
++            if (name.equals(m.getName()) && m.getParameterCount() == 0) {
++                try {
++                    m.setAccessible(true);
++                    return m.invoke(target);
++                } catch (Throwable ignored) {
++                    return null;
++                }
++            }
++        }
++        return null;
++    }
++
++    private static Field findFieldIfPresent(Class<?> clazz, String name) {
++        for (Class<?> c = clazz; c != null && c != Object.class; c = c.getSuperclass()) {
++            try {
++                Field f = c.getDeclaredField(name);
++                f.setAccessible(true);
++                return f;
++            } catch (NoSuchFieldException ignored) {
++            }
++        }
++        return null;
++    }
++
++    private static Class<?> loadClass(ClassLoader classLoader, String name) {
++        try {
++            return classLoader.loadClass(name);
++        } catch (Throwable ignored) {
++            return null;
++        }
++    }
++
++    private static void addUnique(List<Method> list, Method m) {
++        if (m != null && !list.contains(m)) {
++            list.add(m);
++        }
++    }
++
++    private static int parseInt(String value, int fallback) {
++        try {
++            return value == null ? fallback : Integer.parseInt(value);
++        } catch (Throwable ignored) {
++            return fallback;
++        }
++    }
++
++    private static int parseColor(String value, int fallback) {
++        try {
++            return value == null || value.isEmpty() ? fallback : Color.parseColor(value);
++        } catch (Throwable ignored) {
++            return fallback;
++        }
++    }
++
++    private static String shortUrl(String url) {
++        if (url == null) return "null";
++        return url.length() <= 160 ? url : url.substring(0, 160) + "…";
++    }
++
++    private static void logClean(String where) {
++        if (cleanLogs.getAndIncrement() < 12) {
++            XposedBridge.log("[Zhiliao][ShareClean] 已剥离追踪参数: " + where);
++        }
++    }
++}
 diff --git a/app/src/main/java/com/shatyuka/zhiliao/hooks/Tag.java b/app/src/main/java/com/shatyuka/zhiliao/hooks/Tag.java
 index dc7797f..d7d1a26 100644
 --- a/app/src/main/java/com/shatyuka/zhiliao/hooks/Tag.java
@@ -1322,8 +4850,266 @@ index e7f3d7d..f168f18 100644
          }
      }
  }
+diff --git a/app/src/main/java/com/shatyuka/zhiliao/hooks/ZhihuPreference.java b/app/src/main/java/com/shatyuka/zhiliao/hooks/ZhihuPreference.java
+index 7af4f5f..3c2a1c8 100644
+--- a/app/src/main/java/com/shatyuka/zhiliao/hooks/ZhihuPreference.java
++++ b/app/src/main/java/com/shatyuka/zhiliao/hooks/ZhihuPreference.java
+@@ -492,6 +492,8 @@ public class ZhihuPreference implements IHook {
+                 setIcon.invoke(preference_status, Helper.modRes.getDrawable(R.drawable.ic_refresh));
+                 setIcon.invoke(findPreference.invoke(thisObject, "switch_mainswitch"), Helper.modRes.getDrawable(R.drawable.ic_toggle_on));
+                 setIcon.invoke(findPreference.invoke(thisObject, "switch_launchad"), Helper.modRes.getDrawable(R.drawable.ic_ad_units));
++                setIcon.invoke(findPreference.invoke(thisObject, "switch_floatad"), Helper.modRes.getDrawable(R.drawable.ic_ad_units));
++                setIcon.invoke(findPreference.invoke(thisObject, "switch_popupad"), Helper.modRes.getDrawable(R.drawable.ic_ad_units));
+                 setIcon.invoke(findPreference.invoke(thisObject, "switch_feedad"), Helper.modRes.getDrawable(R.drawable.ic_table_rows));
+                 setIcon.invoke(findPreference.invoke(thisObject, "switch_answerlistad"), Helper.modRes.getDrawable(R.drawable.ic_format_list));
+                 setIcon.invoke(findPreference.invoke(thisObject, "switch_commentad"), Helper.modRes.getDrawable(R.drawable.ic_comment));
+@@ -512,6 +514,8 @@ public class ZhihuPreference implements IHook {
+                 setIcon.invoke(switch_tag, Helper.modRes.getDrawable(R.drawable.ic_label));
+                 setIcon.invoke(findPreference.invoke(thisObject, "switch_statusbar"), Helper.modRes.getDrawable(R.drawable.ic_fullscreen));
+                 setIcon.invoke(findPreference.invoke(thisObject, "switch_fullscreen"), Helper.modRes.getDrawable(R.drawable.ic_fullscreen_exit));
++                setIcon.invoke(findPreference.invoke(thisObject, "switch_shareclean"), Helper.modRes.getDrawable(R.drawable.ic_share));
++                setIcon.invoke(findPreference.invoke(thisObject, "switch_copy_unlock"), Helper.modRes.getDrawable(R.drawable.ic_notes));
+                 setIcon.invoke(switch_thirdpartylogin, Helper.modRes.getDrawable(R.drawable.ic_login));
+                 setIcon.invoke(switch_autorefresh, Helper.modRes.getDrawable(R.drawable.ic_refresh));
+                 setIcon.invoke(switch_livebutton, Helper.modRes.getDrawable(R.drawable.ic_live_tv));
+@@ -529,6 +533,9 @@ public class ZhihuPreference implements IHook {
+                 setIcon.invoke(switch_horizontal, Helper.modRes.getDrawable(R.drawable.ic_swap_horiz));
+                 setIcon.invoke(findPreference.invoke(thisObject, "seekbar_sensitivity"), Helper.modRes.getDrawable(R.drawable.ic_bolt));
+                 setIcon.invoke(switch_nextanswer, Helper.modRes.getDrawable(R.drawable.ic_circle_down));
++                setIcon.invoke(findPreference.invoke(thisObject, "switch_filter_paid_recommend"), Helper.modRes.getDrawable(R.drawable.ic_vip));
++                setIcon.invoke(findPreference.invoke(thisObject, "switch_filter_paid_question"), Helper.modRes.getDrawable(R.drawable.ic_vip));
++                setIcon.invoke(findPreference.invoke(thisObject, "switch_filter_paid_browser"), Helper.modRes.getDrawable(R.drawable.ic_vip));
+                 setIcon.invoke(findPreference.invoke(thisObject, "edit_title"), Helper.regex_title != null ? Helper.modRes.getDrawable(R.drawable.ic_check) : Helper.modRes.getDrawable(R.drawable.ic_close));
+                 setIcon.invoke(findPreference.invoke(thisObject, "edit_author"), Helper.regex_author != null ? Helper.modRes.getDrawable(R.drawable.ic_check) : Helper.modRes.getDrawable(R.drawable.ic_close));
+                 setIcon.invoke(findPreference.invoke(thisObject, "edit_content"), Helper.regex_content != null ? Helper.modRes.getDrawable(R.drawable.ic_check) : Helper.modRes.getDrawable(R.drawable.ic_close));
+diff --git a/app/src/main/res/xml/preferences_zhihu.xml b/app/src/main/res/xml/preferences_zhihu.xml
+index c2b830c..e87eb16 100644
+--- a/app/src/main/res/xml/preferences_zhihu.xml
++++ b/app/src/main/res/xml/preferences_zhihu.xml
+@@ -27,6 +27,18 @@
+             android:key="switch_launchad"
+             android:title="去启动页广告"
+             android:summary="去除启动页全屏广告"/>
++        <com.zhihu.android.app.ui.widget.SwitchPreference
++            android:defaultValue="true"
++            android:dependency="switch_mainswitch"
++            android:key="switch_floatad"
++            android:title="去悬浮与彩蛋广告"
++            android:summary="去除首页/二屏浮层图、右下角彩蛋及视频推广挂件"/>
++        <com.zhihu.android.app.ui.widget.SwitchPreference
++            android:defaultValue="true"
++            android:dependency="switch_mainswitch"
++            android:key="switch_popupad"
++            android:title="去透明视频弹窗广告"
++            android:summary="去除启动与搜索页覆盖全屏的透明视频推广弹窗"/>
+         <com.zhihu.android.app.ui.widget.SwitchPreference
+             android:defaultValue="true"
+             android:dependency="switch_mainswitch"
+@@ -144,11 +156,23 @@
+             android:title="状态栏沉浸"
+             android:summary="沉浸式状态栏"/>
+         <com.zhihu.android.app.ui.widget.SwitchPreference
+-            android:defaultValue="false"
++            android:defaultValue="true"
+             android:dependency="switch_mainswitch"
+             android:key="switch_fullscreen"
+             android:title="禁止进入全屏模式"
+-            android:summary="看看时间"/>
++            android:summary="禁止自动及滑动进入清屏全屏，保留状态栏与顶栏"/>
++        <com.zhihu.android.app.ui.widget.SwitchPreference
++            android:defaultValue="true"
++            android:dependency="switch_mainswitch"
++            android:key="switch_shareclean"
++            android:title="净化分享与复制链接"
++            android:summary="去除 utm_* / share_code 等追踪参数并本地生成分享二维码"/>
++        <com.zhihu.android.app.ui.widget.SwitchPreference
++            android:defaultValue="true"
++            android:dependency="switch_mainswitch"
++            android:key="switch_copy_unlock"
++            android:title="解锁回答与文章全文复制"
++            android:summary="恢复长按选区/复制全文菜单并消除滚动时选择栏闪烁"/>
+         <com.zhihu.android.app.ui.widget.SwitchPreference
+             android:defaultValue="false"
+             android:dependency="switch_mainswitch"
+@@ -272,6 +296,24 @@
+             android:summary="多余的按钮"/>
+     </PreferenceCategory>
+     <PreferenceCategory android:title="自定义过滤" android:key="category_filter">
++        <com.zhihu.android.app.ui.widget.SwitchPreference
++            android:defaultValue="true"
++            android:dependency="switch_mainswitch"
++            android:key="switch_filter_paid_recommend"
++            android:title="过滤推荐流盐选回答"
++            android:summary="过滤首页推荐流中带付费/盐选标记的回答，整页过滤自动续翻"/>
++        <com.zhihu.android.app.ui.widget.SwitchPreference
++            android:defaultValue="true"
++            android:dependency="switch_mainswitch"
++            android:key="switch_filter_paid_question"
++            android:title="过滤问题列表盐选回答"
++            android:summary="过滤问题回答列表中的盐选、会员付费回答"/>
++        <com.zhihu.android.app.ui.widget.SwitchPreference
++            android:defaultValue="true"
++            android:dependency="switch_mainswitch"
++            android:key="switch_filter_paid_browser"
++            android:title="过滤浏览流盐选回答"
++            android:summary="保留主动打开的回答，仅过滤连续浏览流后续的盐选付费回答"/>
+         <EditTextPreference
+             android:dependency="switch_mainswitch"
+             android:key="edit_title"
+diff --git a/app/src/test/java/com/shatyuka/zhiliao/hooks/PremiumFilterTest.java b/app/src/test/java/com/shatyuka/zhiliao/hooks/PremiumFilterTest.java
+new file mode 100644
+index 0000000..1aac52c
+--- /dev/null
++++ b/app/src/test/java/com/shatyuka/zhiliao/hooks/PremiumFilterTest.java
+@@ -0,0 +1,44 @@
++package com.shatyuka.zhiliao.hooks;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertFalse;
++import static org.junit.Assert.assertSame;
++import static org.junit.Assert.assertTrue;
++
++import org.junit.Test;
++
++import java.util.Arrays;
++import java.util.List;
++
++public class PremiumFilterTest {
++
++    @Test
++    public void identifyPaidAnswersByMetadataOnly() {
++        assertTrue(PremiumFilterPolicy.paidAnswer("paid", null));
++        assertTrue(PremiumFilterPolicy.paidAnswer("normal", "选自盐选专栏"));
++        assertFalse(PremiumFilterPolicy.paidAnswer("normal", "优质回答"));
++        assertFalse(PremiumFilterPolicy.paidAnswer(null, null));
++    }
++
++    @Test
++    public void identifyPaidShortContentStrictly() {
++        assertTrue(PremiumFilterPolicy.paidShortContent("answer", "paid"));
++        assertFalse(PremiumFilterPolicy.paidShortContent("answer", "normal"));
++        assertFalse(PremiumFilterPolicy.paidShortContent("article", "paid"));
++        assertFalse(PremiumFilterPolicy.paidShortContent(null, "paid"));
++    }
++
++    @Test
++    public void filterPreservesSourceReferenceWhenNothingRemoved() {
++        List<String> source = Arrays.asList("free1", "free2");
++        List<String> kept = PremiumFilterPolicy.filter(source, s -> s.startsWith("paid"));
++        assertSame(source, kept);
++    }
++
++    @Test
++    public void filterRemovesPaidItemsAndPreservesOrder() {
++        List<String> source = Arrays.asList("free1", "paid1", "free2", "paid2", "free3");
++        List<String> kept = PremiumFilterPolicy.filter(source, s -> s.startsWith("paid"));
++        assertEquals(Arrays.asList("free1", "free2", "free3"), kept);
++    }
++}
+diff --git a/app/src/test/java/com/shatyuka/zhiliao/hooks/ShareCleanTest.java b/app/src/test/java/com/shatyuka/zhiliao/hooks/ShareCleanTest.java
+new file mode 100644
+index 0000000..dbbe730
+--- /dev/null
++++ b/app/src/test/java/com/shatyuka/zhiliao/hooks/ShareCleanTest.java
+@@ -0,0 +1,96 @@
++package com.shatyuka.zhiliao.hooks;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertFalse;
++import static org.junit.Assert.assertTrue;
++
++import org.junit.Test;
++
++public class ShareCleanTest {
++
++    @Test
++    public void stripUtmAndShareCodeFromAnswerUrl() {
++        String raw = "https://www.zhihu.com/question/123456/answer/789012"
++                + "?utm_psn=185001234567890&share_code=AbCdEfGh1234&utm_oi=987654321"
++                + "&utm_source=wechat_session&utm_medium=social&utm_division=hot";
++        assertEquals(
++                "https://www.zhihu.com/question/123456/answer/789012",
++                ShareClean.cleanUrl(raw)
++        );
++    }
++
++    @Test
++    public void preserveBusinessParamsAndFragment() {
++        String raw = "https://www.zhihu.com/question/42/answer/99"
++                + "?q=kotlin&utm_psn=abc&comment_id=777&share_code=xyz&s_s_i=1&s_r=2#comment-777";
++        assertEquals(
++                "https://www.zhihu.com/question/42/answer/99?q=kotlin&comment_id=777#comment-777",
++                ShareClean.cleanUrl(raw)
++        );
++    }
++
++    @Test
++    public void preserveFragmentWhenAllQueryParamsRemoved() {
++        String raw = "https://zhuanlan.zhihu.com/p/654321?utm_id=0&utm_oi=12345#section-2";
++        assertEquals(
++                "https://zhuanlan.zhihu.com/p/654321#section-2",
++                ShareClean.cleanUrl(raw)
++        );
++    }
++
++    @Test
++    public void unwrapRedirectAndStripNestedTracking() {
++        String raw = "https://link.zhihu.com/?target=https%3A%2F%2Fwww.zhihu.com%2Fquestion%2F100%3Futm_psn%3D999%26comment_id%3D88";
++        assertEquals(
++                "https://www.zhihu.com/question/100?comment_id=88",
++                ShareClean.cleanUrl(raw)
++        );
++
++        String shortRedirect = "https://s.zhihu.com/r?a=1&target=https%3A%2F%2Fzhuanlan.zhihu.com%2Fp%2F333%3Fshare_code%3Dabc%26utm_source%3Dqq";
++        assertEquals(
++                "https://zhuanlan.zhihu.com/p/333",
++                ShareClean.cleanUrl(shortRedirect)
++        );
++    }
++
++    @Test
++    public void cleanMixedChineseShareCopyWithoutCorruptingSurroundingText() {
++        String raw = "如何看待某事件？ - 张三的回答 - 知乎\n"
++                + "https://www.zhihu.com/question/111/answer/222?utm_psn=abc&share_code=xyz&utm_oi=555\n"
++                + "外链不动：https://example.com/page?utm_source=keep_non_zhihu";
++        String expected = "如何看待某事件？ - 张三的回答 - 知乎\n"
++                + "https://www.zhihu.com/question/111/answer/222\n"
++                + "外链不动：https://example.com/page?utm_source=keep_non_zhihu";
++        assertEquals(expected, ShareClean.cleanShareText(raw));
++    }
++
++    @Test
++    public void cleanPercentEncodedParamNamesAndRelativeMiniProgramPath() {
++        String encoded = "https://www.zhihu.com/question/55?%75%74%6d%5f%70%73%6e=123&%73%68%61%72%65%5f%63%6f%64%65=abc&ok=1";
++        assertEquals("https://www.zhihu.com/question/55?ok=1", ShareClean.cleanUrl(encoded));
++
++        String miniPath = "pages/answer/answer?id=999&utm_psn=secret&share_code=tok";
++        assertEquals("pages/answer/answer?id=999", ShareClean.stripTracking(miniPath));
++    }
++
++    @Test
++    public void cleanQrApiFallbackContentParam() {
++        String qr = "https://api.zhihu.com/image_share/qrcode?size=138"
++                + "&content=https%3A%2F%2Fwww.zhihu.com%2Fquestion%2F1%3Futm_psn%3D123%26share_code%3Dabc"
++                + "&fill_color=%23000000";
++        String cleaned = ShareClean.cleanQrContentParam(qr);
++        assertTrue(cleaned.contains("content=https%3A%2F%2Fwww.zhihu.com%2Fquestion%2F1"));
++        assertFalse(cleaned.contains("utm_psn"));
++        assertFalse(cleaned.contains("share_code"));
++        assertTrue(cleaned.contains("size=138"));
++    }
++
++    @Test
++    public void cleanTextWithPunctuationBoundariesAndEmptyQuery() {
++        String raw = "（看这里：https://www.zhihu.com/pin/999?utm_source=copy&utm_oi=123）";
++        assertEquals("（看这里：https://www.zhihu.com/pin/999）", ShareClean.cleanShareText(raw));
++
++        assertEquals("https://www.zhihu.com/pin/999", ShareClean.cleanUrl("https://www.zhihu.com/pin/999?"));
++        assertEquals("https://www.zhihu.com/pin/999?a=1", ShareClean.cleanUrl("https://www.zhihu.com/pin/999?&&a=1&utm_psn=x&"));
++    }
++}
 diff --git a/gradle.properties b/gradle.properties
-index d54d04c..672403a 100644
+index d54d04c..7ea96c1 100644
 --- a/gradle.properties
 +++ b/gradle.properties
 @@ -17,5 +17,5 @@ org.gradle.configuration-cache=true
@@ -1332,5 +5118,5 @@ index d54d04c..672403a 100644
  # org.gradle.parallel=true
 -appVerName=26.02.03
 -appVerCode=202602030
-+appVerName=26.02.03-adapt1
-+appVerCode=202602031
++appVerName=26.02.03-adapt3
++appVerCode=202602033

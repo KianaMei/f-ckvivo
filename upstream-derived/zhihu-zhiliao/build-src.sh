@@ -8,6 +8,12 @@ repo_root=$(CDPATH= cd -- "$project_dir/../.." && pwd)
 . "$repo_root/shared/build-lib.sh"
 
 init_repo_env "$repo_root"
+if [ ! -d "$FORKS_DIR/zhiliao" ] && [ -d "$repo_root/../fuckmyphone-cache/forks/zhiliao" ]; then
+  FORKS_DIR=$(CDPATH= cd -- "$repo_root/../fuckmyphone-cache/forks" && pwd)
+fi
+if [ ! -d "$LAB_CACHE/hosts" ] && [ -d "$repo_root/../fuckmyphone-cache/cache/hosts" ]; then
+  LAB_CACHE=$(CDPATH= cd -- "$repo_root/../fuckmyphone-cache/cache" && pwd)
+fi
 detect_toolchain 0
 
 src="$FORKS_DIR/zhiliao"
@@ -64,7 +70,7 @@ fi
 # 构建 Release APK
 cd "$src"
 ks_path=$(w "$keystore" | sed 's/\\/\//g')
-./gradlew :app:assembleRelease --no-daemon \
+./gradlew :app:assembleRelease --daemon \
   -PreleaseStoreFile="$ks_path" \
   -PreleaseStorePassword=zhiliao \
   -PreleaseKeyAlias=zhiliao \
