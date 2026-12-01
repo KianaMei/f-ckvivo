@@ -19,6 +19,7 @@ import io.github.nuke.oss.app.tiktok.feature.feed.VideoBottomInfo
 import io.github.nuke.oss.app.tiktok.sdk.feed.FeedEvents
 import io.github.nuke.oss.app.tiktok.feature.general.BlockNotificationPrompts
 import io.github.nuke.oss.app.tiktok.query.DownloadQueries
+import io.github.nuke.oss.app.tiktok.query.FeedQueries
 import io.github.nuke.oss.app.tiktok.query.PermissionQueries
 import io.github.nuke.oss.app.tiktok.query.ViewQueries
 import io.github.nuke.oss.app.tiktok.sdk.media.ImageFolder
@@ -142,11 +143,30 @@ class MediaFeaturesTest : HookHarness() {
     }
 
     class ListenFilter { fun accept(aweme: Any?, scene: String?): Boolean = false }
+    class ListenCopyrightGate { fun hasCopyrightCheck(): Boolean = true }
 
-    @Test fun `the listen filter always accepts`() {
+    @Test fun `the listen filter accepts non-null posts, keeps null rejected, and disables the copyright gate`() {
+        val accept = method(ListenFilter::class.java, "accept", Any::class.java, String::class.java)
+        val gate = method(ListenCopyrightGate::class.java, "hasCopyrightCheck")
+        val feature = BypassListenFilter(
+            resolver(
+                DownloadQueries.LISTEN_FILTER to listOf(accept),
+                FeedQueries.COPYRIGHT_GATE to listOf(gate),
+            ),
+            loader,
+        )
+        assertFalse(feature.unusable(listOf(FeedQueries.COPYRIGHT_GATE)))
+        assertTrue(feature.unusable(listOf(DownloadQueries.LISTEN_FILTER)))
+        enable(feature)
+        assertEquals(true, backend.call(accept, ListenFilter(), Aweme(null), "x"))
+        assertEquals(false, backend.call(accept, ListenFilter(), null, "x"))
+        assertEquals(false, backend.call(gate, ListenCopyrightGate()))
+    }
+
+    @Test fun `the listen filter still installs when copyright gate is absent`() {
         val accept = method(ListenFilter::class.java, "accept", Any::class.java, String::class.java)
         enable(BypassListenFilter(resolver(DownloadQueries.LISTEN_FILTER to listOf(accept)), loader))
-        assertEquals(true, backend.call(accept, ListenFilter(), null, "x"))
+        assertEquals(true, backend.call(accept, ListenFilter(), Aweme(null), "x"))
     }
 
     enum class Kind { DOWNLOAD, DUET }

@@ -50,8 +50,10 @@ class DownloadVideoWithNameTest : HookHarness() {
         @JvmField var video: Video? = null,
         @JvmField var images: List<Any>? = null,
         @JvmField var storyInteractiveLabel: String? = null,
+        private val storyFlag: Boolean = false,
     ) {
         fun getVideo(): Video? = video
+        fun isStory(): Boolean = storyFlag
     }
 
     class Panel(@JvmField var post: Aweme?) {
@@ -192,6 +194,22 @@ class DownloadVideoWithNameTest : HookHarness() {
         assertEquals("alice_42", saved.name)
         assertEquals(ImageFolder.VIDEO, saved.folder)
         assertEquals(listOf("https://v/primary.mp4", "https://v/mirror.mp4"), saved.urls)
+    }
+
+    @Test fun `a story post flagged by isStory also gets the story download entry without label text`() {
+        val files = RecordingMediaFiles()
+        enable(feature(files, "template" to "#author#_#aid#"))
+        val storyOnly = Aweme(
+            author = Author("alice"), desc = "story25", aweme_id = "77",
+            video = Video(Address(listOf("https://v/story25.mp4"))),
+            storyFlag = true,
+        )
+        val action = checkNotNull(storyActionFor(storyOnly))
+        assertTrue(action("host"))
+        assertTrue(queue.awaitIdle())
+        val saved = files.saved.single()
+        assertEquals("alice_77", saved.name)
+        assertEquals(listOf("https://v/story25.mp4"), saved.urls)
     }
 
     @Test fun `a time limited story without media does not queue a download`() {

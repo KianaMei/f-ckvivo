@@ -4,10 +4,12 @@ import io.github.nuke.oss.app.shared.dex.DexQueries
 import io.github.nuke.oss.app.shared.dex.DexQuery
 import io.github.nuke.oss.app.shared.dex.field
 import io.github.nuke.oss.app.shared.dex.method
+import io.github.nuke.oss.app.shared.dex.uniqueClass
 import io.github.nuke.oss.app.shared.dex.uniqueField
 import io.github.nuke.oss.app.shared.dex.uniqueMethod
 import java.lang.reflect.Modifier
 import org.luckypray.dexkit.DexKitBridge
+import org.luckypray.dexkit.query.enums.UsingType
 import org.luckypray.dexkit.query.matchers.MethodMatcher
 
 // Dex queries for downloading and saving media (videos, image sets, comment media), located the same way as
@@ -301,4 +303,109 @@ internal object DownloadQueries {
     val LISTEN_FILTER = method {
         matcher { returnType = "boolean"; paramTypes(AWEME, "java.lang.String"); usingEqStrings("listen_video_status") }
     }
+
+    // Story25 (in-today-publish / 24h limited story) native save-to-album unfiltering.
+    // The enum declaring long-press / share panel module IDs (obfuscated under R8 on 41.2, e.g. X.0yJA); its single
+    // no-arg String method returns each constant's wire key (DOWNLOAD -> "download").
+    val LPP_CONFIG_MODULE_ID_GET_ID = DexQuery { bridge ->
+        val enumClass = bridge.uniqueClass {
+            matcher {
+                superClass = "java.lang.Enum"
+                usingEqStrings("block_post", "dislike", "download", "2_story")
+            }
+        }
+        bridge.uniqueMethod {
+            searchClasses = listOf(enumClass)
+            matcher {
+                paramCount = 0
+                returnType = "java.lang.String"
+            }
+        }
+    }
+
+    // SharePanelFuncConfig's func_config getter (excluding SharePanelFuncConfigDiff, which also carries base_conf).
+    val SHARE_PANEL_FUNC_CONFIG = DexQuery { bridge ->
+        val candidates = bridge.findField {
+            matcher {
+                type = "java.util.List"
+                annotations { add { type = SERIALIZED; usingEqStrings("func_config") } }
+            }
+        }.filter { field ->
+            field.declaredClass.fields.none { sibling ->
+                sibling.annotations.any { annotation ->
+                    annotation.typeName == SERIALIZED && annotation.elements.any { it.value.stringValue() == "base_conf" }
+                }
+            }
+        }
+        check(candidates.size == 1) { "expected one func_config field, found ${candidates.size}" }
+        val field = candidates.single()
+        bridge.uniqueMethod {
+            searchClasses = listOf(field.declaredClass)
+            matcher {
+                paramCount = 0
+                returnType = "java.util.List"
+                usingFields {
+                    add {
+                        descriptor = field.descriptor
+                        usingType = UsingType.Read
+                    }
+                }
+            }
+        }
+    }
+
+    // SharePanelLine's Parcelable list of SharePanelBtn entries (@SerializedName("line")).
+    val SHARE_PANEL_LINE_FIELD = DexQuery { bridge ->
+        val candidates = bridge.findField {
+            matcher {
+                declaredClass { interfaces { add { className = "android.os.Parcelable" } } }
+                type = "java.util.List"
+                annotations { add { type = SERIALIZED; usingEqStrings("line") } }
+            }
+        }
+        val chosen = candidates.singleOrNull()
+            ?: candidates.singleOrNull { it.declaredClassName.endsWith(".SharePanelLine") }
+            ?: error("expected one SharePanelLine field, found ${candidates.size}: " + candidates.take(8).joinToString { it.descriptor })
+        chosen.descriptor
+    }
+
+    // SharePanelBtn's Parcelable key field (@SerializedName("key") beside @SerializedName("light_icon_url")).
+    val SHARE_PANEL_BTN_KEY_FIELD = field {
+        matcher {
+            declaredClass {
+                interfaces { add { className = "android.os.Parcelable" } }
+                fields { add { annotations { add { type = SERIALIZED; usingEqStrings("light_icon_url") } } } }
+            }
+            type = "java.lang.String"
+            annotations { add { type = SERIALIZED; usingEqStrings("key") } }
+        }
+    }
+
+    private fun storyPanelListGetter(serialized: String) = DexQuery { bridge ->
+        val candidates = bridge.findField {
+            matcher {
+                type = "java.util.List"
+                annotations { add { type = SERIALIZED; usingEqStrings(serialized) } }
+            }
+        }
+        check(candidates.size == 1) { "expected one $serialized field, found ${candidates.size}" }
+        val field = candidates.single()
+        bridge.uniqueMethod {
+            searchClasses = listOf(field.declaredClass)
+            matcher {
+                paramCount = 0
+                returnType = "java.util.List"
+                usingFields {
+                    add {
+                        descriptor = field.descriptor
+                        usingType = UsingType.Read
+                    }
+                }
+            }
+        }
+    }
+
+    val STORY25_OTHER_WHITE_LIST = storyPanelListGetter("other_function_white_list")
+    val STORY25_SELF_WHITE_LIST = storyPanelListGetter("self_function_white_list")
+    val STORY25_SELF_OUT_OF_TTL_BLACK_LIST = storyPanelListGetter("self_out_of_ttl_function_black_list")
 }

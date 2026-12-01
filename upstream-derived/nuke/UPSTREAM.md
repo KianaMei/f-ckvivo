@@ -120,6 +120,12 @@
 | `feature/playback/ProgressTime.kt`、`injector/AndroidProgressLabel.kt` | 结合 `Foreground` 切页/失焦监听与 `SeekBar` 离屏视口裁剪检测（`isSeekBarVisiblyOnScreen` + `OnPreDrawListener` + `OnAttachStateChangeListener`），从首页视频进博主主页（`UserProfileActivity` 或横滑主页）或切 Tab 时立刻隐藏底部时间、拦截迟到进度回调、回到视频自动恢复 | 吸收 Doula 2.1.1 修复进博主主页后底部残留原视频播放时间 |
 | `test/.../FusionHardeningTest.kt`（新）、`test/.../FakeHostUi.kt` | 新增 19 条定向单测覆盖 AOT 面板/Pager 兜底、池化引擎回调归属、宽屏居中判定、失焦/翻页/时钟自愈、评论区连播守卫、GIF/动图 WebP 保留、可用空间校验、普通视频防误判及 `ProgressTime` 离页清理；全量 31 套件 302 条定向单测 0 失败 | 0.1.24 融合加固与既有 20+ 本地功能零回归验收 |
 | `build.gradle.kts`、`apps/module/build.gradle.kts`、`module.prop` | 升版至 `0.1.24` / `versionCode 28` | 三处版本号同步对齐，升级自动解锁重试历史失败记录 |
+| `query/DownloadQueries.kt` | 新增 7 条经抖音 41.2.0 全量 57 DEX 实测唯一命中的查询：`LPP_CONFIG_MODULE_ID_GET_ID`（`X.0yJA.getId`）、`SHARE_PANEL_FUNC_CONFIG`（`SharePanelFuncConfig.LJ`，排除 `SharePanelFuncConfigDiff`）、`SHARE_PANEL_LINE_FIELD` / `SHARE_PANEL_BTN_KEY_FIELD`（按 `@SerializedName` 适配 R8 混淆字段）及 `STORY25_OTHER_WHITE_LIST` / `STORY25_SELF_WHITE_LIST` / `STORY25_SELF_OUT_OF_TTL_BLACK_LIST`（`X.0xaw.LIZ/LIZIZ/LIZJ`） | 为限时日常原厂保存解限提供稳健 DexKit 锚点 |
+| `feature/feed/CommentMediaSave.kt` | 加固 `BypassListenFilter`：增加首参 `Aweme != null` 判空保护，并 fail-open 附加挂钩 `FeedQueries.COPYRIGHT_GATE`（`bg_play_have_copyright`）返回 `false` | 吸收抖柚 DouyinEnhancer `ListenAwemeFilterHooker` 并补齐 41.2.0 听抖音无版权弹窗门禁，独立开启即可免版权限制 |
+| `feature/feed/UnfilterStoryDownload.kt`（新）、`feature/feed/DownloadVideoWithName.kt` | 新增 `@HookEntry` 功能 `UnfilterStoryDownload`：不可变列表安全向 `SharePanelFuncConfig` 补入 `"download"` 按钮行、向 Story25 他人/本人白名单补入下载项并从超期黑名单移除；同步补强 `StoryDownloadMenu` 以 `aweme.isStory() == true` 作为 `storyInteractiveLabel == "限时日常"` 兜底 | 吸收抖柚 DouyinEnhancer `InTodayPublishDownloadUnfilterHooker`，解除限时日常原厂保存入口与自有保存兜底限制 |
+| `ui/hostsettings/HostFeatureLabels.kt`、`values*/host_settings_strings.xml` | 在 `FeatureCategory.SHARING` 注册 `UnfilterStoryDownload` 中英文案，并更新 `BypassListenFilter` 说明 | 设置页可见可配 |
+| `test/.../UnfilterStoryDownloadTest.kt`（新）、`MediaFeaturesTest.kt`、`DownloadVideoWithNameTest.kt` | 新增/扩充 10+ 条单测覆盖不可变列表插入、去重、R8 枚举解析、白/黑名单与降级、`BypassListenFilter` 判空/版权门禁与 `isStory()` 兜底；10 组定向与回归套件 117/117 通过 | 0.1.25 新功能与回归验收 |
+| `build.gradle.kts`、`apps/module/build.gradle.kts`、`module.prop` | 升版至 `0.1.25` / `versionCode 29` | 三处版本号同步对齐，触发跨版本解锁重试历史失败记录 |
 
 ## 约定
 

@@ -683,6 +683,8 @@
     <string name="host_feature_block_notification_prompts_description">Closes the guide that asks for notification permission and the separate system request, without changing any permission. Requests that also ask for other permissions are left alone.</string>
     <string name="host_feature_allow_feed_downloads">Lift download limits</string>
     <string name="host_feature_allow_feed_downloads_description">Turns on the host\'s download action by lifting the local download permission checks.</string>
+    <string name="host_feature_unfilter_story_download">Lift story panel download filter</string>
+    <string name="host_feature_unfilter_story_download_description">Restores the native save-to-album button on 24-hour story (in-today-publish) share and long-press panels, including self and expired story lists. Pair with Lift download limits.</string>
     <string name="host_analytics_loading">Reading the local database…</string>
     <string name="host_analytics_empty">Nothing recorded yet. Turn this feature on and restart Douyin.</string>
     <string name="host_analytics_today">Today: %1$d videos, %2$s visible</string>
@@ -705,7 +707,7 @@
     <string name="host_feature_save_comment_emoji">Save comment stickers</string>
     <string name="host_feature_save_comment_emoji_description">Adds a save-to-gallery entry to sticker comments. The real format is detected and video stickers become GIFs.</string>
     <string name="host_feature_bypass_listen_filter">Lift the Listen to Douyin filter</string>
-    <string name="host_feature_bypass_listen_filter_description">Skips the local content filter of Listen to Douyin. Whether a video is available there is still the host\'s decision.</string>
+    <string name="host_feature_bypass_listen_filter_description">Skips the local content filter and copyright restriction gate of Listen to Douyin. Whether a video is available there is still the host\'s decision.</string>
     <string name="host_feature_long_press_copy">Long-press to copy text</string>
     <string name="host_feature_long_press_copy_description">Copies comments, profile signatures and video captions on a long press. Pick which ones below.</string>
     <string name="host_feature_random_location_gradient">Random location gradient</string>

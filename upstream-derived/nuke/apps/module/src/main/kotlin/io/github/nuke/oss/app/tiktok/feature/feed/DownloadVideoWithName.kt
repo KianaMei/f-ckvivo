@@ -74,7 +74,7 @@ internal class DownloadVideoWithName(
         })
         val storyReady = installEntry("story") {
             storyMenu.install(scope) { aweme ->
-                if (text(aweme) { storyLabel.of(it)?.get(it) } != LIMITED_STORY_LABEL) null
+                if (!isLimitedStory(aweme)) null
                 else { context -> enqueue(context, aweme, play) }
             }
         }
@@ -213,6 +213,11 @@ internal class DownloadVideoWithName(
             logger.log("feature=$id save_failed ${error.javaClass.simpleName}: ${error.message}")
             throw error
         }
+    }
+
+    private fun isLimitedStory(aweme: Any): Boolean {
+        if (text(aweme) { storyLabel.of(it)?.get(it) } == LIMITED_STORY_LABEL) return true
+        return runCatching { aweme.callByName("isStory") == true }.getOrDefault(false)
     }
 
     private fun text(value: Any?, read: (Any) -> Any?): String {

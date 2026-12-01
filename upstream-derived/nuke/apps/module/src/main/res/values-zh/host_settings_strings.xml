@@ -682,6 +682,8 @@
     <string name="host_feature_block_notification_prompts_description">屏蔽索要通知权限的引导弹窗及独立系统授权请求，不修改已有授权。同时申请其他权限的请求保持原样。</string>
     <string name="host_feature_allow_feed_downloads">解除本地下载限制</string>
     <string name="host_feature_allow_feed_downloads_description">启用宿主下载操作，解除本地下载权限判断。</string>
+    <string name="host_feature_unfilter_story_download">解除限时日常保存限制</string>
+    <string name="host_feature_unfilter_story_download_description">解除限时日常（24小时日常）原厂分享与长按面板的「保存本地」按钮过滤，并同步放行自身日常及过期日常名单。建议配合「解除本地下载限制」使用。</string>
     <string name="host_analytics_loading">正在读取本地数据库…</string>
     <string name="host_analytics_empty">还没有记录。打开这个功能并重启抖音后才会开始统计。</string>
     <string name="host_analytics_today">今天：%1$d 条，可见 %2$s</string>
@@ -704,7 +706,7 @@
     <string name="host_feature_save_comment_emoji">保存评论表情</string>
     <string name="host_feature_save_comment_emoji_description">为表情评论显示保存到相册，识别真实格式，视频表情转换为 GIF。</string>
     <string name="host_feature_bypass_listen_filter">解除听抖音内容过滤</string>
-    <string name="host_feature_bypass_listen_filter_description">跳过听抖音本地内容过滤，服务端可用性仍由宿主决定。</string>
+    <string name="host_feature_bypass_listen_filter_description">跳过听抖音本地内容过滤并解除听抖音版权限制拦截（含无版权不可听提示），服务端可用性仍由宿主决定。</string>
     <string name="host_feature_long_press_copy">长按复制文本</string>
     <string name="host_feature_long_press_copy_description">长按复制评论、个人简介和视频文案，可分别选择。</string>
     <string name="host_feature_random_location_gradient">属地随机渐变</string>

@@ -3,6 +3,7 @@ package io.github.nuke.oss.app.tiktok.feature.feed
 import io.github.nuke.oss.R
 import io.github.nuke.oss.app.shared.activity.HostPrompts
 import io.github.nuke.oss.app.shared.data.MiniJson
+import io.github.nuke.oss.app.shared.dex.DexQuery
 import io.github.nuke.oss.app.shared.dex.DexResolver
 import io.github.nuke.oss.app.shared.dex.UsesDexQueries
 import io.github.nuke.oss.app.shared.dex.fields
@@ -15,6 +16,7 @@ import io.github.nuke.oss.app.tiktok.feature.TikTokFeatureServices
 import io.github.nuke.oss.app.tiktok.feature.chat.BackgroundRunner
 import io.github.nuke.oss.app.tiktok.feature.chat.threadRunner
 import io.github.nuke.oss.app.tiktok.query.DownloadQueries
+import io.github.nuke.oss.app.tiktok.query.FeedQueries
 import io.github.nuke.oss.app.shared.media.SaveNotification
 import io.github.nuke.oss.app.tiktok.sdk.media.MediaFiles
 import io.github.nuke.oss.app.tiktok.sdk.media.mediaUrls
@@ -167,18 +169,30 @@ internal fun mediaUrlList(model: Any?): List<String> {
     return list?.filterIsInstance<String>().orEmpty()
 }
 
-// Lets the "Listen to Douyin" feed through: the local content filter always accepts, and whether a video is available
-// there is still the host's decision on the server.
+// Lets the "Listen to Douyin" feed through: the local content filter accepts non-null Aweme entries, and the
+// bg_play_have_copyright gate (which also drives Listen-to-Douyin's listen_video_status rejection and no-copyright
+// popup on 41.2+) is bypassed fail-open even when AllowUncopyrightedBackgroundPlay is off.
 @HookEntry
 internal class BypassListenFilter(private val resolver: DexResolver, private val hostClassLoader: ClassLoader) : RuntimeFeature, UsesDexQueries {
     override val id = "BypassListenFilter"
-    override val dexQueries = listOf(DownloadQueries.LISTEN_FILTER)
+    override val dexQueries = listOf(DownloadQueries.LISTEN_FILTER, FeedQueries.COPYRIGHT_GATE)
+    override fun unusable(missing: List<DexQuery>) = DownloadQueries.LISTEN_FILTER in missing
 
     override fun install(scope: FeatureScope) {
         val filter = resolver.methods(hostClassLoader, DownloadQueries.LISTEN_FILTER).single().apply { isAccessible = true }
         scope.hooks.install(filter, HookSpec(id = "Accept", requiredCapabilities = setOf(HookCapability.OUTCOME_REWRITE), after = { call ->
-            if (call.outcome is CallOutcome.Returned) call.returnValue(true)
+            val outcome = call.outcome as? CallOutcome.Returned ?: return@HookSpec
+            if (outcome.value != true && call.argument(0) != null) call.returnValue(true)
         }))
+        val copyrightGate = runCatching { resolver.methods(hostClassLoader, FeedQueries.COPYRIGHT_GATE).single() }.getOrNull()
+        if (copyrightGate != null && copyrightGate.returnType == Boolean::class.javaPrimitiveType) {
+            copyrightGate.isAccessible = true
+            scope.hooks.install(copyrightGate, HookSpec(
+                id = "ListenCopyrightGate",
+                requiredCapabilities = setOf(HookCapability.OUTCOME_REWRITE),
+                after = { call -> if (call.outcome is CallOutcome.Returned) call.returnValue(false) },
+            ))
+        }
     }
 
     companion object : TikTokFeature {
