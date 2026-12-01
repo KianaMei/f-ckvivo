@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="dev.ganvivo.vivoworkbench"
-    android:versionCode="15"
-    android:versionName="0.4.3">
+    android:versionCode="16"
+    android:versionName="0.4.4">
 
     <uses-sdk
         android:minSdkVersion="30"
@@ -23,7 +23,7 @@
             android:value="true" />
         <meta-data
             android:name="xposeddescription"
-            android:value="OriginOS 7 五合一交互工具箱：原子工作台/外屏四分屏/扇形最近任务 + 小窗无极调比例 + 纯净三指截屏 + 文件库动作栏扩展 + vivo输入法Pro增强（零 system_server）" />
+            android:value="OriginOS 7 六合一交互工具箱：原子工作台/外屏四分屏/扇形与内屏堆叠 + 跨页自动回图标/深层文件夹定位 + 小窗无极调比例 + 纯净三指截屏 + 文件库动作栏扩展 + vivo输入法Pro增强（零 system_server）" />
         <meta-data
             android:name="xposedminversion"
             android:value="102" />

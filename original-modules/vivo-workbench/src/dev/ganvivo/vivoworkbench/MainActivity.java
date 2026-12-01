@@ -34,7 +34,7 @@ import java.util.function.Consumer;
  * OriginOS 交互工具箱控制面板（无危险权限、不写外部文件）。
  * 1. 提供一键添加控制中心「打开工作台」磁贴按钮；
  * 2. 提供二次确认保护的「作用域管理（需 Root）」精确 PID 重启卡片（启动期绝不调用 su）；
- * 3. 展示 5 大合体模块的实时开关状态与作用域清单；授权 WRITE_SECURE_SETTINGS 后可直接点击切换。
+ * 3. 展示 6 大合体模块的实时开关状态与作用域清单；授权 WRITE_SECURE_SETTINGS 后可直接点击切换。
  */
 public final class MainActivity extends Activity {
 
@@ -67,7 +67,7 @@ public final class MainActivity extends Activity {
                 == PackageManager.PERMISSION_GRANTED;
 
         TextView sub = new TextView(this);
-        sub.setText("五合一轻量 OriginOS 系统微调 · 零 system_server 作用域 · "
+        sub.setText("六合一轻量 OriginOS 系统微调 · 零 system_server 作用域 · "
                 + (canWrite ? "应用内开关已就绪" : "只读状态（授权 WRITE_SECURE_SETTINGS 可直切）"));
         sub.setTextColor(Color.parseColor(canWrite ? "#34D399" : "#93C5FD"));
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
@@ -129,6 +129,8 @@ public final class MainActivity extends Activity {
                 "作用域：com.vivo.ai.ime.nex 仅主进程（支持 3.9.5.2611252 / 3.9.5.2611202 / 3.9.3）",
                 "英文 26 键长按 M 出 /、顶栏槽位 5→6 且常驻「文本编辑」不再置灰、第三方输入框触控板发送标准 DPAD 方向键与长按选字。",
                 FeatureSwitches.KEY_VIVO_IME);
+
+        addHomeReturnCard(root);
 
         TextView footer = new TextView(this);
         footer.setTextColor(Color.parseColor("#94A3B8"));
@@ -221,6 +223,128 @@ public final class MainActivity extends Activity {
         card.addView(tvDesc);
 
         parent.addView(card);
+    }
+
+    private void addHomeReturnCard(LinearLayout parent) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.parseColor("#161B22"));
+        bg.setStroke(dp(1), Color.parseColor("#263040"));
+        bg.setCornerRadius(dp(14));
+        card.setBackground(bg);
+        int p = dp(14);
+        card.setPadding(p, p, p, p);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        clp.bottomMargin = dp(12);
+        card.setLayoutParams(clp);
+
+        TextView tvTitle = new TextView(this);
+        tvTitle.setText("6. 跨页自动回图标 · 深层文件夹定位");
+        tvTitle.setTextColor(Color.parseColor("#F1F5F9"));
+        tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        card.addView(tvTitle);
+
+        TextView tvScope = new TextView(this);
+        tvScope.setText("作用域：com.bbk.launcher2 仅主进程（双独立实时开关，免重启立即生效）");
+        tvScope.setTextColor(Color.parseColor("#7FC8A9"));
+        tvScope.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        tvScope.setPadding(0, dp(4), 0, dp(6));
+        card.addView(tvScope);
+
+        TextView tvDesc = new TextView(this);
+        tvDesc.setText("返回桌面时若当前页无该应用图标，第 1 帧静默翻到图标所在页直回图标；非回桌面（取消/多任务/小窗/分屏）自动静默回滚，支持内屏横屏快甩等待重绘。");
+        tvDesc.setTextColor(Color.parseColor("#CBD5E1"));
+        tvDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        tvDesc.setLineSpacing(dp(2), 1.0f);
+        tvDesc.setPadding(0, 0, 0, dp(10));
+        card.addView(tvDesc);
+
+        card.addView(buildSettingToggleRow(
+                "跨页自动翻页回图标",
+                "当前可见页（含内屏双页 / 底栏 / Taskbar）未命中时，自动翻到图标所在桌面页",
+                FeatureSwitches.KEY_HOME_AUTO_PAGE,
+                true));
+
+        card.addView(buildSettingToggleRow(
+                "深层 / 小文件夹自动展开定位",
+                "大文件夹深层槽位与 1×1 小文件夹静默展开并翻至应用所在页直回图标（落地保持打开态；大文件夹前排可直点图标保持原生不展开）",
+                FeatureSwitches.KEY_HOME_OPEN_FOLDER,
+                false));
+
+        parent.addView(card);
+    }
+
+    private View buildSettingToggleRow(
+            final String label, String hint, final String settingKey, boolean withBottomMargin) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable rbg = new GradientDrawable();
+        rbg.setColor(Color.parseColor("#11161D"));
+        rbg.setStroke(dp(1), Color.parseColor("#222C3A"));
+        rbg.setCornerRadius(dp(10));
+        row.setBackground(rbg);
+        row.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        if (withBottomMargin) {
+            rlp.bottomMargin = dp(8);
+        }
+        row.setLayoutParams(rlp);
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f);
+        tlp.rightMargin = dp(10);
+        texts.setLayoutParams(tlp);
+
+        TextView tvLabel = new TextView(this);
+        tvLabel.setText(label);
+        tvLabel.setTextColor(Color.parseColor("#E2E8F0"));
+        tvLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        texts.addView(tvLabel);
+
+        TextView tvHint = new TextView(this);
+        tvHint.setText(hint);
+        tvHint.setTextColor(Color.parseColor("#94A3B8"));
+        tvHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        tvHint.setLineSpacing(dp(2), 1.0f);
+        tvHint.setPadding(0, dp(3), 0, 0);
+        texts.addView(tvHint);
+
+        row.addView(texts);
+
+        final Switch sw = new Switch(this);
+        mUpdatingUi = true;
+        sw.setChecked(FeatureSwitches.isEnabled(this, settingKey));
+        mUpdatingUi = false;
+        sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                if (mUpdatingUi) {
+                    return;
+                }
+                if (FeatureSwitches.trySetEnabled(MainActivity.this, settingKey, isChecked)) {
+                    Toast.makeText(MainActivity.this,
+                            label + (isChecked ? "：已开启" : "：已关闭"),
+                            Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                mUpdatingUi = true;
+                sw.setChecked(!isChecked);
+                mUpdatingUi = false;
+                String cmd = "settings put global " + settingKey + " " + (isChecked ? "1" : "0");
+                copyToClipboard(cmd);
+                Toast.makeText(MainActivity.this,
+                        "未授予 WRITE_SECURE_SETTINGS，已复制命令：" + cmd,
+                        Toast.LENGTH_LONG).show();
+            }
+        });
+        row.addView(sw);
+        return row;
     }
 
     private void addScopeRestartCard(LinearLayout parent) {

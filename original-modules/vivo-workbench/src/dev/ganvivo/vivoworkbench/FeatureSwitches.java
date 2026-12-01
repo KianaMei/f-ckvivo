@@ -14,6 +14,8 @@ final class FeatureSwitches {
     static final String KEY_SMARTSHOT_CLEAN = "ganvivo_smartshot_clean_wake";
     static final String KEY_VPORTAL = "ganvivo_vportal_enabled";
     static final String KEY_VIVO_IME = "ganvivo_ime_enabled";
+    static final String KEY_HOME_AUTO_PAGE = "ganvivo_home_auto_page_enabled";
+    static final String KEY_HOME_OPEN_FOLDER = "ganvivo_home_auto_open_folder_enabled";
 
     private FeatureSwitches() {
     }

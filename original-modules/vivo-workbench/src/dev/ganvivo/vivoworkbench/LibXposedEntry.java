@@ -12,16 +12,17 @@ import io.github.libxposed.api.XposedModuleInterface;
 /**
  * OriginOS 交互工具箱（libxposed API 102 统一入口）。
  *
- * 融合 5 项轻量 OriginOS 系统微调（零 system_server 作用域，6 个独立作用域按包隔离）：
- *  1. 原子工作台 + 外屏四分屏 + 扇形最近任务（com.android.systemui / com.vivo.recents / com.bbk.launcher2）
+ * 融合 6 项轻量 OriginOS 系统微调（零 system_server 作用域，6 个独立作用域按包隔离）：
+ *  1. 原子工作台 + 外屏四分屏 + 扇形最近任务 + 内屏堆叠切换（com.android.systemui / com.vivo.recents / com.bbk.launcher2）
  *  2. 小窗无极自由调比例（com.android.systemui，共用一次注入）
  *  3. 纯净三指截屏（com.vivo.smartshot）
  *  4. 文件库动作栏扩展 VPortal Plus（com.vivo.vportal，仅主进程）
  *  5. vivo 输入法 Pro 增强（com.vivo.ai.ime.nex，仅主进程）
+ *  6. 跨页自动回图标 + 深层文件夹自动展开定位（com.bbk.launcher2，仅主进程，双独立实时开关）
  */
 public final class LibXposedEntry extends XposedModule {
 
-    static final String VERSION = "0.4.3";
+    static final String VERSION = "0.4.4";
 
     private static volatile String sProcessName;
 
@@ -77,6 +78,9 @@ public final class LibXposedEntry extends XposedModule {
                 installed += recentsInstalled;
             }
         } else if ("com.bbk.launcher2".equals(pkg)) {
+            if (proc == null || "com.bbk.launcher2".equals(proc)) {
+                installed += LauncherHomeReturnHooks.install(this, cl);
+            }
             if (FeatureSwitches.isEnabled(FeatureSwitches.KEY_WORKBENCH)) {
                 installed += LauncherSplitHooks.install(this, cl);
                 installed += FanRecentsHooks.installLauncherSide(this, cl);
