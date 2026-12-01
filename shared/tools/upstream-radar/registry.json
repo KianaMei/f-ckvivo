@@ -230,9 +230,9 @@
       "baseline": {
         "version": "v0.1.2",
         "commit": "c53c444de0",
-        "local_version": "0.1.24",
-        "reviewed_at": "2026-11-29",
-        "notes": "整树入库维护，跟踪 dev 分支；已融合抖仙人 1.7.x 核心能力"
+        "local_version": "0.1.25",
+        "reviewed_at": "2026-11-30",
+        "notes": "整树入库维护，跟踪 dev 分支；已融合抖仙人 1.7.x、Doula 2.1.1 及抖柚 DouyinEnhancer v1.2.1 听抖音版权门禁与限时日常原厂保存解限"
       },
       "sources": [
         {
@@ -255,11 +255,11 @@
       ],
       "fusion_role": "native",
       "baseline": {
-        "version": "4.0.2.r748.31ff5e1",
-        "version_code": 748,
-        "commit": "31ff5e1",
-        "reviewed_at": "2026-11-27",
-        "notes": "目前直装上游 CI/Release，qqmod 预留补丁位；CI 构建发在 TG @citcqt"
+        "version": "4.0.2.r754.4270fc3",
+        "version_code": 754,
+        "commit": "4270fc308b",
+        "reviewed_at": "2026-11-30",
+        "notes": "已升级至 CI 4.0.2.r754.4270fc3 (754)：修复屏蔽三方跳转弹窗误隐藏通用通知栏、新增记住消息位置与回应表情扩充"
       },
       "sources": [
         {
@@ -1021,9 +1021,10 @@
       ],
       "fusion_role": "fuse",
       "baseline": {
-        "version": "0.0.0",
+        "version": "v1.2.1",
         "reviewed_at": "2026-11-30",
-        "notes": "新纳入抖音全生态雷达：含切换内容保留倍速、限时日常保存解限、评论语音下载、隐藏关注防误触、自定义混淆映射表，待评估融合进 nuke"
+        "notes": "已核查并融合听抖音版权门禁补强与限时日常原厂保存解限至 nuke 0.1.25",
+        "commit": "6dd98c2cb0"
       },
       "sources": [
         {
@@ -1322,10 +1323,10 @@
       ],
       "fusion_role": "native",
       "baseline": {
-        "version": "0.3.10",
-        "version_code": 14,
-        "reviewed_at": "2026-11-27",
-        "notes": "与静盒同源 quiet-tools；设备已启用"
+        "version": "0.3.12",
+        "version_code": 18,
+        "reviewed_at": "2026-11-30",
+        "notes": "与静盒同源 quiet-tools；设备已升级至 v0.3.12 (18)"
       },
       "sources": [
         {
@@ -1851,6 +1852,30 @@
           "type": "manual",
           "url": "http://vtools.omarea.com/",
           "hint": "vtools 官网/频道分发"
+        }
+      ]
+    },
+    {
+      "id": "native-wren",
+      "name": "Wren (com.haifeng.wren · 微信增强)",
+      "category": "native-installed",
+      "target_module": null,
+      "package": "com.haifeng.wren",
+      "scope": [
+        "com.tencent.mm"
+      ],
+      "fusion_role": "native",
+      "baseline": {
+        "version": "1.2.1",
+        "version_code": 273,
+        "reviewed_at": "2026-11-30",
+        "notes": "手机待命状态（standby）；纯 libxposed API 102 staticScope 微信模块，非 Xposed Repo 分发"
+      },
+      "sources": [
+        {
+          "type": "manual",
+          "url": "",
+          "hint": "闭源/非 Xposed Repo 分发（当前设备 1.2.1 / 273）"
         }
       ]
     },

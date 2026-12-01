@@ -22,116 +22,56 @@
 ```text
 fuckmyphone/
 ├── shared/                 # 共享构建库 / ADB只读库 / 统一签名 / 公共桩与库 / PLAYBOOK
-├── originos/               # OriginOS 设备侧研究（root / 内存分析 / 侧边栏直捞 / 零重启换字体 / 内屏堆叠最近任务）
-├── original-modules/       # 原创模块：实现代码全部自研，无上游代码基线（dm-silencer / drag-all / fq-fold-pad / origin-tweaks / tg-clients / vivo-bg-guard / vivo-freeform-resize / vivo-imaging-unlocker / vivo-ime / vivo-power-insight / vivo-smartshot-clean / vivo-tws-popup / vivo-workbench / vivoportal / xhook）
-├── upstream-derived/       # 上游二改：薄补丁、双入口合包与整树维护源码（xhs-quietbox / bili-innocent / coolapk-purifier / ding-vector / zhihu-zhiliao / qqmod / liquidtab-mine / nuke）
-├── forks/                  # [主仓 .gitignore 屏蔽] 各 Fork 与上游参考（内部各自独立 .git，不入主仓）
-└── cache/                  # [主仓 .gitignore 屏蔽] 唯一 jadx 1.5.6 / 宿主 APK / 底座 APK / 分区镜像 / scratch
+├── originos/               # OriginOS 设备侧研究（root / 内存分析 / 侧边栏 / 字体 / 内屏堆叠）
+├── original-modules/       # 原创模块：实现代码全部自研，无上游代码基线（明细见下表）
+├── upstream-derived/       # 上游二改：薄补丁、双入口合包与整树维护源码（明细见下表）
+├── forks/                  # [主仓 .gitignore 屏蔽] 各 Fork 与上游参考（各自独立 .git）
+└── cache/                  # [主仓 .gitignore 屏蔽] 唯一 jadx 1.5.6 / 宿主 APK / 镜像 / scratch
 ```
 
 目录归属只看**是否有作为修改对象的上游代码基线**：
 
-- **`original-modules/` = 原创模块**。模块实现代码由我们自己编写，不从某个上游项目的源码或发布产物改起。使用公开 API、第三方依赖库，或参考其他项目的思路与实现做独立重写，仍属于原创。
-- **`upstream-derived/` = 上游二改**。凡是基于明确上游项目的源码、APK 或其他发布产物做修改都放这里，不限于 `.patch` 文件，也包括双入口合包和整树维护源码；必须记录上游地址、基准版本与本地改动。
-- 旧目录名 `mods/` 与 `patches/` 已废弃，新的代码、脚本和文档不得再把它们当作当前根目录使用；项目内部的 `patches/` 补丁子目录不受此限制。
-
-（可通过环境变量 `FORKS_DIR` / `LAB_CACHE` 覆盖 `forks/` 与 `cache/` 的默认位置。）
+- **`original-modules/` = 原创模块**。实现代码自研（用公开 API、第三方依赖或独立重写仍属原创）。
+- **`upstream-derived/` = 上游二改**。基于上游源码/APK/产物修改（含 `.patch`、合包与整树维护）；须记录上游地址、基准版本与本地改动。
+- 旧根目录名 `mods/` 与 `patches/` 已废弃，不得复用（模块内部 `patches/` 子目录不受限）。`FORKS_DIR` / `LAB_CACHE` 可覆盖默认忽略区路径。
 
 ### 主仓路由表
 
-| 路径 | 定位 | 状态 | 入口 |
-|---|---|---|---|
-| `shared/` | 通用构建与签名、Xposed 编译依赖、ADB 只读工具、Hook 排障 | 共享底座 | [shared/README.md](shared/README.md) |
-| `originos/root/` | 临时 root（CVE-2026-64560）、KSU/LSPosed 框架运维与 Vector 选型对比、kiroot 6.12.81 移植 | 维护 | [originos/root/README.md](originos/root/README.md) |
-| `originos/memory-analysis/` | 15GB 内存预算、zram 公式、single-cleaner 链路 | 活跃 | [originos/memory-analysis/README.md](originos/memory-analysis/README.md) |
-| `originos/sidebar-media-grabber/` | vivo 智能侧边栏机制逆向与前台原图/原 GIF 直捞计划（零 Hook 小窗版 → `CONVENIENT_TOOL` 插件版） | 规划中 | [originos/sidebar-media-grabber/README.md](originos/sidebar-media-grabber/README.md) |
-| `originos/vivo-font-swap/` | OriginOS 7 零重启换字体、还原默认字体与 `minikin::Font::prepareFont` 闪退修复 Skill 及 2026-11-28 事故复盘 | 可用 | [originos/vivo-font-swap/SKILL.md](originos/vivo-font-swap/SKILL.md) |
-| `originos/inner-recents-stack/` | OriginOS 7 折叠屏内屏最近任务零 Hook 开启堆叠形态（`layout_mode_inner=128`）、一键回滚与全源码复位条件台账（2026-11-28 真机验证；配合 `VivoWorkbench 0.4.3+` 支持内屏 `堆叠↔宫格` 实时无缝切换与跨折叠缓存修复） | 可用 | [originos/inner-recents-stack/README.md](originos/inner-recents-stack/README.md) |
-| `original-modules/dm-silencer/` | 运营商遥测彻底静音：四层定向阻断 `com.vivo.devicereg` + `com.mobiletools.systemhelper` 采集/写库/定位/自注册与出网围栏，含 `0.2.0` 按需内存快照拦截日志看板（`build.sh`，libxposed 102） | 活跃 | [original-modules/dm-silencer/README.md](original-modules/dm-silencer/README.md) |
-| `original-modules/drag-all/` | 跨 App 拖拽模块（Gradle，libxposed 102） | 活跃 | [original-modules/drag-all/README.md](original-modules/drag-all/README.md) |
-| `original-modules/fq-fold-pad/` | 番茄小说折叠屏内屏双列模块（`build.sh`） | 稳定维护 | [original-modules/fq-fold-pad/README.md](original-modules/fq-fold-pad/README.md) |
-| `original-modules/origin-tweaks/` | OriginOS 7 运行时 tweaks（`build.sh`，libxposed 102） | 稳定维护 | [original-modules/origin-tweaks/README.md](original-modules/origin-tweaks/README.md) |
-| `original-modules/tg-clients/` | Telegram 第三方客户端研究（ExteraLess 插件矩阵、3.56.2 折叠双栏适配与原创插件） | 活跃 | [original-modules/tg-clients/README.md](original-modules/tg-clients/README.md) |
-| `original-modules/vivo-bg-guard/` | **vivo后台保护计划（当前 `0.2.0`）**：纯 `com.vivo.sps` 单作用域双层真保活（零 `system_server` Hook、免 Root 实时生效），Gradle + Compose Material You 界面（首页仅聚焦已保护应用、独立管理抽屉、自定义萌系图标），自动同步系统「允许后台高耗电」与「最近任务加锁」、铁桶/常规/不干预三档与实时内存占用、原生 `oom_common_override`（`adj=445/515`）+ `AmsKillingPolicySkipper` 底层护航、铁桶防冻结、三重防卡死安全阀与「谁想杀我」纯内存看板（libxposed 102） | 活跃 | [original-modules/vivo-bg-guard/README.md](original-modules/vivo-bg-guard/README.md) |
-| `original-modules/vivo-freeform-resize/` | OriginOS 7 小窗无极自由调比例（纯 `com.android.systemui` WMShell，零 `system_server` Hook，支持实时开关，`build.sh`，libxposed 102） | 活跃 | [original-modules/vivo-freeform-resize/README.md](original-modules/vivo-freeform-resize/README.md) |
-| `original-modules/vivo-imaging-unlocker/` | **OriginOS 影像全解封（当前 `0.1.2`）**：针对 X Fold6（`PD2545`）纯用户态解封原厂相机与相册全部硬件及 Fold APK 已编译的软件门禁（联名/限定水印、光影人像与富士 NC/电影 LUT、专业视频 LOG/DCG HDR/8K、星空人像/艺术月亮/25MP、AI 构图与风格/杜比编辑/空间视效），严格排除 V3+/VS1 芯片、Fold APK 已裁剪组件（USB 手柄/观鸟/人文街拍/移轴/空间相机）、负向开关及 X500 独占的 AI Agent 2.0（2 作用域：`camera`/`gallery`，零 `system_server`，7 组独立开关，`build.sh`，libxposed 102） | 活跃 | [original-modules/vivo-imaging-unlocker/README.md](original-modules/vivo-imaging-unlocker/README.md) |
-| `original-modules/vivo-ime/` | vivo 输入法 Pro（`com.vivo.ai.ime.nex`）增强模块（`build.sh`，当前 `0.2.3` 适配 `3.9.5.2611252` / `3.9.5.2611202` / `3.9.3`） | 活跃 | [original-modules/vivo-ime/README.md](original-modules/vivo-ime/README.md) |
-| `original-modules/vivo-power-insight/` | **设备洞察（原耗电洞察，当前 `2.5.1`）**：Root 只读直连 OriginOS 7 PIE 功耗库与内核 fuelsummary/SH366101 双电芯节点，更换「惊鸿一瞥」自适应图标；流量页升级 `dumpsys netstats detail full` 单遍双向（RX/TX）代理穿透、`Pack stats` 实名拆分 `uid=1000`（`com.vivo.vdfs` 等系统组件）、本地 HTTP 代理（`127.0.0.1:7890`）回环吞流量诊断与 DB v4，**日 / 周 / 月 / 年**全周期支持「全部 / WiFi / 移动数据」三通道走势、经代理算清与周期真实应用排行；含防清零折叠接力与指纹生涯台账、充电协议三轴曲线录制仪、Material You 界面与历史快照对比归档（Gradle + Compose） | 活跃 | [original-modules/vivo-power-insight/README.md](original-modules/vivo-power-insight/README.md) |
-| `original-modules/vivo-smartshot-clean/` | OriginOS 7 纯净三指截屏：三指长按跳过 3dp 引导条直接唤醒无预设框区域截屏，杜绝 0 像素容差误截成一条线，保留原厂 9151 线性马达震动（纯 `com.vivo.smartshot`，零混淆、免重启，`build.sh`，libxposed 102） | 活跃 | [original-modules/vivo-smartshot-clean/README.md](original-modules/vivo-smartshot-clean/README.md) |
-| `original-modules/vivo-tws-popup/` | OriginOS 7 原生蓝牙全系弹窗（当前 `0.2.0`）：纯 `com.android.vivo.tws.vivotws` 进程内监听（免 Hook 蓝牙服务、免重启）、Android Metadata + OPPO Enco/一加有界 RFCOMM + AirPods BLE 四层分体电量栈、断连防竞态与 14 款样式预览 App（`build.sh`，libxposed 102） | 活跃 | [original-modules/vivo-tws-popup/README.md](original-modules/vivo-tws-popup/README.md) |
-| `original-modules/vivoportal/` | vivo 文件库动作栏扩展 VPortal Plus（`build.sh`） | 活跃 | [original-modules/vivoportal/README.md](original-modules/vivoportal/README.md) |
-| `original-modules/vivo-workbench/` | **OriginOS 交互工具箱（五合一套件，当前 `0.4.3`）**：融合原子工作台/外屏四分屏/扇形最近任务/内屏堆叠取代平铺（`堆叠↔宫格` 实时无缝切换与跨折叠缓存修复） + 小窗无极调比例 + 纯净三指截屏 + 文件库 VPortal Plus + vivo 输入法 Pro 增强（6 作用域：`systemui`/`recents`/`launcher2`/`smartshot`/`vportal`/`ai.ime.nex`，零 `system_server`，带统一子开关与二次确认精确 PID Root 作用域重启控制面板，`build.sh`，libxposed 102） | 活跃 | [original-modules/vivo-workbench/README.md](original-modules/vivo-workbench/README.md) |
-| `original-modules/xhook/` | X/Twitter 去广告、抓视频、大屏全宽嵌套布局/内屏私信双栏/原厂玻璃解锁、共享元素过渡/Logo 下拉刷新、防 5 分钟弹回首页与永久浏览历史（Gradle，libxposed 102，当前 `0.5.3` 适配 X 12.46.1） | 活跃 | [original-modules/xhook/README.md](original-modules/xhook/README.md) |
-| `upstream-derived/xhs-quietbox/` | 静盒×小红书源码补丁构建（驱动 `forks/quietbox`，当前 `0.9.36` 基于上游 `v0.9.16`/`3a148a44` 适配国服 9.56.0） | 活跃 | [upstream-derived/xhs-quietbox/README.md](upstream-derived/xhs-quietbox/README.md) |
-| `upstream-derived/bili-innocent/` | Bilibili-Innocent `v1.2.3` (`55a98d2b`) r11 源码底座与双入口合包 | 活跃 | [upstream-derived/bili-innocent/README.md](upstream-derived/bili-innocent/README.md) |
-| `upstream-derived/coolapk-purifier/` | 酷安 16.7.3 / 16.7.4 逆向与净化双入口合包（底座已升至上游 `2.10.0`，含 Gson 方法签名兜底） | 稳定维护 | [upstream-derived/coolapk-purifier/README.md](upstream-derived/coolapk-purifier/README.md) |
-| `upstream-derived/ding-vector/` | 钉钉 Ding 1.18 上游全量保留 + Vector 放行补丁合体版 | 活跃 | [upstream-derived/ding-vector/README.md](upstream-derived/ding-vector/README.md) |
-| `upstream-derived/zhihu-zhiliao/` | 知了（Zhiliao）× 知乎 11.14.0 源码补丁构建（驱动 `forks/zhiliao`，当前 `26.02.03-adapt1` 全量 15 项修复） | 活跃 | [upstream-derived/zhihu-zhiliao/README.md](upstream-derived/zhihu-zhiliao/README.md) |
-| `upstream-derived/qqmod/` | QQ/TIM 增强模块战线：TCQT / FunBox 的仓库、TG 频道、签名指纹与版本门槛（当前仅登记，补丁位预留） | 参考 | [upstream-derived/qqmod/README.md](upstream-derived/qqmod/README.md) |
-| `upstream-derived/liquidtab-mine/` | LiquidTab 本地维护源码（当前 `2.2.0-mine4` / `297`，基于上游 `v2.2.0` 保留全部小米与本地 `280–293` 特性，深度融合 OriginOS 7 系统界面/原子岛亮底烟熏玻璃/桌面原生液态玻璃，并适配网易云音乐可变 Tab 与实时标签） | 活跃 | [README-MINE.md](upstream-derived/liquidtab-mine/README-MINE.md) |
-| `upstream-derived/nuke/` | NukeApp 本地维护源码，构建仅限 LSPosed 模块 `:apps:module` | 活跃 | [UPSTREAM.md](upstream-derived/nuke/UPSTREAM.md) |
-
-## 0.1 上游 Fork 与参考项目仓库清单（换机找回指南）
-
-> `forks/` 与 `cache/` 不随主仓入库。若换新电脑仅 `git clone` 本仓，可按此表一键拉回所有 Fork 基线与上游参考仓库。
-> **例外**：`upstream-derived/liquidtab-mine/` 与 `upstream-derived/nuke/` 是整树入库的本地维护源码，clone 即得；两者原先独立的 `.git` 历史 bundle 已清理，代码本体与补丁台账均以主仓为准。
-> **提示**：标记「⚠️ 本地自有魔改」的项目，原作者仓库只有原始基线；若要跨机同步自己的修改，请先为该子目录绑定个人 GitHub 远端 `origin` 并推送，或把 `.patch` 归档回该项目在 `upstream-derived/` 下的目录。
-
-### 直接 Fork 与源码工作副本（`forks/` 内，各自独立 `.git`）
-
-| 本地路径 | 上游 Git 地址 | 基准版本 / Commit | 许可 | 换机还原 / 本地状态说明 |
-|---|---|---|---|---|
-| `forks/quietbox/` | <https://codefloe.com/quiet-tools/quietbox.git> | `main` `3a148a44dbb8`（含 `v0.9.16`） | MIT | 直接运行 `sh upstream-derived/xhs-quietbox/build-src.sh` 自动克隆并叠加 `upstream-derived/xhs-quietbox/` 中的本地补丁 |
-| `forks/xposed-core/` | <https://codefloe.com/quiet-tools/xposed-core.git> | `main` `59ef1865ead2`（含 `v0.8.1`） | MIT | 同上，`build-src.sh` 自动克隆（`quietbox` 复合构建依赖） |
-| `forks/innocent/` | <https://github.com/jichuo1/Bilibili_Innocent_Lab.git> | `v1.2.3` `55a98d2b8418` + `local/r11-v1.2.3` (`2e5bbf7c`) | GPL-3.0 | 检出 `55a98d2b8418` 后应用主仓 `upstream-derived/bili-innocent/source-main-55a98d2b-local-r11.patch` 与 `source-main-55a98d2b-r11-new-files/` 即可还原当前 r11 合并源码（9.18/9.20 分享双入口 + 折叠 + 直播间广告图 + 弹幕标记/跳转）；历史 r3/r5/r7/r8/r9 补丁保留作对照 |
-| `forks/zhiliao/` | <https://github.com/shatyuka/Zhiliao.git> | `26.02.03` (`988eac3efb5d`) | GPL-3.0 | 直接运行 `sh upstream-derived/zhihu-zhiliao/build-src.sh` 自动套用 `upstream-derived/zhihu-zhiliao/patches/adapt-zhihu-11.14.0.patch` 与自有签名并构建 |
-| ~~`forks/DouAi/`~~（已迁移） | <https://github.com/yudigaga/DouAi.git> | 41.2 融合版参考 | — | 适配源码见 [Nuke 本地台账](upstream-derived/nuke/UPSTREAM.md) 与 `shared/tools/douyin/`。迁移文档可从主仓 Git 历史 `74680d2`、`b91b663` 查阅 |
-| `forks/Doula/` | <https://github.com/jhihhe/Doula-Douyin-LSPosed.git> | — | — | 只读参考（抖音模块功能与 UI 参考） |
-| `forks/piliplus/` | <https://github.com/bggRGjQaUbCoE/PiliPlus.git> | tag `2.2.1` (`217fb54f51f6`) | GPL-3.0 | 只读参考（`PILIBRO-RESEARCH.md` 记录了对比研究） |
-| `forks/freerate/` | <https://github.com/ucxn/Bili.Libre.Speed.git> | `Canary` 分支 / tag `2.8.0` (`df2d061cffd0`) | GPL-3.0 | 只读参考（B 站客户端分支源码参考） |
-
-### 整树入库的本地维护源码（`upstream-derived/` 内，随主仓 Git 跟踪）
-
-| 本地路径 | 上游 Git 地址 | 基准版本 / Commit | 许可 | 说明 |
-|---|---|---|---|---|
-| `upstream-derived/liquidtab-mine/` | <https://github.com/big-dictator/LiquidTab.git> | v2.2.0（`82982c17`） | GPL-3.0 | 构建版本、合并记录与本地适配见 [README-MINE.md](upstream-derived/liquidtab-mine/README-MINE.md) |
-| `upstream-derived/nuke/` | <https://github.com/dartcv/NukeApp-OSS.git> | 起点 `22d272d5a5f2`，已合入 `dev` 的 `c53c444` | MIT（`apps/patcher/` 为 GPL-3.0） | 合并记录和本地构建见 [UPSTREAM.md](upstream-derived/nuke/UPSTREAM.md) |
-
-> 这两条原本在 `forks/` 下各自独立成仓、无个人 `origin`，2026-11-23 移入主仓（现位于 `upstream-derived/`）并整树纳入 Git；嵌套 `.git` 未直接入库（否则只会变成子模块指针）。原独立历史 bundle 已清理，代码本体与补丁台账以主仓为准。
-
-### 本机常驻参考仓（2026-11-23 forks 换血后）
-
-上表中的 quietbox / xposed-core / Doula / piliplus / freerate 可按需用对应构建脚本或重克隆恢复；我们的修改全部在主仓 `upstream-derived/` 对应目录留有台账与补丁（`xhs-quietbox/patches`、`bili-innocent/source-main-3418e18-local-r9.patch` 等）。`forks/` 现常驻一批 OriginOS 系统 tweak 只读参考仓（均干净、有上游 origin、无未推送改动）：
-
-| 本地路径 | 上游 Git 地址 |
-|---|---|
-| `forks/AnyBuds-OriginOS/` | <https://github.com/Mitchelded/AnyBuds-OriginOS.git> |
-| `forks/Background-Customize-vivo/` | <https://github.com/chanjic/Background-Customize-vivo.git> |
-| `forks/BetterOriginOS/` | <https://github.com/MengWanYu/BetterOriginOS.git> |
-| `forks/DragDropPlus/` | <https://github.com/QIANMIANMIANMIAN/DragDropPlus.git> |
-| `forks/FuckOrigin/` | <https://github.com/hmascs/FuckOrigin.git> |
-| `forks/OriGoogle/` | <https://github.com/kailashrs/OriGoogle.git> |
-| `forks/OriTweaks/` | <https://github.com/kailashrs/OriTweaks.git> |
-| `forks/OriginCeiler/` | <https://github.com/unvoiddd/OriginCeiler.git> |
-| `forks/OriginDuo/` | <https://github.com/Gengo0202/OriginDuo.git> |
-| `forks/VivoDaemonNotifyMute/` | <https://github.com/GT001well/VivoDaemonNotifyMute.git> |
-| `forks/VivoHfrAlwaysOn/` | <https://github.com/Sillybomo/VivoHfrAlwaysOn.git> |
-| `forks/VivoMultiWindowUnlocker/` | <https://github.com/ReverieBizarre/VivoMultiWindowUnlocker.git> |
-| `forks/ime-land-fix/` | <https://github.com/MikasaAckerrman/ime-land-fix.git> |
-| `forks/regblock/` | <https://github.com/Greatday2233/regblock.git> |
-| `forks/vivo-islandfix/` | <https://github.com/000896979/vivo-islandfix.git> |
-
-另有 `forks/device-apks/`（1.4G 宿主 APK 样本，无 .git，cache 性质无需版本管理）。
-
-### 按战线按需参考的外部上游仓库（主仓与 `forks/` 不常驻克隆）
-
-| 所属战线 | 仓库地址 | 基准 / 用途 |
+| 路径（点击进台账） | 定位与当前版本 | 状态 |
 |---|---|---|
-| **框架与 API 底座** | <https://github.com/JingMatrix/Vector><br><https://github.com/libxposed/api><br><https://github.com/libxposed/service> | Vector 2.2 源码（`88f8e1faa8b4`）与 libxposed API 102 / Service 接口契约参考 |
-| **OriginOS / 拖拽**<br>(`original-modules/origin-tweaks`, `original-modules/drag-all`) | <https://github.com/QIANMIANMIANMIAN/DragDropPlus> | `3f63251ce8fe`（`1.0.3`）：vivo 拖放直达白名单定位思路参考 |
-| **LiquidTab 渲染依赖** | <https://github.com/Kyant0/AndroidLiquidGlass> | Apache-2.0：LiquidTab 液态玻璃折射方案上游 |
-| **X / Twitter 模块**<br>(`original-modules/xhook`) | `python -I original-modules/xhook/tools/fetch_upstream.py` 自动按 [fetch-manifest.json](original-modules/xhook/tools/fetch-manifest.json) 拉取：<ul><li><https://github.com/Xposed-Modules-Repo/one.dot.rex> (`1.8.2`, 闭源 APK)</li><li><https://github.com/MrxSiN/TwitterHideAds> (`v3.1.0`)</li><li><https://github.com/qifangcat/x-video-save> (`v0.4`)</li><li><https://github.com/Jieoz/x-video-catcher> (`v1.58.0`)</li><li><https://github.com/JinShichang/X-ADBlockModule> (`v0.1.5`)</li><li><https://github.com/Mangi-11/TwiFucker> (`v0.1.2`)</li><li><https://github.com/BeepSleepySheep/X-region> (`v0.1`)</li><li><https://github.com/Karuizawakeii/XShortLinkCleaner> (`v1.0.0`)</li><li><https://github.com/lewisdoesstuff/birdify> (`v1.3.0`)</li><li><https://github.com/crimera/piko> (`v3.11.1`)</li></ul> | 已验样本的版本与 SHA-256 见 `fetch-manifest.json`，抓取工具把新清单写入本机缓存 |
-| **底层 Root / 内核**<br>(`originos/root`) | 完整 9 个上游仓见 [originos/root/README.md](originos/root/README.md#上游致谢与链接)：<br>核心包含 <https://github.com/alfzki/ghostlock-app>、<https://github.com/YuKongA/ghostlock-app>、<https://github.com/feiguang-ai/plz110-6.12.69-cve-2026-64560-ksu>、<https://github.com/NebuSec/CyberMeowfia>、<https://github.com/hmascs/KSuRoot>、<https://github.com/XingChenRS/CyberMeowfiaNS>、<https://github.com/zenyxx-xd/RootMyVivo>、<https://github.com/diabl0w/DFRoot> / <https://github.com/mitschud/DirtyFrag>、<https://github.com/JerryTse-OSS/VIVO-OTA-Tracker> | MT6993 / 6.12 GKI / CVE-2026-64560 / fd_graph / vr.ko 绕过与 OTA 协议参考 |
+| [`shared/`](shared/README.md) | 通用构建与签名、Xposed 编译依赖、ADB 只读工具、Hook 排障 | 共享底座 |
+| [`originos/root/`](originos/root/README.md) | 临时 root（CVE-2026-64560）、KSU/LSPosed 框架运维与 kiroot 6.12.81 移植 | 维护 |
+| [`originos/memory-analysis/`](originos/memory-analysis/README.md) | 15GB 内存预算、zram 公式、single-cleaner 链路 | 活跃 |
+| [`originos/sidebar-media-grabber/`](originos/sidebar-media-grabber/README.md) | 智能侧边栏机制逆向与前台原图/原 GIF 直捞计划 | 规划中 |
+| [`originos/vivo-font-swap/`](originos/vivo-font-swap/SKILL.md) | OriginOS 7 零重启换字体/还原与 `minikin` 闪退修复 Skill | 可用 |
+| [`originos/inner-recents-stack/`](originos/inner-recents-stack/README.md) | 内屏最近任务零 Hook 堆叠（`layout_mode_inner=128`）与复位台账（配 `VivoWorkbench 0.4.3+` 支持 `堆叠↔宫格` 切换） | 可用 |
+| [`original-modules/dm-silencer/`](original-modules/dm-silencer/README.md) | 运营商遥测静音（`0.2.0`）：阻断 `devicereg`/`systemhelper` 采集与出网（`build.sh`，API 102） | 活跃 |
+| [`original-modules/drag-all/`](original-modules/drag-all/README.md) | 跨 App 拖拽模块（Gradle，API 102） | 活跃 |
+| [`original-modules/fq-fold-pad/`](original-modules/fq-fold-pad/README.md) | 番茄小说折叠屏内屏双列模块（`build.sh`） | 稳定维护 |
+| [`original-modules/origin-tweaks/`](original-modules/origin-tweaks/README.md) | OriginOS 7 运行时 tweaks（`build.sh`，API 102） | 稳定维护 |
+| [`original-modules/tg-clients/`](original-modules/tg-clients/README.md) | Telegram 第三方客户端研究（ExteraLess 插件矩阵、3.56.2 折叠双栏与原创插件） | 活跃 |
+| [`original-modules/vivo-bg-guard/`](original-modules/vivo-bg-guard/README.md) | vivo 后台保护计划（`0.2.0`）：纯 `com.vivo.sps` 双层保活、铁桶防冻结与安全阀看板（Gradle + Compose，API 102） | 活跃 |
+| [`original-modules/vivo-freeform-resize/`](original-modules/vivo-freeform-resize/README.md) | 小窗无极自由调比例（纯 `systemui` WMShell，零 `system_server`，`build.sh`，API 102） | 活跃 |
+| [`original-modules/vivo-imaging-unlocker/`](original-modules/vivo-imaging-unlocker/README.md) | OriginOS 影像全解封（`0.1.2`）：PD2545 相机/相册纯用户态解封（`camera`/`gallery`，7 组开关，`build.sh`，API 102） | 活跃 |
+| [`original-modules/vivo-ime/`](original-modules/vivo-ime/README.md) | vivo 输入法 Pro 增强（`0.2.3`，适配 `3.9.5.2611252`/`3.9.5.2611202`/`3.9.3`，`build.sh`） | 活跃 |
+| [`original-modules/vivo-power-insight/`](original-modules/vivo-power-insight/README.md) | 设备洞察（`2.5.1`）：Root 只读 PIE 功耗/双电芯/双向代理穿透流量与充电三轴录制仪（Gradle + Compose） | 活跃 |
+| [`original-modules/vivo-smartshot-clean/`](original-modules/vivo-smartshot-clean/README.md) | 纯净三指截屏：跳过 3dp 引导条直接区域截屏（纯 `com.vivo.smartshot`，`build.sh`，API 102） | 活跃 |
+| [`original-modules/vivo-tws-popup/`](original-modules/vivo-tws-popup/README.md) | 原生蓝牙全系弹窗（`0.2.0`）：纯 `vivotws` 进程内四层分体电量栈与 14 款预览（`build.sh`，API 102） | 活跃 |
+| [`original-modules/vivoportal/`](original-modules/vivoportal/README.md) | vivo 文件库动作栏扩展 VPortal Plus（`build.sh`） | 活跃 |
+| [`original-modules/vivo-workbench/`](original-modules/vivo-workbench/README.md) | OriginOS 交互工具箱六合一套件（`0.4.4`）：外屏工作台/四分屏/扇形与内屏堆叠 + 跨页自动回图标/深层文件夹展开 + 小窗/截屏/文件库/输入法 + 精确 PID Root 重启（6 作用域零 `system_server`，`build.sh`，API 102） | 活跃 |
+| [`original-modules/xhook/`](original-modules/xhook/README.md) | X/Twitter 增强（`0.5.3`，适配 12.46.1）：去广告、抓视频、大屏/玻璃与永久浏览历史（Gradle，API 102） | 活跃 |
+| [`upstream-derived/xhs-quietbox/`](upstream-derived/xhs-quietbox/README.md) | 静盒×小红书源码补丁（`0.9.36`，基于上游 `v0.9.16`/`3a148a44` 适配国服 9.56.0） | 活跃 |
+| [`upstream-derived/bili-innocent/`](upstream-derived/bili-innocent/README.md) | Bilibili-Innocent `v1.2.3` (`55a98d2b`) r11 源码底座与双入口合包 | 活跃 |
+| [`upstream-derived/coolapk-purifier/`](upstream-derived/coolapk-purifier/README.md) | 酷安 16.7.3/16.7.4 净化双入口合包（上游 `2.10.0`，含 Gson 签名兜底） | 稳定维护 |
+| [`upstream-derived/ding-vector/`](upstream-derived/ding-vector/README.md) | 钉钉 Ding 1.18 上游全量保留 + 框架放行补丁合体版 | 活跃 |
+| [`upstream-derived/zhihu-zhiliao/`](upstream-derived/zhihu-zhiliao/README.md) | 知了×知乎 11.14.0 源码补丁（`26.02.03-adapt1`，15 项修复） | 活跃 |
+| [`upstream-derived/qqmod/`](upstream-derived/qqmod/README.md) | QQ/TIM 增强模块登记（TCQT / FunBox 仓库、指纹与版本门槛） | 参考 |
+| [`upstream-derived/liquidtab-mine/`](upstream-derived/liquidtab-mine/README-MINE.md) | LiquidTab 本地整树维护（`2.2.0-mine4` / `297`，基于 `v2.2.0`，融合 OriginOS 7 液态玻璃/原子岛亮底烟熏玻璃与网易云可变 Tab） | 活跃 |
+| [`upstream-derived/nuke/`](upstream-derived/nuke/UPSTREAM.md) | NukeApp 本地整树维护（`0.1.25`，构建仅限 `:apps:module`） | 活跃 |
+
+## 0.1 上游 Fork 与换机找回清单
+
+换机重拉 `forks/`、查询各战线上游仓库/基准 Commit 或核对常驻只读参考仓时，见 [shared/UPSTREAM-REPOS.md](shared/UPSTREAM-REPOS.md)（`liquidtab-mine` 与 `nuke` 整树随主仓跟踪，clone 即得）。
 
 ## 1. 设备红线（最高优先级，覆盖一切默认行为）
 
@@ -163,7 +103,8 @@ fuckmyphone/
 - **工具与宿主样本**：`jadx 1.5.6`、宿主 APK、底座 APK 与分区镜像均放在 `cache/`，主仓禁止提交任何中间构建产物、APK 或反编译目录。
 - **设备序列**：`10AG632QLS002CF`（以 `adb devices` 为准）。
 - **异地协同与真机/编译接入（kaslana ⇄ 机械革命 `jige`）**：
-  - **代码实时同步**：`kaslana` 的 `D:\D-code\ganvivo` 与机械革命（鸡哥 `DESKTOP-QJDKLTH`，`C:\mycode\somethingsmall\fuckmyphone`）已通过 Tailscale Syncthing 1 秒级双向实时同步（仅同步主仓源码/文档/签名，屏蔽 `.git`、`cache/`、`forks/`、`build/`）；在 `kaslana` 直接用本地读写工具改文件即可，Git 提交统一在机械革命执行。
+  - **代码实时同步与双机 Git 约定**：`kaslana` 的 `D:\D-code\ganvivo` 与机械革命（鸡哥 `DESKTOP-QJDKLTH`，`C:\mycode\somethingsmall\fuckmyphone`）已通过 Tailscale Syncthing 1 秒级双向实时同步（仅同步主仓源码/文档/签名，屏蔽 `.git`、`cache/`、`forks/`、`build/`）；正常情况下在 `kaslana` 直接改文件、由机械革命执行 Git 提交。
+    - **`jige` 离线兜底**：若 `ssh jige` 与 Paseo Relay 均不可达且用户要求立即提交推送，先在 `kaslana` 执行 `git fetch origin main` 确认 `HEAD` 与 `origin/main` 零分歧（`0 0`）后再本地提交并推送，并在汇报中提示用户：待 `jige` 上线且 Syncthing 同步完工作区文件后，在 `jige` 执行 `git fetch origin && git reset --mixed origin/main` 对齐 `.git` 指针（避免 `git pull` 与 Syncthing 已同步文件产生工作区冲突）。
   - **远程调真机 ADB 与机械革命构建**：本机 `adb devices` 为空时，直接走 Tailscale 免密 `ssh jige`（`jaqenze@100.82.129.5`，默认 PowerShell 7，`adb` 已在 PATH；备用只读网关见 [adb-mcp/README.md](shared/tools/adb-mcp/README.md)）：
     - 真机 ADB（**同样受本文顶栏「设备不是草稿纸」与 §1 设备红线约束**）：`ssh jige "adb devices -l"`、`ssh jige "adb logcat -d -t 200"`，抓图/管道输出一律落机械革命 `C:/mycode/somethingsmall/fuckmyphone/cache/...`。
     - 原地编译与查 `cache/`/`forks/`：保存文件等 1–2 秒同步后执行 `ssh jige "& 'C:\Program Files\Git\bin\bash.exe' -lc 'cd /c/mycode/somethingsmall/fuckmyphone && bash <模块路径>/build.sh'"`。
@@ -216,21 +157,8 @@ fuckmyphone/
 - **Fork 默认不入主仓**：上游源码与只读 Fork 统一放 `forks/`（各自独立 `.git`，主仓 `.gitignore` 屏蔽）；主仓代码区按 `original-modules/`（原创）与 `upstream-derived/`（上游二改）分类。
   唯一例外是两条**本地维护源码**：`upstream-derived/liquidtab-mine/` 与 `upstream-derived/nuke/` 整树入库（上游历史已压缩，原独立历史 bundle 已清理），因为它们没有个人远端、放在 `forks/` 等于无备份。新增此类例外必须同时满足：无个人 `origin`、有本地台账、且整树入库后主仓仍可控。
 - **签名材料与网关凭据入库**：`shared/signing/*.keystore` 与 `shared/tools/adb-mcp/secrets/token.txt` 随私有主仓入库以保证跨机同步；仓库转公开前须另行换签并轮换 token。
+- **全仓整理与推送**：收到「整理全部 / 清理归档 / git push」指令时，按 [`.agents/skills/repo-tidy-push/SKILL.md`](.agents/skills/repo-tidy-push/SKILL.md) 执行代码/单测核验、四层台账同步与按模块拆分提交；本文件（`AGENTS.md`）总体积须始终保持 **`< 24,000 B`**（避免触发 Antigravity 单文件规则截断），长查表或独立多步 SOP 外移至 `shared/` 或 `.agents/skills/`。
 
-## 5. 上游雷达与融合更新工作流（模块全线巡检 SOP）
+## 5. 上游雷达与融合更新工作流
 
-> 当用户要求「巡检上游 / 看看模块更新 / 融合上游代码」或准备集中维护多条战线时，**直接按本节标准流程执行，无需用户重复说明范围或步骤**。
-
-- **唯一工具与注册表**：[`shared/tools/upstream-radar/radar.py`](shared/tools/upstream-radar/radar.py) + [`shared/tools/upstream-radar/registry.json`](shared/tools/upstream-radar/registry.json)（详细用法见 [`shared/tools/upstream-radar/README.md`](shared/tools/upstream-radar/README.md)）。注册表统一覆盖四类对象：① `upstream-derived`（本仓上游二改模块）、② `original-reference`（原创/融合模块的参考与竞品上游，含 `forks/` 与 `xhook`/抖音/TG 参考）、③ `native-installed`（手机原生安装的第三方 LSPosed 模块，含已启用与待命）、④ `framework-infra`（LSPosed / libxposed / KernelSU / Zygisk Next 底座）。
-- **红线约束**：报告与 diff 补丁一律写入 `cache/upstream-radar/`；设备快照严格只读管道直拉，**绝不在手机上落任何临时文件**；底层框架仅监控不就地升级；任何装机必须满足 §1 屏幕解锁、用户在场、单独授权与 `adb install` 铁律。
-
-### 四阶段标准作业流程
-
-1. **刷新设备现网（连机可选，严格只读）**：设备在线（或经 `ssh jige`）时先跑 `python shared/tools/upstream-radar/radar.py snapshot-device [--ssh jige]`，自动拉取 `modules_config.db` 与各包安装版本号到 `cache/upstream-radar/device_state.json`。若扫描报出「设备侧未纳入雷达的新模块」，先将其上游源补录到 `registry.json`（纯原创自有包记入 `owned_packages`）。
-2. **全量并发巡检**：执行 `python shared/tools/upstream-radar/radar.py scan --only-changed`（并发查询 GitHub Releases/Commits、Xposed Modules Repo、Codefloe，约 10 秒扫完 70+ 项并生成 `cache/upstream-radar/latest-report.md`）。针对单条多源融合战线可用 `--target <战线>` / `--scope <宿主包名>` 联扫全生态（**硬约定：巡检 `nuke` 抖音战线绝不只看 `NukeApp-OSS` 单仓，必须用 `radar.py scan --target nuke` / `radar.py inspect --target nuke --fetch-diff` 同步联扫全网抖音模块矩阵：`Nuke OSS`、`Nuke 闭源`、`Doula`、`抖仙人 (1zzzzzlll/douyim)`、`抖柚 (DouyinEnhancer)`、`FreedomPlus`、`抖音不裁剪`、`抖音续火花cc`、`星火燎原`、`熊` 等**）。如需更新 `forks/` 中干净的只读参考仓，可执行 `radar.py sync-forks`。
-3. **代码级读 diff 与四级分流研判**：对有新发行版或新提交的重点条目执行 `radar.py inspect <id...> --fetch-diff`（或 `radar.py inspect --target <战线> --fetch-diff`），把上游 Release Notes 与完整 unified diff 拉到 `cache/upstream-radar/diffs/`，**必须读到具体变更代码/说明后再给出分流结论**：
-   - **A. 上游二改升级**：合入上游新版本/补丁，严格保留全部本地特性与折叠屏/国服适配，完整跑单测、静态门禁、v1+v2/v3 验签；
-   - **B. 跨源优势融合**：从竞品/参考仓提取高价值修复或新特性融入对应自研/二改模块（如 `piko`/`Re:X` → `xhook`、全网抖音生态 `Doula`/`抖仙人`/`抖柚`/`FreedomPlus`/`抖音不裁剪`/`续火花` → `nuke`、`AnyBuds` → `vivo-tws-popup`、`Panes`/`FucSuperX`/OriginOS 仓 → `vivo-workbench`/`origin-tweaks`、`ExteraLess` → `tg-clients` 插件兼容性核验）；
-   - **C. 原生直装升级**：手机已启用的原生模块（如 `TiebaQuiet`、`TCQT`、`MapAdKiller`、`FanqHook` 等）确认无破坏性变动及插件/作用域冲突后，汇总升级清单待用户授权装机；
-   - **D. 观察 / 跳过 / 禁动**：未发版高频变动、已由自研模块替代的待命包、或底层框架，明确记录暂缓理由。
-4. **回写基线闭环**：每完成一项升级、代码融合或明确跳过，立即运行 `python shared/tools/upstream-radar/radar.py mark-reviewed <id> --version ... --commit ... --note ...` 回写 `registry.json`，并同步更新对应战线台账与主仓路由表；新建仓库模块或手机新装第三方模块时同步补录 `registry.json`。
+收到「巡检上游 / 看看模块更新 / 融合上游代码」或批量维护多条战线时，立即读取并执行 [`.agents/skills/upstream-radar-sweep/SKILL.md`](.agents/skills/upstream-radar-sweep/SKILL.md)（唯一工具 [`shared/tools/upstream-radar/radar.py`](shared/tools/upstream-radar/radar.py) + [`registry.json`](shared/tools/upstream-radar/registry.json)，严禁漏扫抖音 10 源矩阵、严禁设备落盘或就地升级框架）。
