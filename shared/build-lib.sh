@@ -73,9 +73,11 @@ detect_toolchain() {
   fi
   if [ -x "${java_home:-}/bin/javac.exe" ]; then
     javac_bin="$java_home/bin/javac.exe"
+    jar_bin="$java_home/bin/jar.exe"
     keytool_bin="$java_home/bin/keytool.exe"
   elif [ -x "${java_home:-}/bin/javac" ]; then
     javac_bin="$java_home/bin/javac"
+    jar_bin="$java_home/bin/jar"
     keytool_bin="$java_home/bin/keytool"
   else
     echo "找不到 JDK；请设置 JAVA_HOME" >&2
@@ -146,19 +148,24 @@ compile_java_dir() {
       -cp "$cp_win" -d "$(w "$out_dir")"
 }
 
-# d8 打包为 dex（注意：d8.bat 会把含分号的 classpath 劈开，classpath 必须是单个目录或单个 jar）
+# d8 打包为 dex（注意：d8.bat 会把含分号的 classpath 劈开，classpath 必须是单个目录或单个 jar；
+# 先打包为单个 classes.jar 传给 d8，彻底规避 Windows cmd.exe 8191 字符命令行上限）
 dex_classes() {
   classes_dir=$1
   cp_win=$2
   out_dir=$3
   min_api=${4:-30}
   mkdir -p "$out_dir"
-  find "$classes_dir" -name '*.class' -print0 |
-    xargs -0 "$build_tools/d8.bat" \
-      --lib "$android_jar_w" \
-      --classpath "$cp_win" \
-      --min-api "$min_api" \
-      --output "$(w "$out_dir")"
+  classes_jar="$out_dir/_classes_in.jar"
+  rm -f "$classes_jar"
+  "$jar_bin" cf "$(w "$classes_jar")" -C "$(w "$classes_dir")" .
+  "$build_tools/d8.bat" \
+    --lib "$android_jar_w" \
+    --classpath "$cp_win" \
+    --min-api "$min_api" \
+    --output "$(w "$out_dir")" \
+    "$(w "$classes_jar")"
+  rm -f "$classes_jar"
 }
 
 # 确保签名 keystore 存在（仅在调用方允许自动生成时使用）
