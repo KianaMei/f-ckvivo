@@ -1,0 +1,1616 @@
+diff --git a/app/src/main/java/io/github/yigenhuobah/tiebaquiet/FeatureAnchors.java b/app/src/main/java/io/github/yigenhuobah/tiebaquiet/FeatureAnchors.java
+index 087351a..ce9f835 100644
+--- a/app/src/main/java/io/github/yigenhuobah/tiebaquiet/FeatureAnchors.java
++++ b/app/src/main/java/io/github/yigenhuobah/tiebaquiet/FeatureAnchors.java
+@@ -23,6 +23,7 @@ public final class FeatureAnchors {
+     private static final String[] AD_08 = {"yun_dialog_can_show"};
+     private static final String[] AD_09 = {"rec_forum_strategy_h"};
+     private static final String[] AD_10 = {"easter_egg_o"};
++    private static final String[] AD_11 = {"pb_page_req_encode", "pb_page_req_set_is_req_ad", "pb_browser_add_ad_req", "pb_page_data_res_build", "pb_list_data_res_build", "ad_bid_data_res_build", "banner_list_build", "post_builder_build", "rv_type_adapter_set_data", "comment_template_submit_list", "pb_legacy_header_util", "pb_post_data", "pb_first_floor_rec_data", "pb_falling_view", "type_adapter", "bd_unique_id", "comment_template_adapter", "advert_app_info", "thread_data", "nt9", "nt9_d", "lego_ad_card", "lego_ad_data", "lego_ad_wrapper"};
+     private static final String[] UI_01 = {"tab_add_tip", "tab_add_tip_2", "tab_add_tip_3", "tab_add_tip_4", "tab_add_tip_wrap", "msg_red_dot_refresh", "msg_red_dot_refresh_opt", "msg_red_dot_refresh_str"};
+     private static final String[] UI_02 = {"upgrade_pop"};
+     private static final String[] UI_03 = {"person_tab_attach", "person_tab_web_k", "tbwebview_inner"};
+@@ -68,6 +69,8 @@ public final class FeatureAnchors {
+                 return AD_09.clone();
+             case "AD-10":
+                 return AD_10.clone();
++            case "AD-11":
++                return AD_11.clone();
+             case "UI-01":
+                 return UI_01.clone();
+             case "UI-02":
+diff --git a/app/src/main/java/io/github/yigenhuobah/tiebaquiet/FeatureRegistry.java b/app/src/main/java/io/github/yigenhuobah/tiebaquiet/FeatureRegistry.java
+index 8227ff4..769f7dd 100644
+--- a/app/src/main/java/io/github/yigenhuobah/tiebaquiet/FeatureRegistry.java
++++ b/app/src/main/java/io/github/yigenhuobah/tiebaquiet/FeatureRegistry.java
+@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
+ 
++import io.github.yigenhuobah.tiebaquiet.feature.PbAdFilter;
+ import io.github.yigenhuobah.tiebaquiet.feature.phase1.Phase1Features;
+ import io.github.yigenhuobah.tiebaquiet.feature.phase2.Phase2Features;
+ import io.github.yigenhuobah.tiebaquiet.feature.phase3.Phase3Features;
+@@ -107,6 +108,14 @@ public final class FeatureRegistry {
+                         return Phase1Features.installEasterEgg(env);
+                     }
+                 }));
++        all.add(new Feature("AD-11", "pb_ad_filter", R.string.f_pb_ad_filter_title,
++                R.string.f_pb_ad_filter_summary, true, Feature.Group.AD,
++                new Feature.Installer() {
++                    @Override
++                    public boolean install(HookEnv env) {
++                        return PbAdFilter.install(env);
++                    }
++                }));
+ 
+         // UI 界面精简（4 项，默认开）
+         all.add(new Feature("UI-01", "tab_red_dot", R.string.f_tab_red_dot_title,
+diff --git a/app/src/main/java/io/github/yigenhuobah/tiebaquiet/anchor/AnchorKeys.java b/app/src/main/java/io/github/yigenhuobah/tiebaquiet/anchor/AnchorKeys.java
+index 0a5fab3..56b3dbf 100644
+--- a/app/src/main/java/io/github/yigenhuobah/tiebaquiet/anchor/AnchorKeys.java
++++ b/app/src/main/java/io/github/yigenhuobah/tiebaquiet/anchor/AnchorKeys.java
+@@ -104,6 +104,16 @@ public final class AnchorKeys {
+     public static final String FEED_LIVE_BIND_22_15_1_1 = "feed_live_bind@22.15.1.1";
+     public static final String FEED_LIVE_CARD_BIND_22_15_1_1 = "feed_live_card_bind@22.15.1.1";
+     public static final String SIDE_VOICE_ROOM_BIND_22_15_1_1 = "side_voice_room_bind@22.15.1.1";
++    public static final String PB_PAGE_REQ_ENCODE = "pb_page_req_encode";
++    public static final String PB_PAGE_REQ_SET_IS_REQ_AD = "pb_page_req_set_is_req_ad";
++    public static final String PB_BROWSER_ADD_AD_REQ = "pb_browser_add_ad_req";
++    public static final String PB_PAGE_DATA_RES_BUILD = "pb_page_data_res_build";
++    public static final String PB_LIST_DATA_RES_BUILD = "pb_list_data_res_build";
++    public static final String AD_BID_DATA_RES_BUILD = "ad_bid_data_res_build";
++    public static final String BANNER_LIST_BUILD = "banner_list_build";
++    public static final String POST_BUILDER_BUILD = "post_builder_build";
++    public static final String RV_TYPE_ADAPTER_SET_DATA = "rv_type_adapter_set_data";
++    public static final String COMMENT_TEMPLATE_SUBMIT_LIST = "comment_template_submit_list";
+     public static final String NT9 = "nt9";
+     public static final String NT9_22_15_1_1 = "nt9@22.15.1.1";
+     public static final String ADVERT_APP_INFO = "advert_app_info";
+@@ -121,4 +131,11 @@ public final class AnchorKeys {
+     public static final String FEED_CALLBACK_22_15_1_1 = "feed_callback@22.15.1.1";
+     public static final String SIGN_ALL_ACTIVITY = "sign_all_activity";
+     public static final String HOME_TAB_ITEM = "home_tab_item";
++    public static final String PB_LEGACY_HEADER_UTIL = "pb_legacy_header_util";
++    public static final String PB_POST_DATA = "pb_post_data";
++    public static final String PB_FIRST_FLOOR_REC_DATA = "pb_first_floor_rec_data";
++    public static final String PB_FALLING_VIEW = "pb_falling_view";
++    public static final String TYPE_ADAPTER = "type_adapter";
++    public static final String BD_UNIQUE_ID = "bd_unique_id";
++    public static final String COMMENT_TEMPLATE_ADAPTER = "comment_template_adapter";
+ }
+diff --git a/app/src/main/java/io/github/yigenhuobah/tiebaquiet/feature/PbAdFilter.java b/app/src/main/java/io/github/yigenhuobah/tiebaquiet/feature/PbAdFilter.java
+new file mode 100644
+index 0000000..6fe9db9
+--- /dev/null
++++ b/app/src/main/java/io/github/yigenhuobah/tiebaquiet/feature/PbAdFilter.java
+@@ -0,0 +1,850 @@
++package io.github.yigenhuobah.tiebaquiet.feature;
++
++import android.util.Log;
++
++import java.lang.reflect.Field;
++import java.lang.reflect.Method;
++import java.lang.reflect.Modifier;
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.HashMap;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Map;
++import java.util.Set;
++import java.util.concurrent.ConcurrentHashMap;
++
++import io.github.libxposed.api.XposedInterface;
++import io.github.yigenhuobah.tiebaquiet.Feature;
++import io.github.yigenhuobah.tiebaquiet.FeatureRegistry;
++import io.github.yigenhuobah.tiebaquiet.HookEnv;
++import io.github.yigenhuobah.tiebaquiet.anchor.AnchorKeys;
++
++/**
++ * AD-11 帖子页广告净化（PbPage / PageBrowser 双架构全链路）：
++ *
++ * <ol>
++ *   <li>请求层：清空 PbPageRequestMessage 广告位参数并置 isReqAd=0；拦截
++ *       PageBrowserRequestMessage.addAdRequestMessage 不附带 PB_BANNER/PB_COMMENT 请求；</li>
++ *   <li>Protobuf 响应体层：在 Builder.build(boolean) 前清空 PbPage.DataRes、
++ *       PbList.DataRes、AdBid.DataRes、BannerList、Post 中的横幅/推广/广告楼层字段；</li>
++ *   <li>渲染前插入层：按稳定结构定位 LegacyHeaderBusinessKt 首楼推荐判定与 6 路
++ *       主贴下方广告插入（funad/banner/insertPostPbData），并拦截 PbFallingView 掉落动画；</li>
++ *   <li>列表灌入兜底：在 RecyclerViewTypeAdapter / TypeAdapter 层移除首楼推荐与
++ *       AdvertAppInfo 广告条目；在 CommentTemplateAdapter 层复用 CardFilter 移除评论区广告卡。</li>
++ * </ol>
++ */
++public final class PbAdFilter {
++
++    private static final String TAG = Feature.TAG;
++
++    private static final String[] PB_REQ_CLEAR_STRING_FIELDS = {
++            "adExternalBannerStr",
++            "adExternalCommentStr",
++            "adxBearBannerStr",
++            "adxBearCommentStr",
++    };
++
++    private static final String[] PB_PAGE_NULL_FIELDS = {
++            "banner_list",
++            "business_promot_info",
++            "promotion",
++            "recom_ala_info",
++            "bottom_game_bar",
++            "pb_game_pop",
++            "floating_icon",
++            "ad_filter",
++    };
++
++    private static final String[] PB_PAGE_EMPTY_LIST_FIELDS = {
++            "post_banner",
++            "bjh_recommend",
++    };
++
++    private static final String[] PB_LIST_NULL_FIELDS = {
++            "banner_list",
++            "recom_ala_info",
++            "bottom_game_bar",
++            "pb_game_pop",
++            "floating_icon",
++            "ad_filter",
++    };
++
++    private static final String[] AD_BID_NULL_FIELDS = {
++            "banner_list",
++            "recom_ala_info",
++    };
++
++    private static final String[] BANNER_LIST_NULL_FIELDS = {
++            "pb_banner_ad",
++            "ad_audit_info",
++            "pb_banner_ad_audit_info",
++    };
++
++    private static final String[] BANNER_LIST_EMPTY_LIST_FIELDS = {
++            "app",
++            "video_recommend_ad",
++            "comment_game_ad",
++    };
++
++    private static final String[] POST_NULL_FIELDS = {
++            "advertisement",
++            "novel_recom_card",
++    };
++
++    private static final ConcurrentHashMap<Class<?>, Map<String, Field>> FIELD_CACHE =
++            new ConcurrentHashMap<>();
++
++    private static final ConcurrentHashMap<Class<?>, Object> TYPE_METHOD_CACHE =
++            new ConcurrentHashMap<>();
++    private static final Object NO_METHOD = new Object();
++
++    private static volatile Set<Object> cachedAdvertUniqueIds;
++    private static volatile Class<?> cachedAdvertOwner;
++
++    private PbAdFilter() {
++    }
++
++    /** 安装 AD-11 全链路帖子页去广告钩子。 */
++    public static boolean install(final HookEnv env) {
++        final Feature f = FeatureRegistry.byKey("pb_ad_filter");
++        boolean any = false;
++
++        any = installRequestLayer(env, f) || any;
++        any = installProtoLayer(env, f) || any;
++        any = installLegacyHeaderLayer(env, f) || any;
++        any = installFallingAdLayer(env, f) || any;
++        any = installAdapterLayer(env, f) || any;
++        return any;
++    }
++
++    private static boolean installRequestLayer(final HookEnv env, final Feature f) {
++        boolean any = false;
++
++        final Method setIsReqAd = env.anchors.method(AnchorKeys.PB_PAGE_REQ_SET_IS_REQ_AD);
++        Method encode = env.anchors.method(AnchorKeys.PB_PAGE_REQ_ENCODE);
++        if (f.hook(env, encode, "pb_page_req_encode", new XposedInterface.Hooker() {
++            @Override
++            public Object intercept(XposedInterface.Chain chain) throws Throwable {
++                try {
++                    sanitizePbPageRequest(chain.getThisObject(), setIsReqAd);
++                } catch (Throwable t) {
++                    env.module.log(Log.WARN, TAG, "AD-11 pb request sanitize failed", t);
++                }
++                return Feature.proceed(chain);
++            }
++        })) {
++            any = true;
++        }
++
++        Method addAdReq = env.anchors.method(AnchorKeys.PB_BROWSER_ADD_AD_REQ);
++        if (addAdReq != null && f.skip(env, addAdReq, "pb_browser_add_ad_req")) {
++            any = true;
++        }
++        return any;
++    }
++
++    private static boolean installProtoLayer(final HookEnv env, final Feature f) {
++        boolean any = false;
++
++        Method pbPageBuild = env.anchors.method(AnchorKeys.PB_PAGE_DATA_RES_BUILD);
++        if (f.hook(env, pbPageBuild, "pb_page_data_res_build", new XposedInterface.Hooker() {
++            @Override
++            public Object intercept(XposedInterface.Chain chain) throws Throwable {
++                try {
++                    sanitizePbPageDataResBuilder(chain.getThisObject());
++                } catch (Throwable t) {
++                    env.module.log(Log.WARN, TAG, "AD-11 pb page proto sanitize failed", t);
++                }
++                return Feature.proceed(chain);
++            }
++        })) {
++            any = true;
++        }
++
++        Method pbListBuild = env.anchors.method(AnchorKeys.PB_LIST_DATA_RES_BUILD);
++        if (pbListBuild != null && f.hook(env, pbListBuild, "pb_list_data_res_build",
++                new XposedInterface.Hooker() {
++                    @Override
++                    public Object intercept(XposedInterface.Chain chain) throws Throwable {
++                        try {
++                            sanitizePbListDataResBuilder(chain.getThisObject());
++                        } catch (Throwable t) {
++                            env.module.log(Log.WARN, TAG,
++                                    "AD-11 pb list proto sanitize failed", t);
++                        }
++                        return Feature.proceed(chain);
++                    }
++                })) {
++            any = true;
++        }
++
++        Method adBidBuild = env.anchors.method(AnchorKeys.AD_BID_DATA_RES_BUILD);
++        if (adBidBuild != null && f.hook(env, adBidBuild, "ad_bid_data_res_build",
++                new XposedInterface.Hooker() {
++                    @Override
++                    public Object intercept(XposedInterface.Chain chain) throws Throwable {
++                        try {
++                            sanitizeAdBidDataResBuilder(chain.getThisObject());
++                        } catch (Throwable t) {
++                            env.module.log(Log.WARN, TAG,
++                                    "AD-11 ad bid proto sanitize failed", t);
++                        }
++                        return Feature.proceed(chain);
++                    }
++                })) {
++            any = true;
++        }
++
++        Method bannerListBuild = env.anchors.method(AnchorKeys.BANNER_LIST_BUILD);
++        if (f.hook(env, bannerListBuild, "banner_list_build", new XposedInterface.Hooker() {
++            @Override
++            public Object intercept(XposedInterface.Chain chain) throws Throwable {
++                try {
++                    sanitizeBannerListBuilder(chain.getThisObject());
++                } catch (Throwable t) {
++                    env.module.log(Log.WARN, TAG, "AD-11 banner list proto sanitize failed", t);
++                }
++                return Feature.proceed(chain);
++            }
++        })) {
++            any = true;
++        }
++
++        Method postBuild = env.anchors.method(AnchorKeys.POST_BUILDER_BUILD);
++        if (f.hook(env, postBuild, "post_builder_build", new XposedInterface.Hooker() {
++            @Override
++            public Object intercept(XposedInterface.Chain chain) throws Throwable {
++                try {
++                    sanitizePostBuilder(chain.getThisObject());
++                } catch (Throwable t) {
++                    env.module.log(Log.WARN, TAG, "AD-11 post proto sanitize failed", t);
++                }
++                return Feature.proceed(chain);
++            }
++        })) {
++            any = true;
++        }
++
++        return any;
++    }
++
++    private static boolean installLegacyHeaderLayer(final HookEnv env, final Feature f) {
++        Class<?> owner = env.anchors.clazz(AnchorKeys.PB_LEGACY_HEADER_UTIL);
++        Class<?> postDataClass = env.anchors.clazz(AnchorKeys.PB_POST_DATA);
++        Class<?> threadDataClass = env.anchors.clazz(AnchorKeys.THREAD_DATA);
++        if (owner == null || postDataClass == null || threadDataClass == null) {
++            return false;
++        }
++
++        LegacyHeaderTargets targets = findLegacyHeaderTargets(
++                owner, postDataClass, threadDataClass);
++        boolean any = false;
++
++        if (targets.firstFloorRecommend != null
++                && f.replace(env, targets.firstFloorRecommend,
++                "pb_first_floor_rec", Boolean.FALSE)) {
++            any = true;
++        }
++
++        int index = 0;
++        for (Method insertMethod : targets.adInsertMethods) {
++            index++;
++            if (f.skip(env, insertMethod, "pb_header_ad_insert_" + index)) {
++                any = true;
++            }
++        }
++        return any;
++    }
++
++    private static boolean installFallingAdLayer(final HookEnv env, final Feature f) {
++        Class<?> fallingViewClass = env.anchors.clazz(AnchorKeys.PB_FALLING_VIEW);
++        if (fallingViewClass == null) {
++            return false;
++        }
++        Method show = findFallingShowMethod(fallingViewClass);
++        return show != null && f.skip(env, show, "pb_falling_ad_show");
++    }
++
++    private static boolean installAdapterLayer(final HookEnv env, final Feature f) {
++        boolean any = false;
++
++        final Class<?> uniqueIdClass = env.anchors.clazz(AnchorKeys.BD_UNIQUE_ID);
++        final Class<?> advertClass = env.anchors.clazz(AnchorKeys.ADVERT_APP_INFO);
++        final Class<?> firstFloorRecClass = env.anchors.clazz(AnchorKeys.PB_FIRST_FLOOR_REC_DATA);
++
++        if (uniqueIdClass != null && advertClass != null) {
++            XposedInterface.Hooker postAdapterHooker = new XposedInterface.Hooker() {
++                @Override
++                public Object intercept(XposedInterface.Chain chain) throws Throwable {
++                    Object[] args = chain.getArgs().toArray();
++                    try {
++                        if (args.length > 0 && args[0] instanceof List) {
++                            args[0] = filterPostAdList((List<?>) args[0],
++                                    uniqueIdClass, advertClass, firstFloorRecClass);
++                        }
++                    } catch (Throwable t) {
++                        env.module.log(Log.WARN, TAG, "AD-11 adapter list filter failed", t);
++                    }
++                    return Feature.proceed(chain, args);
++                }
++            };
++
++            Method rvSetData = env.anchors.method(AnchorKeys.RV_TYPE_ADAPTER_SET_DATA);
++            if (f.hook(env, rvSetData, "rv_type_adapter_set_data", postAdapterHooker)) {
++                any = true;
++            }
++
++            Class<?> typeAdapterClass = env.anchors.clazz(AnchorKeys.TYPE_ADAPTER);
++            Method typeAdapterSet = typeAdapterClass == null
++                    ? null : findSingleListSetter(typeAdapterClass);
++            if (typeAdapterSet != null
++                    && f.hook(env, typeAdapterSet, "type_adapter_set_data", postAdapterHooker)) {
++                any = true;
++            }
++        }
++
++        XposedInterface.Hooker commentAdapterHooker = new XposedInterface.Hooker() {
++            @Override
++            public Object intercept(XposedInterface.Chain chain) throws Throwable {
++                Object[] args = chain.getArgs().toArray();
++                try {
++                    if (args.length > 0 && args[0] instanceof List) {
++                        args[0] = CardFilter.filter(env, (List<?>) args[0]);
++                    }
++                } catch (Throwable t) {
++                    env.module.log(Log.WARN, TAG, "AD-11 comment list filter failed", t);
++                }
++                return Feature.proceed(chain, args);
++            }
++        };
++
++        Method commentSubmit = env.anchors.method(AnchorKeys.COMMENT_TEMPLATE_SUBMIT_LIST);
++        if (commentSubmit != null
++                && f.hook(env, commentSubmit, "comment_template_submit_list",
++                commentAdapterHooker)) {
++            any = true;
++        }
++
++        Class<?> commentAdapterClass = env.anchors.clazz(AnchorKeys.COMMENT_TEMPLATE_ADAPTER);
++        Method commentAppend = commentAdapterClass == null
++                ? null : findSingleListSetter(commentAdapterClass);
++        if (commentAppend != null
++                && f.hook(env, commentAppend, "comment_template_append_items",
++                commentAdapterHooker)) {
++            any = true;
++        }
++
++        return any;
++    }
++
++    // --------------------------------------------------------- 纯逻辑实现（供单测直调）
++
++    static void sanitizePbPageRequest(Object request, Method setIsReqAd) {
++        if (request == null) {
++            return;
++        }
++        for (String name : PB_REQ_CLEAR_STRING_FIELDS) {
++            setFieldValue(request, name, "");
++        }
++        if (setIsReqAd != null) {
++            try {
++                setIsReqAd.invoke(request, Integer.valueOf(0));
++                return;
++            } catch (Throwable t) {
++                Log.w(TAG, "AD-11 setIsReqAd invoke failed, fallback to field: "
++                        + t.getClass().getName());
++            }
++        }
++        setIntOrIntegerField(request, "isReqAd", 0);
++    }
++
++    static boolean sanitizePbPageDataResBuilder(Object builder) {
++        if (builder == null) {
++            return false;
++        }
++        boolean modified = false;
++        for (String name : PB_PAGE_NULL_FIELDS) {
++            if (clearObjectField(builder, name, null)) {
++                modified = true;
++            }
++        }
++        for (String name : PB_PAGE_EMPTY_LIST_FIELDS) {
++            if (clearListField(builder, name)) {
++                modified = true;
++            }
++        }
++        if (clearStringField(builder, "ad_info")) {
++            modified = true;
++        }
++        if (clearNonZeroIntField(builder, "show_adsense")) {
++            modified = true;
++        }
++        if (filterBuilderPostList(builder)) {
++            modified = true;
++        }
++        return modified;
++    }
++
++    static boolean sanitizePbListDataResBuilder(Object builder) {
++        if (builder == null) {
++            return false;
++        }
++        boolean modified = false;
++        for (String name : PB_LIST_NULL_FIELDS) {
++            if (clearObjectField(builder, name, null)) {
++                modified = true;
++            }
++        }
++        if (clearNonZeroIntField(builder, "show_adsense")) {
++            modified = true;
++        }
++        if (filterBuilderPostList(builder)) {
++            modified = true;
++        }
++        return modified;
++    }
++
++    static boolean sanitizeAdBidDataResBuilder(Object builder) {
++        if (builder == null) {
++            return false;
++        }
++        boolean modified = false;
++        for (String name : AD_BID_NULL_FIELDS) {
++            if (clearObjectField(builder, name, null)) {
++                modified = true;
++            }
++        }
++        return modified;
++    }
++
++    static boolean sanitizeBannerListBuilder(Object builder) {
++        if (builder == null) {
++            return false;
++        }
++        boolean modified = false;
++        for (String name : BANNER_LIST_NULL_FIELDS) {
++            if (clearObjectField(builder, name, null)) {
++                modified = true;
++            }
++        }
++        for (String name : BANNER_LIST_EMPTY_LIST_FIELDS) {
++            if (clearListField(builder, name)) {
++                modified = true;
++            }
++        }
++        if (clearStringField(builder, "applist")) {
++            modified = true;
++        }
++        return modified;
++    }
++
++    static boolean sanitizePostBuilder(Object builder) {
++        if (builder == null) {
++            return false;
++        }
++        boolean modified = false;
++        for (String name : POST_NULL_FIELDS) {
++            if (clearObjectField(builder, name, null)) {
++                modified = true;
++            }
++        }
++        return modified;
++    }
++
++    static boolean filterBuilderPostList(Object builder) {
++        Object raw = getFieldValue(builder, "post_list");
++        if (!(raw instanceof List)) {
++            return false;
++        }
++        List<?> list = (List<?>) raw;
++        if (list.isEmpty()) {
++            return false;
++        }
++        List<Object> kept = new ArrayList<>(list.size());
++        for (Object post : list) {
++            if (!isAdPost(post)) {
++                kept.add(post);
++            }
++        }
++        if (kept.size() == list.size()) {
++            return false;
++        }
++        return setFieldValue(builder, "post_list", kept);
++    }
++
++    /** 判定单条 Post 是否为广告楼层；floor==1（主贴本体）绝不整楼删除。 */
++    static boolean isAdPost(Object post) {
++        if (post == null) {
++            return false;
++        }
++        Object floor = getFieldValue(post, "floor");
++        if (floor instanceof Number && ((Number) floor).intValue() == 1) {
++            return false;
++        }
++        if (getFieldValue(post, "advertisement") != null) {
++            return true;
++        }
++        Object isAd = getFieldValue(post, "is_ad_thread_post");
++        return isAd instanceof Number && ((Number) isAd).intValue() != 0;
++    }
++
++    /** LegacyHeaderBusinessKt 结构定位结果：首楼推荐判定 + 主贴下方 6 路广告插入方法。 */
++    static final class LegacyHeaderTargets {
++        final Method firstFloorRecommend;
++        final List<Method> adInsertMethods;
++
++        LegacyHeaderTargets(Method firstFloorRecommend, List<Method> adInsertMethods) {
++            this.firstFloorRecommend = firstFloorRecommend;
++            this.adInsertMethods = adInsertMethods;
++        }
++    }
++
++    static LegacyHeaderTargets findLegacyHeaderTargets(Class<?> owner,
++                                                       Class<?> postDataClass,
++                                                       Class<?> threadDataClass) {
++        Method[] methods = owner.getDeclaredMethods();
++
++        // 锚点 1：静态 boolean(PbData, PostData, List, int, PostData) -> 提取 PbData
++        List<Method> firstFloorMatches = new ArrayList<>();
++        for (Method m : methods) {
++            if (!Modifier.isStatic(m.getModifiers()) || m.getReturnType() != boolean.class) {
++                continue;
++            }
++            Class<?>[] p = m.getParameterTypes();
++            if (p.length == 5
++                    && p[1] == postDataClass
++                    && p[2] == List.class
++                    && p[3] == int.class
++                    && p[4] == postDataClass) {
++                firstFloorMatches.add(m);
++            }
++        }
++        if (firstFloorMatches.size() != 1) {
++            return new LegacyHeaderTargets(null, Collections.<Method>emptyList());
++        }
++        Method firstFloorMethod = firstFloorMatches.get(0);
++        Class<?> pbDataClass = firstFloorMethod.getParameterTypes()[0];
++
++        // 锚点 2：静态 boolean(PbData, List, int, ILegacyBusiness) -> 提取 ILegacyBusiness
++        List<Method> legacyBizMatches = new ArrayList<>();
++        for (Method m : methods) {
++            if (!Modifier.isStatic(m.getModifiers()) || m.getReturnType() != boolean.class) {
++                continue;
++            }
++            Class<?>[] p = m.getParameterTypes();
++            if (p.length == 4
++                    && p[0] == pbDataClass
++                    && p[1] == List.class
++                    && p[2] == int.class) {
++                legacyBizMatches.add(m);
++            }
++        }
++        Class<?> legacyBizClass = legacyBizMatches.size() == 1
++                ? legacyBizMatches.get(0).getParameterTypes()[3]
++                : null;
++
++        // 收集主贴下方三类非 primitive 返回的静态广告插入方法：
++        // 1) funad 插入：(ArrayList, int, PbData, ThreadData, ...)
++        // 2) banner 插入：(ArrayList, int, PbData, ILegacyBusiness)
++        // 3) post-pb 广告插入：(ArrayList, int, ILegacyBusiness, PbData)
++        List<Method> inserts = new ArrayList<>();
++        for (Method m : methods) {
++            if (!Modifier.isStatic(m.getModifiers()) || m.getReturnType().isPrimitive()) {
++                continue;
++            }
++            Class<?>[] p = m.getParameterTypes();
++            if (p.length < 4 || p[0] != ArrayList.class || p[1] != int.class) {
++                continue;
++            }
++            boolean isFunAd = p[2] == pbDataClass && p[3] == threadDataClass;
++            boolean isBanner = legacyBizClass != null && p.length == 4
++                    && p[2] == pbDataClass && p[3] == legacyBizClass;
++            boolean isPostPbAd = legacyBizClass != null && p.length == 4
++                    && p[2] == legacyBizClass && p[3] == pbDataClass;
++            if (isFunAd || isBanner || isPostPbAd) {
++                inserts.add(m);
++            }
++        }
++        return new LegacyHeaderTargets(firstFloorMethod, inserts);
++    }
++
++    /** 定位 PbFallingView 掉落广告展示入口：唯一非静态 void(*, *, int, boolean)。 */
++    static Method findFallingShowMethod(Class<?> fallingViewClass) {
++        List<Method> matches = new ArrayList<>();
++        for (Method m : fallingViewClass.getDeclaredMethods()) {
++            if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) {
++                continue;
++            }
++            Class<?>[] p = m.getParameterTypes();
++            if (p.length == 4 && p[2] == int.class && p[3] == boolean.class) {
++                matches.add(m);
++            }
++        }
++        return matches.size() == 1 ? matches.get(0) : null;
++    }
++
++    /** 定位列表适配器唯一的非静态 void(List) 数据灌入方法。 */
++    static Method findSingleListSetter(Class<?> adapterClass) {
++        List<Method> matches = new ArrayList<>();
++        for (Method m : adapterClass.getDeclaredMethods()) {
++            if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) {
++                continue;
++            }
++            Class<?>[] p = m.getParameterTypes();
++            if (p.length == 1 && p[0] == List.class) {
++                matches.add(m);
++            }
++        }
++        return matches.size() == 1 ? matches.get(0) : null;
++    }
++
++    /** 列表灌入过滤：移除首楼推荐卡、AdvertAppInfo 及类型命中广告常量的卡片。 */
++    static List<?> filterPostAdList(List<?> list,
++                                    Class<?> uniqueIdClass,
++                                    Class<?> advertClass,
++                                    Class<?> firstFloorRecClass) {
++        if (list == null || list.isEmpty()) {
++            return list;
++        }
++        Set<Object> blockedTypes = resolveAdvertUniqueIds(uniqueIdClass, advertClass);
++        List<Object> out = new ArrayList<>(list.size());
++        for (Object item : list) {
++            if (!isPostAdItem(item, uniqueIdClass, advertClass, firstFloorRecClass, blockedTypes)) {
++                out.add(item);
++            }
++        }
++        return out.size() == list.size() ? list : out;
++    }
++
++    private static boolean isPostAdItem(Object item,
++                                        Class<?> uniqueIdClass,
++                                        Class<?> advertClass,
++                                        Class<?> firstFloorRecClass,
++                                        Set<Object> blockedTypes) {
++        if (item == null) {
++            return false;
++        }
++        if (firstFloorRecClass != null && firstFloorRecClass.isInstance(item)) {
++            return true;
++        }
++        if (advertClass != null && advertClass.isInstance(item)) {
++            return true;
++        }
++        if (blockedTypes.isEmpty()) {
++            return false;
++        }
++        Method getType = resolveGetTypeMethod(item.getClass(), uniqueIdClass);
++        if (getType == null) {
++            return false;
++        }
++        try {
++            Object type = getType.invoke(item);
++            return type != null && blockedTypes.contains(type);
++        } catch (Throwable t) {
++            Log.w(TAG, "AD-11 getType invoke failed: " + t.getClass().getName());
++            return false;
++        }
++    }
++
++    private static Set<Object> resolveAdvertUniqueIds(Class<?> uniqueIdClass,
++                                                      Class<?> advertClass) {
++        if (cachedAdvertOwner == advertClass && cachedAdvertUniqueIds != null) {
++            return cachedAdvertUniqueIds;
++        }
++        Set<Object> ids = new HashSet<>();
++        for (Field field : advertClass.getDeclaredFields()) {
++            if (!Modifier.isStatic(field.getModifiers())
++                    || !uniqueIdClass.isAssignableFrom(field.getType())) {
++                continue;
++            }
++            try {
++                field.setAccessible(true);
++                Object value = field.get(null);
++                if (value != null) {
++                    ids.add(value);
++                }
++            } catch (Throwable t) {
++                Log.w(TAG, "AD-11 read advert static id failed: " + field.getName());
++            }
++        }
++        Set<Object> immutable = Collections.unmodifiableSet(ids);
++        cachedAdvertOwner = advertClass;
++        cachedAdvertUniqueIds = immutable;
++        return immutable;
++    }
++
++    private static Method resolveGetTypeMethod(Class<?> itemClass, Class<?> uniqueIdClass) {
++        Object cached = TYPE_METHOD_CACHE.get(itemClass);
++        if (cached != null) {
++            return cached == NO_METHOD ? null : (Method) cached;
++        }
++        List<Method> candidates = new ArrayList<>();
++        for (Method m : itemClass.getMethods()) {
++            if (Modifier.isStatic(m.getModifiers())) {
++                continue;
++            }
++            if (m.getParameterTypes().length == 0
++                    && uniqueIdClass.isAssignableFrom(m.getReturnType())) {
++                candidates.add(m);
++            }
++        }
++        if (candidates.size() == 1) {
++            Method found = candidates.get(0);
++            try {
++                found.setAccessible(true);
++            } catch (Throwable t) {
++                Log.w(TAG, "AD-11 setAccessible failed: " + found.getName());
++            }
++            TYPE_METHOD_CACHE.put(itemClass, found);
++            return found;
++        }
++        TYPE_METHOD_CACHE.put(itemClass, NO_METHOD);
++        return null;
++    }
++
++    // --------------------------------------------------------- 反射字段缓存辅助
++
++    private static Map<String, Field> fieldsOf(Class<?> clazz) {
++        Map<String, Field> cached = FIELD_CACHE.get(clazz);
++        if (cached != null) {
++            return cached;
++        }
++        Map<String, Field> map = new HashMap<>();
++        Class<?> current = clazz;
++        while (current != null && current != Object.class) {
++            for (Field field : current.getDeclaredFields()) {
++                if (!map.containsKey(field.getName())) {
++                    try {
++                        field.setAccessible(true);
++                    } catch (Throwable t) {
++                        Log.w(TAG, "AD-11 field setAccessible failed: " + field.getName());
++                    }
++                    map.put(field.getName(), field);
++                }
++            }
++            current = current.getSuperclass();
++        }
++        Map<String, Field> frozen = Collections.unmodifiableMap(map);
++        FIELD_CACHE.put(clazz, frozen);
++        return frozen;
++    }
++
++    private static Object getFieldValue(Object target, String name) {
++        Field field = fieldsOf(target.getClass()).get(name);
++        if (field == null) {
++            return null;
++        }
++        try {
++            return field.get(target);
++        } catch (Throwable t) {
++            Log.w(TAG, "AD-11 field read failed: " + name);
++            return null;
++        }
++    }
++
++    private static boolean setFieldValue(Object target, String name, Object value) {
++        Field field = fieldsOf(target.getClass()).get(name);
++        if (field == null) {
++            return false;
++        }
++        try {
++            field.set(target, value);
++            return true;
++        } catch (Throwable t) {
++            Log.w(TAG, "AD-11 field write failed: " + name);
++            return false;
++        }
++    }
++
++    private static void setIntOrIntegerField(Object target, String name, int value) {
++        Field field = fieldsOf(target.getClass()).get(name);
++        if (field == null) {
++            return;
++        }
++        try {
++            if (field.getType() == int.class) {
++                field.setInt(target, value);
++            } else if (field.getType() == Integer.class) {
++                field.set(target, Integer.valueOf(value));
++            }
++        } catch (Throwable t) {
++            Log.w(TAG, "AD-11 int field write failed: " + name);
++        }
++    }
++
++    private static boolean clearObjectField(Object target, String name, Object replacement) {
++        Field field = fieldsOf(target.getClass()).get(name);
++        if (field == null) {
++            return false;
++        }
++        try {
++            if (field.get(target) == replacement) {
++                return false;
++            }
++            field.set(target, replacement);
++            return true;
++        } catch (Throwable t) {
++            Log.w(TAG, "AD-11 clear object field failed: " + name);
++            return false;
++        }
++    }
++
++    private static boolean clearListField(Object target, String name) {
++        Field field = fieldsOf(target.getClass()).get(name);
++        if (field == null) {
++            return false;
++        }
++        try {
++            Object current = field.get(target);
++            if (!(current instanceof List) || ((List<?>) current).isEmpty()) {
++                return false;
++            }
++            field.set(target, Collections.emptyList());
++            return true;
++        } catch (Throwable t) {
++            Log.w(TAG, "AD-11 clear list field failed: " + name);
++            return false;
++        }
++    }
++
++    private static boolean clearStringField(Object target, String name) {
++        Field field = fieldsOf(target.getClass()).get(name);
++        if (field == null) {
++            return false;
++        }
++        try {
++            Object current = field.get(target);
++            if (!(current instanceof String) || ((String) current).isEmpty()) {
++                return false;
++            }
++            field.set(target, "");
++            return true;
++        } catch (Throwable t) {
++            Log.w(TAG, "AD-11 clear string field failed: " + name);
++            return false;
++        }
++    }
++
++    private static boolean clearNonZeroIntField(Object target, String name) {
++        Field field = fieldsOf(target.getClass()).get(name);
++        if (field == null) {
++            return false;
++        }
++        try {
++            Object current = field.get(target);
++            if (!(current instanceof Number) || ((Number) current).intValue() == 0) {
++                return false;
++            }
++            if (field.getType() == int.class) {
++                field.setInt(target, 0);
++            } else {
++                field.set(target, Integer.valueOf(0));
++            }
++            return true;
++        } catch (Throwable t) {
++            Log.w(TAG, "AD-11 clear int field failed: " + name);
++            return false;
++        }
++    }
++}
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index f967d78..228b333 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -103,6 +103,8 @@
+     <string name="f_rec_forum_summary">不展示“推荐吧/常逛吧”推广卡片</string>
+     <string name="f_easter_egg_title">彩蛋广告</string>
+     <string name="f_easter_egg_summary">关闭节日彩蛋类广告弹层</string>
++    <string name="f_pb_ad_filter_title">帖子页广告净化</string>
++    <string name="f_pb_ad_filter_summary">拦截主贴下方横幅、评论区穿插、首楼推荐与掉落动画广告</string>
+ 
+     <!-- 功能：UI 界面精简 -->
+     <string name="f_tab_red_dot_title">底部 Tab 红点</string>
+diff --git a/app/src/main/res/xml/prefs.xml b/app/src/main/res/xml/prefs.xml
+index 18ee4a1..0333946 100644
+--- a/app/src/main/res/xml/prefs.xml
++++ b/app/src/main/res/xml/prefs.xml
+@@ -65,6 +65,10 @@
+             android:icon="@drawable/ic_group_ad"
+             android:key="easter_egg" />
+ 
++        <io.github.yigenhuobah.tiebaquiet.MaterialSwitchPreference
++            android:icon="@drawable/ic_group_ad"
++            android:key="pb_ad_filter" />
++
+     </PreferenceCategory>
+ 
+     <PreferenceCategory android:title="@string/group_ui">
+diff --git a/app/src/main/resources/anchors.json b/app/src/main/resources/anchors.json
+index 47f426e..1f9422f 100644
+--- a/app/src/main/resources/anchors.json
++++ b/app/src/main/resources/anchors.json
+@@ -744,6 +744,86 @@
+       "feature": "AD-05",
+       "critical": false,
+       "note": "22.15.1.1 dex 核对：feed binder registry e0a 注册 c0a(\"side_voice_room\")，e() 绑定 SideVoiceRoomView；类型键不含 live，现有 token 白名单漏网"
++    },
++    "pb_page_req_encode": {
++      "c": "com.baidu.tieba.pb.PbPageRequestMessage",
++      "m": "encode",
++      "s": "(Z)Ljava/lang/Object;",
++      "feature": "AD-11",
++      "critical": true,
++      "note": "帖子页请求编码前清空广告位参数并置 isReqAd=0"
++    },
++    "pb_page_req_set_is_req_ad": {
++      "c": "com.baidu.tieba.pb.PbPageRequestMessage",
++      "m": "setIsReqAd",
++      "s": "(I)V",
++      "feature": "AD-11",
++      "critical": false,
++      "note": "帖子页请求设置 isReqAd 开关"
++    },
++    "pb_browser_add_ad_req": {
++      "c": "com.baidu.tieba.pb.pagebrowser.net.PageBrowserRequestMessage",
++      "m": "addAdRequestMessage",
++      "s": "(IILtbclient/PbList/DataReq$Builder;)V",
++      "feature": "AD-11",
++      "critical": false,
++      "note": "新版 PageBrowser 帖子页附带 PB_BANNER/PB_COMMENT 广告请求"
++    },
++    "pb_page_data_res_build": {
++      "c": "tbclient.PbPage.DataRes$Builder",
++      "m": "build",
++      "s": "(Z)Ltbclient/PbPage/DataRes;",
++      "feature": "AD-11",
++      "critical": true,
++      "note": "帖子页 PbPage 响应 Protobuf 构建前清空横幅/推广/广告楼层"
++    },
++    "pb_list_data_res_build": {
++      "c": "tbclient.PbList.DataRes$Builder",
++      "m": "build",
++      "s": "(Z)Ltbclient/PbList/DataRes;",
++      "feature": "AD-11",
++      "critical": false,
++      "note": "新版帖子页 PbList 响应 Protobuf 构建前清空横幅/推广/广告楼层"
++    },
++    "ad_bid_data_res_build": {
++      "c": "tbclient.AdBid.DataRes$Builder",
++      "m": "build",
++      "s": "(Z)Ltbclient/AdBid/DataRes;",
++      "feature": "AD-11",
++      "critical": false,
++      "note": "帖子页异步竞价 AdBid 响应 Protobuf 构建前清空 banner_list"
++    },
++    "banner_list_build": {
++      "c": "tbclient.BannerList$Builder",
++      "m": "build",
++      "s": "(Z)Ltbclient/BannerList;",
++      "feature": "AD-11",
++      "critical": true,
++      "note": "BannerList Protobuf 构建前清空 pb_banner_ad 与评论穿插广告"
++    },
++    "post_builder_build": {
++      "c": "tbclient.Post$Builder",
++      "m": "build",
++      "s": "(Z)Ltbclient/Post;",
++      "feature": "AD-11",
++      "critical": true,
++      "note": "楼层 Post Protobuf 构建前清空 advertisement 与 novel_recom_card"
++    },
++    "rv_type_adapter_set_data": {
++      "c": "com.baidu.adp.widget.ListView.RecyclerViewTypeAdapter",
++      "m": "setData",
++      "s": "(Ljava/util/List;)V",
++      "feature": "AD-11",
++      "critical": true,
++      "note": "帖子页 RecyclerViewTypeAdapter 数据灌入层广告兜底过滤"
++    },
++    "comment_template_submit_list": {
++      "c": "com.baidu.tieba.pb.pagebrowser.comment.ui.CommentTemplateAdapter",
++      "m": "submitList",
++      "s": "(Ljava/util/List;Ljava/lang/Runnable;)V",
++      "feature": "AD-11",
++      "critical": false,
++      "note": "新版评论区 CommentTemplateAdapter 提交列表广告兜底过滤"
+     }
+   },
+   "classes": {
+@@ -763,7 +843,14 @@
+     "feed_callback": "com.baidu.tieba.y18",
+     "feed_callback@22.15.1.1": "com.baidu.tieba.u28",
+     "sign_all_activity": "com.baidu.tieba.signall.SignAllForumActivity",
+-    "home_tab_item": "com.baidu.tieba.homepage.framework.indicator.NewScrollFragmentAdapter$b"
++    "home_tab_item": "com.baidu.tieba.homepage.framework.indicator.NewScrollFragmentAdapter$b",
++    "pb_legacy_header_util": "com.baidu.tieba.pb.legacy.header.LegacyHeaderBusinessKt",
++    "pb_post_data": "com.baidu.tieba.tbadkcore.data.PostData",
++    "pb_first_floor_rec_data": "com.baidu.tieba.pb.data.PbFirstFloorRecommendData",
++    "pb_falling_view": "com.baidu.tieba.pb.view.PbFallingView",
++    "type_adapter": "com.baidu.adp.widget.ListView.TypeAdapter",
++    "bd_unique_id": "com.baidu.adp.BdUniqueId",
++    "comment_template_adapter": "com.baidu.tieba.pb.pagebrowser.comment.ui.CommentTemplateAdapter"
+   },
+   "profiles": [
+     {
+@@ -845,7 +932,24 @@
+         "feed_request",
+         "feed_callback",
+         "sign_all_activity",
+-        "home_tab_item"
++        "home_tab_item",
++        "pb_page_req_encode",
++        "pb_page_req_set_is_req_ad",
++        "pb_browser_add_ad_req",
++        "pb_page_data_res_build",
++        "pb_list_data_res_build",
++        "ad_bid_data_res_build",
++        "banner_list_build",
++        "post_builder_build",
++        "rv_type_adapter_set_data",
++        "comment_template_submit_list",
++        "pb_legacy_header_util",
++        "pb_post_data",
++        "pb_first_floor_rec_data",
++        "pb_falling_view",
++        "type_adapter",
++        "bd_unique_id",
++        "comment_template_adapter"
+       ]
+     },
+     {
+diff --git a/app/src/main/resources/feature_anchors.json b/app/src/main/resources/feature_anchors.json
+index 03e06cd..d77e3a4 100644
+--- a/app/src/main/resources/feature_anchors.json
++++ b/app/src/main/resources/feature_anchors.json
+@@ -71,6 +71,32 @@
+   "AD-10": [
+     "easter_egg_o"
+   ],
++  "AD-11": [
++    "pb_page_req_encode",
++    "pb_page_req_set_is_req_ad",
++    "pb_browser_add_ad_req",
++    "pb_page_data_res_build",
++    "pb_list_data_res_build",
++    "ad_bid_data_res_build",
++    "banner_list_build",
++    "post_builder_build",
++    "rv_type_adapter_set_data",
++    "comment_template_submit_list",
++    "pb_legacy_header_util",
++    "pb_post_data",
++    "pb_first_floor_rec_data",
++    "pb_falling_view",
++    "type_adapter",
++    "bd_unique_id",
++    "comment_template_adapter",
++    "advert_app_info",
++    "thread_data",
++    "nt9",
++    "nt9_d",
++    "lego_ad_card",
++    "lego_ad_data",
++    "lego_ad_wrapper"
++  ],
+   "UI-01": [
+     "tab_add_tip",
+     "tab_add_tip_2",
+diff --git a/app/src/test/java/io/github/yigenhuobah/tiebaquiet/FeatureTest.java b/app/src/test/java/io/github/yigenhuobah/tiebaquiet/FeatureTest.java
+index 48d9876..590ca5e 100644
+--- a/app/src/test/java/io/github/yigenhuobah/tiebaquiet/FeatureTest.java
++++ b/app/src/test/java/io/github/yigenhuobah/tiebaquiet/FeatureTest.java
+@@ -46,6 +46,7 @@ public class FeatureTest {
+         map.put("yun_dialog", "AD-08");
+         map.put("rec_forum", "AD-09");
+         map.put("easter_egg", "AD-10");
++        map.put("pb_ad_filter", "AD-11");
+         map.put("tab_red_dot", "UI-01");
+         map.put("update_dialog", "UI-02");
+         map.put("profile_cleanup", "UI-03");
+@@ -66,7 +67,7 @@ public class FeatureTest {
+ 
+     @Test
+     public void featureCountMatchesSpec() {
+-        assertEquals("Feature 数量必须是 25", 25, FeatureRegistry.all().size());
++        assertEquals("Feature 数量必须是 26", 26, FeatureRegistry.all().size());
+     }
+ 
+     @Test
+@@ -120,7 +121,7 @@ public class FeatureTest {
+             Integer old = counts.get(f.group);
+             counts.put(f.group, old == null ? 1 : old + 1);
+         }
+-        assertEquals("AD 分组必须是 10 项", Integer.valueOf(10), counts.get(Feature.Group.AD));
++        assertEquals("AD 分组必须是 11 项", Integer.valueOf(11), counts.get(Feature.Group.AD));
+         assertEquals("UI 分组必须是 4 项", Integer.valueOf(4), counts.get(Feature.Group.UI));
+         assertEquals("PV 分组必须是 3 项", Integer.valueOf(3), counts.get(Feature.Group.PV));
+         assertEquals("EN 分组必须是 8 项", Integer.valueOf(8), counts.get(Feature.Group.EN));
+diff --git a/app/src/test/java/io/github/yigenhuobah/tiebaquiet/ProfileAvailabilityTest.java b/app/src/test/java/io/github/yigenhuobah/tiebaquiet/ProfileAvailabilityTest.java
+index 9eb7114..16da6cd 100644
+--- a/app/src/test/java/io/github/yigenhuobah/tiebaquiet/ProfileAvailabilityTest.java
++++ b/app/src/test/java/io/github/yigenhuobah/tiebaquiet/ProfileAvailabilityTest.java
+@@ -44,18 +44,18 @@ public class ProfileAvailabilityTest {
+         assertTrue("14.1.0 是已声明 profile，必须 verified", old.verified());
+         assertEquals("22.14.1.0", old.profile().versionName());
+         assertEquals("22.14.1.0", old.adaptedVersionName());
+-        assertEquals(76, old.profile().mountIds().size());
++        assertEquals(93, old.profile().mountIds().size());
+         assertTrue(old.describe().contains("verified=true"));
+-        assertTrue(old.describe().contains("mounts=76"));
++        assertTrue(old.describe().contains("mounts=93"));
+ 
+         ProfileAvailability latest = real(370082053L, "22.15.1.1");
+         assertTrue(latest.verified());
+         assertEquals("22.15.1.1", latest.profile().versionName());
+         assertEquals("22.15.1.1", latest.adaptedVersionName());
+-        assertEquals("22.15 新增 7 个可选运行时锚点（4 wrapper + 3 binder）", 83,
++        assertEquals("22.15 新增 7 个可选运行时锚点（4 wrapper + 3 binder）", 100,
+                 latest.profile().mountIds().size());
+         assertTrue(latest.describe().contains("verified=true"));
+-        assertTrue(latest.describe().contains("mounts=83"));
++        assertTrue(latest.describe().contains("mounts=100"));
+ 
+         Set<String> supported = new LinkedHashSet<>(Arrays.asList(
+                 "22.14.1.0", "22.15.1.1"));
+diff --git a/app/src/test/java/io/github/yigenhuobah/tiebaquiet/anchor/AnchorContractTest.java b/app/src/test/java/io/github/yigenhuobah/tiebaquiet/anchor/AnchorContractTest.java
+index dd26780..f1d4928 100644
+--- a/app/src/test/java/io/github/yigenhuobah/tiebaquiet/anchor/AnchorContractTest.java
++++ b/app/src/test/java/io/github/yigenhuobah/tiebaquiet/anchor/AnchorContractTest.java
+@@ -174,9 +174,9 @@ public class AnchorContractTest {
+                 baselineClasses++;
+             }
+         }
+-        assertEquals("基线 anchors 数量变化时必须同步 README/check-mounts 期望", 63,
++        assertEquals("基线 anchors 数量变化时必须同步 README/check-mounts 期望", 73,
+                 baselineAnchors);
+-        assertEquals("基线 classes 数量变化时必须同步 README", 13, baselineClasses);
++        assertEquals("基线 classes 数量变化时必须同步 README", 20, baselineClasses);
+         assertEquals("22.15.1.1 方法锚点变体数量（18 个重定位 + 7 个新增）", 25,
+                 variantAnchors);
+         assertEquals("22.15.1.1 类锚点变体数量（4 个重定位）", 4, variantClasses);
+@@ -225,7 +225,7 @@ public class AnchorContractTest {
+         assertTrue(rawSecondMounts instanceof List);
+         List<Object> firstMounts = (List<Object>) rawFirstMounts;
+         List<Object> secondMounts = (List<Object>) rawSecondMounts;
+-        assertEquals("22.14.1.0 必须挂载基线全部 63 anchors + 13 classes", 76,
++        assertEquals("22.14.1.0 必须挂载基线全部 73 anchors + 20 classes", 93,
+                 firstMounts.size());
+         assertEquals("22.15.1.1 增量挂载 18 重定位 + 7 新增方法 + 4 类变体", 29,
+                 secondMounts.size());
+diff --git a/app/src/test/java/io/github/yigenhuobah/tiebaquiet/anchor/CheckMountsProfileTest.java b/app/src/test/java/io/github/yigenhuobah/tiebaquiet/anchor/CheckMountsProfileTest.java
+index a5277e5..a3c326f 100644
+--- a/app/src/test/java/io/github/yigenhuobah/tiebaquiet/anchor/CheckMountsProfileTest.java
++++ b/app/src/test/java/io/github/yigenhuobah/tiebaquiet/anchor/CheckMountsProfileTest.java
+@@ -55,10 +55,10 @@ public class CheckMountsProfileTest {
+                 core.getAbsolutePath());
+         assertEquals("select_profile 应正常退出，实际输出：" + result.output,
+                 0, result.exit);
+-        assertTrue("22.14.1.0 必须展开 76 mounts 且 nt9 保持基线 key：" + result.output,
+-                result.output.contains("22.14.1.0 76 nt9"));
+-        assertTrue("22.15.1.1 必须展开 83 mounts 且 nt9 指向变体：" + result.output,
+-                result.output.contains("22.15.1.1 83 nt9@22.15.1.1"));
++        assertTrue("22.14.1.0 必须展开 93 mounts 且 nt9 保持基线 key：" + result.output,
++                result.output.contains("22.14.1.0 93 nt9"));
++        assertTrue("22.15.1.1 必须展开 100 mounts 且 nt9 指向变体：" + result.output,
++                result.output.contains("22.15.1.1 100 nt9@22.15.1.1"));
+         assertTrue("未收录 versionCode 必须报错（不能静默选错 profile）：" + result.output,
+                 result.output.contains("ERR")
+                         && result.output.contains("不在 anchors.json profiles"));
+@@ -86,7 +86,7 @@ public class CheckMountsProfileTest {
+                             && result.output.contains("22.14.1.0/370016512")
+                             && result.output.contains("22.15.1.1/370082053"));
+             assertTrue("降级输出必须报告最新 profile 的展开挂载数：" + result.output,
+-                    result.output.contains("22.15.1.1") && result.output.contains("83 mounts"));
++                    result.output.contains("22.15.1.1") && result.output.contains("100 mounts"));
+             assertTrue("降级输出仍必须打印已校验表计数：" + result.output,
+                     result.output.matches("(?s).*anchors \\d+ / classes \\d+.*"));
+         } finally {
+@@ -94,8 +94,15 @@ public class CheckMountsProfileTest {
+         }
+     }
+ 
+-    /** 兄弟仓 xposed-core：与本仓同级的 xposed-core/tools/anchor_schema.py。 */
++    /** 兄弟仓 xposed-core：优先读 XPOSED_CORE_PATH，回退同级 xposed-core/tools/anchor_schema.py。 */
+     private static File findCore() {
++        String envCore = System.getenv("XPOSED_CORE_PATH");
++        if (envCore != null && !envCore.isEmpty()) {
++            File candidate = new File(envCore, "tools/anchor_schema.py");
++            if (candidate.isFile()) {
++                return candidate.getParentFile().getParentFile();
++            }
++        }
+         File dir = findRepoFile("settings.gradle").getParentFile();
+         for (File current = dir; current != null; current = current.getParentFile()) {
+             File candidate = new File(current, "xposed-core/tools/anchor_schema.py");
+diff --git a/app/src/test/java/io/github/yigenhuobah/tiebaquiet/feature/PbAdFilterTest.java b/app/src/test/java/io/github/yigenhuobah/tiebaquiet/feature/PbAdFilterTest.java
+new file mode 100644
+index 0000000..facc7ac
+--- /dev/null
++++ b/app/src/test/java/io/github/yigenhuobah/tiebaquiet/feature/PbAdFilterTest.java
+@@ -0,0 +1,334 @@
++package io.github.yigenhuobah.tiebaquiet.feature;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertFalse;
++import static org.junit.Assert.assertNotNull;
++import static org.junit.Assert.assertNull;
++import static org.junit.Assert.assertSame;
++import static org.junit.Assert.assertTrue;
++
++import org.junit.Test;
++
++import java.lang.reflect.Method;
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.Collections;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Set;
++
++/**
++ * {@link PbAdFilter} 纯 JVM 单元测试：覆盖请求清洗、五大 Protobuf Builder 净化、
++ * LegacyHeaderBusinessKt 结构定位、PbFallingView/Adapter 方法定位与列表兜底过滤。
++ */
++public class PbAdFilterTest {
++
++    // --------------------------------------------------------- 夹具类
++
++    static final class FakePbPageRequest {
++        public String adExternalBannerStr = "ext_banner";
++        public String adExternalCommentStr = "ext_comment";
++        public String adxBearBannerStr = "bear_banner";
++        public String adxBearCommentStr = "bear_comment";
++        public Integer isReqAd = 1;
++        boolean setterCalled;
++
++        public void setIsReqAd(int value) {
++            this.setterCalled = true;
++            this.isReqAd = value;
++        }
++    }
++
++    static final class FakePrimitiveReq {
++        public String adExternalBannerStr = "b";
++        public int isReqAd = 1;
++    }
++
++    static final class FakePost {
++        public Integer floor;
++        public Object advertisement;
++        public Integer is_ad_thread_post;
++        public Object novel_recom_card;
++
++        FakePost(int floor, Object advertisement, int isAdThreadPost, Object novelCard) {
++            this.floor = floor;
++            this.advertisement = advertisement;
++            this.is_ad_thread_post = isAdThreadPost;
++            this.novel_recom_card = novelCard;
++        }
++    }
++
++    static final class FakePbPageDataResBuilder {
++        public Object banner_list = new Object();
++        public List<Object> post_banner = Collections.<Object>singletonList("b");
++        public List<Object> bjh_recommend = Collections.<Object>singletonList("bjh");
++        public Object business_promot_info = new Object();
++        public Object promotion = new Object();
++        public Object recom_ala_info = new Object();
++        public Object bottom_game_bar = new Object();
++        public Object pb_game_pop = new Object();
++        public Object floating_icon = new Object();
++        public Object ad_filter = new Object();
++        public String ad_info = "ad_json";
++        public Integer show_adsense = 1;
++        public Object forum = new Object();
++        public List<Object> post_list;
++    }
++
++    static final class FakePbListDataResBuilder {
++        public Object banner_list = new Object();
++        public Object recom_ala_info = new Object();
++        public Object bottom_game_bar = new Object();
++        public Object pb_game_pop = new Object();
++        public Object floating_icon = new Object();
++        public Object ad_filter = new Object();
++        public Integer show_adsense = 1;
++        public List<Object> post_list;
++    }
++
++    static final class FakeAdBidDataResBuilder {
++        public Object banner_list = new Object();
++        public Object recom_ala_info = new Object();
++        public List<Object> user_list = Collections.<Object>singletonList("u1");
++    }
++
++    static final class FakeBannerListBuilder {
++        public List<Object> app = Collections.<Object>singletonList("a1");
++        public List<Object> video_recommend_ad = Collections.<Object>singletonList("v1");
++        public List<Object> comment_game_ad = Collections.<Object>singletonList("g1");
++        public String applist = "apps";
++        public Object pb_banner_ad = new Object();
++        public Object ad_audit_info = new Object();
++        public Object pb_banner_ad_audit_info = new Object();
++        public Object hot_topic = new Object();
++    }
++
++    static final class FakePbData { }
++    static final class FakePostData { }
++    static final class FakeThreadData { }
++    static final class FakeLegacyBiz { }
++    static final class FakeItem { }
++
++    static final class FakeLegacyHeaderKt {
++        public static boolean w(FakePbData pb, FakePostData p1, List<?> l, int i, FakePostData p2) {
++            return true;
++        }
++
++        public static boolean u(FakePbData pb, List<?> l, int i, FakeLegacyBiz biz) {
++            return true;
++        }
++
++        public static FakeItem i(ArrayList<?> l, int pos, FakePbData pb, FakeThreadData t,
++                                 FakeLegacyBiz biz, int idx) {
++            return new FakeItem();
++        }
++
++        public static FakeItem k(ArrayList<?> l, int pos, FakePbData pb, FakeThreadData t,
++                                 Object ad, boolean b, String s1, String s2) {
++            return new FakeItem();
++        }
++
++        public static FakeItem p(ArrayList<?> l, int pos, FakePbData pb, FakeThreadData t) {
++            return new FakeItem();
++        }
++
++        public static FakeItem m(ArrayList<?> l, int pos, FakePbData pb, FakeLegacyBiz biz) {
++            return new FakeItem();
++        }
++
++        public static FakeItem A(ArrayList<?> l, int pos, FakeLegacyBiz biz, FakePbData pb) {
++            return new FakeItem();
++        }
++
++        public static int unrelated(ArrayList<?> l, int pos, FakePbData pb, FakeThreadData t) {
++            return 0;
++        }
++    }
++
++    static final class FakeFallingView {
++        public void C(Object seg, Object ctx, int a, boolean b) {
++        }
++
++        public void other(int a) {
++        }
++    }
++
++    static final class FakeTypeAdapter {
++        public void g(List<?> data) {
++        }
++
++        public void clear() {
++        }
++    }
++
++    static final class FakeUniqueId {
++        final String name;
++
++        FakeUniqueId(String name) {
++            this.name = name;
++        }
++    }
++
++    static final class FakeAdvertAppInfo {
++        public static final FakeUniqueId TYPE_BANNER = new FakeUniqueId("banner_ad");
++        public static final FakeUniqueId TYPE_EMPTY = new FakeUniqueId("empty_ad");
++        public static final String NOT_UID = "ignored";
++    }
++
++    static final class FakeFirstFloorRec { }
++
++    static final class FakeAdapterCard {
++        private final FakeUniqueId type;
++
++        FakeAdapterCard(FakeUniqueId type) {
++            this.type = type;
++        }
++
++        public FakeUniqueId getType() {
++            return type;
++        }
++    }
++
++    // --------------------------------------------------------- 测试用例
++
++    @Test
++    public void sanitizePbPageRequestClearsFieldsAndCallsSetter() throws Exception {
++        FakePbPageRequest req = new FakePbPageRequest();
++        Method setter = FakePbPageRequest.class.getDeclaredMethod("setIsReqAd", int.class);
++        PbAdFilter.sanitizePbPageRequest(req, setter);
++
++        assertEquals("", req.adExternalBannerStr);
++        assertEquals("", req.adExternalCommentStr);
++        assertEquals("", req.adxBearBannerStr);
++        assertEquals("", req.adxBearCommentStr);
++        assertTrue("应优先调用 setIsReqAd(0)", req.setterCalled);
++        assertEquals(Integer.valueOf(0), req.isReqAd);
++    }
++
++    @Test
++    public void sanitizePbPageRequestFallsBackToBoxedAndPrimitiveFields() {
++        FakePbPageRequest boxed = new FakePbPageRequest();
++        PbAdFilter.sanitizePbPageRequest(boxed, null);
++        assertFalse(boxed.setterCalled);
++        assertEquals(Integer.valueOf(0), boxed.isReqAd);
++
++        FakePrimitiveReq prim = new FakePrimitiveReq();
++        PbAdFilter.sanitizePbPageRequest(prim, null);
++        assertEquals("", prim.adExternalBannerStr);
++        assertEquals(0, prim.isReqAd);
++    }
++
++    @Test
++    public void sanitizePbPageDataResBuilderCleansAdsAndPreservesFirstFloor() {
++        FakePbPageDataResBuilder b = new FakePbPageDataResBuilder();
++        FakePost floor1 = new FakePost(1, new Object(), 1, new Object());
++        FakePost normal2 = new FakePost(2, null, 0, null);
++        FakePost adFloor3 = new FakePost(3, new Object(), 0, null);
++        FakePost adFlag4 = new FakePost(4, null, 1, null);
++        b.post_list = Collections.unmodifiableList(Arrays.<Object>asList(
++                floor1, normal2, adFloor3, adFlag4));
++
++        assertTrue(PbAdFilter.sanitizePbPageDataResBuilder(b));
++        assertNull(b.banner_list);
++        assertTrue(b.post_banner.isEmpty());
++        assertTrue(b.bjh_recommend.isEmpty());
++        assertNull(b.business_promot_info);
++        assertNull(b.promotion);
++        assertNull(b.recom_ala_info);
++        assertNull(b.bottom_game_bar);
++        assertNull(b.pb_game_pop);
++        assertNull(b.floating_icon);
++        assertNull(b.ad_filter);
++        assertEquals("", b.ad_info);
++        assertEquals(Integer.valueOf(0), b.show_adsense);
++        assertNotNull("非广告字段 forum 不得被清空", b.forum);
++
++        assertEquals("应保留 1 楼主贴与正常 2 楼，过滤广告楼层", 2, b.post_list.size());
++        assertSame(floor1, b.post_list.get(0));
++        assertSame(normal2, b.post_list.get(1));
++    }
++
++    @Test
++    public void sanitizePbListAndAdBidAndBannerListAndPostBuilders() {
++        FakePbListDataResBuilder pbList = new FakePbListDataResBuilder();
++        FakePost normal = new FakePost(2, null, 0, null);
++        FakePost ad = new FakePost(3, new Object(), 0, null);
++        pbList.post_list = Arrays.<Object>asList(normal, ad);
++        assertTrue(PbAdFilter.sanitizePbListDataResBuilder(pbList));
++        assertNull(pbList.banner_list);
++        assertEquals(Integer.valueOf(0), pbList.show_adsense);
++        assertEquals(1, pbList.post_list.size());
++        assertSame(normal, pbList.post_list.get(0));
++
++        FakeAdBidDataResBuilder adBid = new FakeAdBidDataResBuilder();
++        assertTrue(PbAdFilter.sanitizeAdBidDataResBuilder(adBid));
++        assertNull(adBid.banner_list);
++        assertNull(adBid.recom_ala_info);
++        assertEquals(1, adBid.user_list.size());
++
++        FakeBannerListBuilder banner = new FakeBannerListBuilder();
++        assertTrue(PbAdFilter.sanitizeBannerListBuilder(banner));
++        assertTrue(banner.app.isEmpty());
++        assertTrue(banner.video_recommend_ad.isEmpty());
++        assertTrue(banner.comment_game_ad.isEmpty());
++        assertEquals("", banner.applist);
++        assertNull(banner.pb_banner_ad);
++        assertNull(banner.ad_audit_info);
++        assertNull(banner.pb_banner_ad_audit_info);
++        assertNotNull("非广告字段 hot_topic 不得被清空", banner.hot_topic);
++
++        FakePost postBuilder = new FakePost(1, new Object(), 0, new Object());
++        assertTrue(PbAdFilter.sanitizePostBuilder(postBuilder));
++        assertNull(postBuilder.advertisement);
++        assertNull(postBuilder.novel_recom_card);
++    }
++
++    @Test
++    public void findLegacyHeaderTargetsLocatesFirstFloorAndAllAdInserts() {
++        PbAdFilter.LegacyHeaderTargets targets = PbAdFilter.findLegacyHeaderTargets(
++                FakeLegacyHeaderKt.class, FakePostData.class, FakeThreadData.class);
++        assertNotNull(targets.firstFloorRecommend);
++        assertEquals("w", targets.firstFloorRecommend.getName());
++
++        Set<String> names = new HashSet<>();
++        for (Method m : targets.adInsertMethods) {
++            names.add(m.getName());
++        }
++        assertEquals(new HashSet<>(Arrays.asList("i", "k", "p", "m", "A")), names);
++        assertFalse("primitive 返回的无关方法不得命中", names.contains("unrelated"));
++    }
++
++    @Test
++    public void findFallingShowAndSingleListSetter() {
++        Method show = PbAdFilter.findFallingShowMethod(FakeFallingView.class);
++        assertNotNull(show);
++        assertEquals("C", show.getName());
++
++        Method setter = PbAdFilter.findSingleListSetter(FakeTypeAdapter.class);
++        assertNotNull(setter);
++        assertEquals("g", setter.getName());
++    }
++
++    @Test
++    public void filterPostAdListRemovesAdItemsAndKeepsNormalCards() {
++        FakeUniqueId normalId = new FakeUniqueId("normal_post");
++        FakeAdapterCard normalCard = new FakeAdapterCard(normalId);
++        FakeAdapterCard bannerAdCard = new FakeAdapterCard(FakeAdvertAppInfo.TYPE_BANNER);
++        FakeAdapterCard emptyAdCard = new FakeAdapterCard(FakeAdvertAppInfo.TYPE_EMPTY);
++        FakeFirstFloorRec recCard = new FakeFirstFloorRec();
++        FakeAdvertAppInfo directAd = new FakeAdvertAppInfo();
++
++        List<Object> input = Collections.unmodifiableList(Arrays.<Object>asList(
++                normalCard, bannerAdCard, emptyAdCard, recCard, directAd));
++        List<?> result = PbAdFilter.filterPostAdList(
++                input, FakeUniqueId.class, FakeAdvertAppInfo.class, FakeFirstFloorRec.class);
++
++        assertEquals(1, result.size());
++        assertSame(normalCard, result.get(0));
++
++        List<Object> cleanOnly = Collections.<Object>singletonList(normalCard);
++        assertSame("无命中时应原样返回入参列表避免不必要分配", cleanOnly,
++                PbAdFilter.filterPostAdList(cleanOnly, FakeUniqueId.class,
++                        FakeAdvertAppInfo.class, FakeFirstFloorRec.class));
++    }
++}
+diff --git a/gradle.properties b/gradle.properties
+index d00f247..e6220b4 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -8,7 +8,7 @@ android.nonFinalResIds=false
+ # 版本单一源（P3b）：模块自身版本 + 目标应用版本。
+ # 模块侧由 app/build.gradle 生成 BuildConfig；tools/preflight.sh、release.sh、
+ # verify-apk.sh 也只读这组键，不再解析 app/build.gradle / ConfigStore.java。
+-moduleVersion=0.3.12
+-moduleVersionCode=18
++moduleVersion=0.3.12-local1
++moduleVersionCode=19
+ hostVersion=22.15.1.1
+ hostVersionCode=370082053
