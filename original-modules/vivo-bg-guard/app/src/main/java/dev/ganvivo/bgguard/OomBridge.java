@@ -52,6 +52,8 @@ final class OomBridge {
         return sOomAvailable;
     }
 
+    // On ROMs without the SPS wrapper, resolve its OEM Binder service in the host process.
+    @android.annotation.SuppressLint("PrivateApi")
     private static void resolveBridges() {
         ClassLoader cl = sSpsClassLoader;
         if (cl == null) {
@@ -138,8 +140,6 @@ final class OomBridge {
             boolean enableOom,
             Collection<String> ironPkgs,
             Collection<String> standardPkgs) {
-        clearOomOnly();
-
         ArrayList<String> allSkip = new ArrayList<String>();
         if (ironPkgs != null) {
             allSkip.addAll(ironPkgs);
@@ -153,6 +153,7 @@ final class OomBridge {
         }
 
         if (!enableOom || allSkip.isEmpty()) {
+            clearOomOnly();
             sActiveOomCount = 0;
             updateAmsSkipper(allSkip);
             return;
@@ -183,13 +184,14 @@ final class OomBridge {
         }
 
         if (pkgs.isEmpty()) {
+            clearOomOnly();
             sActiveOomCount = 0;
             updateAmsSkipper(Collections.<String>emptyList());
             return;
         }
 
         Bundle b = new Bundle();
-        b.putInt("act", 1);
+        b.putInt("act", 3); // OomCommonList.replace, one Binder call for this owner.
         b.putString("policy", POLICY_NAME);
         b.putInt("up", 1);
         b.putIntegerArrayList("uid", uids);
@@ -205,30 +207,6 @@ final class OomBridge {
         boolean ok = sendOomBundle(b);
         sActiveOomCount = ok ? pkgs.size() : 0;
         updateAmsSkipper(allSkip);
-    }
-
-    static synchronized void removeSinglePackage(String pkg) {
-        if (pkg == null || pkg.isEmpty()) {
-            return;
-        }
-        try {
-            ArrayList<Integer> uids = new ArrayList<Integer>(1);
-            uids.add(Integer.valueOf(0));
-            ArrayList<String> pkgs = new ArrayList<String>(1);
-            pkgs.add(pkg);
-            ArrayList<String> procs = new ArrayList<String>(1);
-            procs.add(null);
-
-            Bundle b = new Bundle();
-            b.putInt("act", 2);
-            b.putString("policy", POLICY_NAME);
-            b.putInt("up", 1);
-            b.putIntegerArrayList("uid", uids);
-            b.putStringArrayList("pkg", pkgs);
-            b.putStringArrayList("proc", procs);
-            sendOomBundle(b);
-        } catch (Throwable ignored) {
-        }
     }
 
     static synchronized void clearAll() {

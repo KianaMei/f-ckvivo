@@ -50,7 +50,7 @@ fuckmyphone/
 | [`original-modules/fq-fold-pad/`](original-modules/fq-fold-pad/README.md) | 番茄小说折叠屏内屏双列模块（`build.sh`） | 稳定维护 |
 | [`original-modules/origin-tweaks/`](original-modules/origin-tweaks/README.md) | OriginOS 7 运行时 tweaks（`build.sh`，API 102） | 稳定维护 |
 | [`original-modules/tg-clients/`](original-modules/tg-clients/README.md) | Telegram 第三方客户端研究（ExteraLess 插件矩阵、3.56.2 折叠双栏与原创插件） | 活跃 |
-| [`original-modules/vivo-bg-guard/`](original-modules/vivo-bg-guard/README.md) | vivo 后台保护计划（`0.2.0`）：纯 `com.vivo.sps` 双层保活、铁桶防冻结与安全阀看板（Gradle + Compose，API 102） | 活跃 |
+| [`original-modules/vivo-bg-guard/`](original-modules/vivo-bg-guard/README.md) | vivo 后台保护计划（`0.2.2`），`com.vivo.sps:rms` 配置回执、电源管理强停拦截与铁桶防冻结（Gradle + Compose，API 102） | 活跃 |
 | [`original-modules/vivo-freeform-resize/`](original-modules/vivo-freeform-resize/README.md) | 小窗无极自由调比例（纯 `systemui` WMShell，零 `system_server`，`build.sh`，API 102） | 活跃 |
 | [`original-modules/vivo-imaging-unlocker/`](original-modules/vivo-imaging-unlocker/README.md) | OriginOS 影像全解封（`0.1.2`）：PD2545 相机/相册纯用户态解封（`camera`/`gallery`，7 组开关，`build.sh`，API 102） | 活跃 |
 | [`original-modules/vivo-ime/`](original-modules/vivo-ime/README.md) | vivo 输入法 Pro 增强（`0.2.3`，适配 `3.9.5.2611252`/`3.9.5.2611202`/`3.9.3`，`build.sh`） | 活跃 |

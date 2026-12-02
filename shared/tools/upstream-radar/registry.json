@@ -593,7 +593,9 @@
       "local_fork": "forks/Background-Customize-vivo",
       "baseline": {
         "commit": "5ded1a71e5",
-        "reviewed_at": "2026-11-29"
+        "local_version": "0.2.2 (4)",
+        "reviewed_at": "2026-12-02",
+        "notes": "VivoBgGuard 在 com.vivo.sps:rms 核对持久化名单并拦截强停。已核对参考仓 main 位于 5ded1a71e5。"
       },
       "sources": [
         {

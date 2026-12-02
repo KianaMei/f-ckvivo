@@ -1,6 +1,7 @@
 package dev.ganvivo.bgguard
 
 import android.app.Activity
+import android.app.BroadcastOptions
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -9,9 +10,11 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
@@ -26,6 +29,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
+import java.util.concurrent.Executors
 
 val SYSTEM_VIP_INFO: Map<String, String> = linkedMapOf(
     "com.tencent.mm" to "微信 · 系统硬编码免强停 + 锁卡第一顺位",
@@ -125,12 +129,33 @@ data class ConfigSnapshot(
     }
 }
 
+enum class RmsStatus {
+    WAITING, MAIN_ONLY, OLD_VERSION, CONFIG_PENDING, LOCAL_SAVE_FAILED, HOOK_MISSING, CONFIRMED;
+
+    companion object {
+        internal fun fromReply(mainPid: Int, rms: RmsReceipt?, desired: ConfigSnapshot?) = when {
+            rms == null || rms.pid <= 0 -> if (mainPid > 0) MAIN_ONLY else WAITING
+            rms.version != BuildConfig.VERSION_NAME -> OLD_VERSION
+            rms.config == null -> CONFIG_PENDING
+            !rms.persisted || (desired != null && desired != rms.config) -> CONFIG_PENDING
+            !rms.forceStopReady -> HOOK_MISSING
+            else -> CONFIRMED
+        }
+    }
+}
+
+internal data class RmsReceipt(
+    val pid: Int, val version: String?, val config: ConfigSnapshot?,
+    val persisted: Boolean, val forceStopReady: Boolean
+)
+
 @Immutable
 data class BgGuardUiState(
     val config: ConfigSnapshot = ConfigSnapshot(),
-    val serviceAlive: Boolean = false,
+    val rmsStatus: RmsStatus = RmsStatus.WAITING,
     val isRefreshing: Boolean = false,
     val spsPid: Int = 0,
+    val mainVersionMatches: Boolean = false,
     val hookCount: Int = 0,
     val oomCount: Int = 0,
     val skipperCount: Int = 0,
@@ -147,7 +172,9 @@ data class BgGuardUiState(
     val appsLoaded: Boolean = false,
     val logs: List<KillLogItem> = emptyList(),
     val lastSyncedLabel: String = ""
-)
+) {
+    val serviceAlive: Boolean get() = spsPid > 0
+}
 
 class BgGuardController(
     private val context: Context,
@@ -159,41 +186,39 @@ class BgGuardController(
         private const val KEY_HAS_LOCAL_CFG = "has_local_cfg"
         private const val KEY_LOGS_JSON = "logs_json"
         private const val MAX_LOCAL_LOGS = 200
+        private var lastConfigSequence = 0L
+        private val configWriter = Executors.newSingleThreadExecutor()
+
+        @Synchronized private fun nextConfigSequence(): Long {
+            lastConfigSequence = maxOf(lastConfigSequence + 1, SystemClock.elapsedRealtimeNanos())
+            return lastConfigSequence
+        }
     }
 
     private val appCtx = context.applicationContext
+    private val prefs = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val _state = MutableStateFlow(BgGuardUiState())
     val state: StateFlow<BgGuardUiState> = _state.asStateFlow()
 
-    private var hasLocalCfg = false
     private var queryGen = 0
+    private var editGeneration = 0
+    private var pendingEdit: ConfigSnapshot? = null
 
     init {
         loadLocalState()
         loadInstalledAppsAsync()
     }
 
+    private fun localConfig() = GuardConfig.parse(prefs.getString(KEY_CFG_JSON, null))?.let(ConfigSnapshot::fromGuardConfig)
+
     private fun loadLocalState() {
-        val sp = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-        hasLocalCfg = sp.getBoolean(KEY_HAS_LOCAL_CFG, false)
-        val rawCfg = sp.getString(KEY_CFG_JSON, "").orEmpty()
-        val loadedCfg = when {
-            rawCfg.isNotBlank() -> ConfigSnapshot.fromGuardConfig(GuardConfig.fromJsonString(rawCfg))
-            else -> {
-                val globalRaw = runCatching {
-                    Settings.Global.getString(appCtx.contentResolver, GuardConfig.SETTINGS_GLOBAL_KEY)
-                }.getOrNull().orEmpty()
-                if (globalRaw.isNotBlank()) {
-                    ConfigSnapshot.fromGuardConfig(GuardConfig.fromJsonString(globalRaw))
-                } else {
-                    ConfigSnapshot()
-                }
-            }
-        }
+        val loadedCfg = localConfig() ?: runCatching {
+            GuardConfig.parse(Settings.Global.getString(appCtx.contentResolver, GuardConfig.SETTINGS_GLOBAL_KEY))
+        }.getOrNull()?.let(ConfigSnapshot::fromGuardConfig) ?: ConfigSnapshot()
 
         val logs = mutableListOf<KillLogItem>()
-        val rawLogs = sp.getString(KEY_LOGS_JSON, "").orEmpty()
+        val rawLogs = prefs.getString(KEY_LOGS_JSON, "").orEmpty()
         if (rawLogs.isNotBlank()) {
             runCatching {
                 val arr = JSONArray(rawLogs)
@@ -204,7 +229,7 @@ class BgGuardController(
                     val p = o.optString("p", "")
                     logs.add(
                         KillLogItem(
-                            id = "$t#$s#$p",
+                            id = o.optString("id", "$t#$s#$p"),
                             timeMs = t,
                             seq = s,
                             verdict = o.optString("v", ""),
@@ -255,6 +280,9 @@ class BgGuardController(
     }
 
     fun refresh(includeMem: Boolean = true) {
+        if (_state.value.rmsStatus == RmsStatus.LOCAL_SAVE_FAILED) {
+            pendingEdit?.let { persistAndPushConfig(it); return }
+        }
         sendControl(ControlResponder.CMD_QUERY, includeMem = includeMem, attachConfig = false)
     }
 
@@ -273,29 +301,43 @@ class BgGuardController(
     }
 
     fun updateConfig(transform: (ConfigSnapshot) -> ConfigSnapshot) {
-        val updated = transform(_state.value.config)
-        _state.update { it.copy(config = updated) }
+        val updated = transform(pendingEdit ?: localConfig() ?: _state.value.config)
         persistAndPushConfig(updated)
     }
 
     fun setPackageTier(pkg: String, targetTier: Int) {
         val cur = _state.value
-        val gc = cur.config.toGuardConfig()
-        val inAuto = cur.config.isAutoSynced(pkg, cur.sysHighPower, cur.sysLocked)
+        val config = pendingEdit ?: localConfig() ?: cur.config
+        val gc = config.toGuardConfig()
+        val inAuto = config.isAutoSynced(pkg, cur.sysHighPower, cur.sysLocked)
         gc.setPackageTier(pkg, targetTier, inAuto)
         val updated = ConfigSnapshot.fromGuardConfig(gc)
-        _state.update { it.copy(config = updated) }
         persistAndPushConfig(updated)
     }
 
     private fun persistAndPushConfig(cfg: ConfigSnapshot) {
-        hasLocalCfg = true
-        appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_HAS_LOCAL_CFG, true)
-            .putString(KEY_CFG_JSON, cfg.toGuardConfig().toJsonString())
-            .apply()
-        sendControl(ControlResponder.CMD_SYNC_CONFIG, includeMem = false, attachConfig = true)
+        val edit = ++editGeneration
+        ++queryGen
+        pendingEdit = cfg
+        _state.update { it.copy(config = cfg, rmsStatus = RmsStatus.CONFIG_PENDING) }
+        configWriter.execute {
+            val previous = prefs.getString(KEY_CFG_JSON, null)
+            val saved = runCatching {
+                prefs.edit().putBoolean(KEY_HAS_LOCAL_CFG, true)
+                    .putString(KEY_CFG_JSON, cfg.toGuardConfig().toJsonString()).commit()
+            }.getOrDefault(false)
+            // A failed SharedPreferences commit still changes the in-memory map.
+            if (!saved) prefs.edit().putString(KEY_CFG_JSON, previous).putBoolean(KEY_HAS_LOCAL_CFG, previous != null).apply()
+            mainHandler.post {
+                if (edit != editGeneration) return@post
+                if (saved) {
+                    pendingEdit = null
+                    sendControl(ControlResponder.CMD_SYNC_CONFIG, includeMem = false, attachConfig = true)
+                } else {
+                    _state.update { it.copy(rmsStatus = RmsStatus.LOCAL_SAVE_FAILED, isRefreshing = false) }
+                }
+            }
+        }
     }
 
     private fun saveLocalLogs(logs: List<KillLogItem>) {
@@ -304,6 +346,7 @@ class BgGuardController(
             logs.take(MAX_LOCAL_LOGS).forEach { e ->
                 arr.put(
                     JSONObject().apply {
+                        put("id", e.id)
                         put("t", e.timeMs)
                         put("s", e.seq)
                         put("v", e.verdict)
@@ -315,8 +358,7 @@ class BgGuardController(
                     }
                 )
             }
-            appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-                .edit()
+            prefs.edit()
                 .putString(KEY_LOGS_JSON, arr.toString())
                 .apply()
         }
@@ -324,50 +366,68 @@ class BgGuardController(
 
     private fun sendControl(cmd: String, includeMem: Boolean, attachConfig: Boolean) {
         val gen = ++queryGen
-        if (cmd == ControlResponder.CMD_QUERY) {
-            _state.update { it.copy(isRefreshing = true) }
-        }
+        _state.update { it.copy(isRefreshing = true) }
         val intent = Intent(ControlResponder.ACTION_CONTROL).apply {
             setPackage(LibXposedEntry.TARGET_PKG)
             addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY or Intent.FLAG_RECEIVER_FOREGROUND)
             putExtra(ControlResponder.EXTRA_CMD, cmd)
             putExtra(ControlResponder.EXTRA_INCLUDE_MEM, includeMem)
             if (attachConfig) {
-                putExtra(ControlResponder.EXTRA_CONFIG_JSON, _state.value.config.toGuardConfig().toJsonString())
+                val latest = localConfig() ?: _state.value.config
+                putExtra(ControlResponder.EXTRA_CONFIG_JSON, latest.toGuardConfig().toJsonString())
+                putExtra(ControlResponder.EXTRA_CONFIG_SEQUENCE, nextConfigSequence())
+            }
+        }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, resultIntent: Intent?) {
+                if (gen == queryGen) applyControlReply(getResultExtras(false), resultCode, cmd)
             }
         }
         try {
-            appCtx.sendOrderedBroadcast(
-                intent,
-                null,
-                object : BroadcastReceiver() {
-                    override fun onReceive(context: Context?, resultIntent: Intent?) {
-                        if (gen != queryGen) return
-                        val res = getResultExtras(false)
-                        if (resultCode == Activity.RESULT_OK && res != null && res.getInt("pid", 0) > 0) {
-                            applyRemoteSnapshot(res, cmd)
-                        } else {
-                            _state.update { it.copy(serviceAlive = false, isRefreshing = false) }
-                        }
-                    }
-                },
-                mainHandler,
-                Activity.RESULT_CANCELED,
-                null,
-                null
-            )
-        } catch (_: Throwable) {
-            _state.update { it.copy(serviceAlive = false, isRefreshing = false) }
+            if (Build.VERSION.SDK_INT >= 34) {
+                val options = BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle()
+                appCtx.sendOrderedBroadcast(intent, null, options, receiver, mainHandler, Activity.RESULT_CANCELED, null, null)
+            } else {
+                appCtx.sendOrderedBroadcast(intent, null, receiver, mainHandler, Activity.RESULT_CANCELED, null, null)
+            }
+        } catch (_: RuntimeException) {
+            applyControlReply(null, Activity.RESULT_CANCELED, cmd)
         }
 
         mainHandler.postDelayed({
             if (gen == queryGen && _state.value.isRefreshing) {
-                _state.update { it.copy(isRefreshing = false) }
+                applyControlReply(null, Activity.RESULT_CANCELED, cmd)
             }
-        }, 1800L)
+        }, 5000L)
     }
 
-    private fun applyRemoteSnapshot(b: Bundle, cmd: String) {
+    private fun applyControlReply(reply: Bundle?, resultCode: Int, cmd: String) {
+        val main = reply?.getBundle(LibXposedEntry.TARGET_PKG)
+        val b = reply?.getBundle(LibXposedEntry.RMS_PROCESS)?.takeIf { resultCode == Activity.RESULT_OK }
+        val responding = listOfNotNull(main, b)
+        if (responding.isNotEmpty()) {
+            var logs = _state.value.logs
+            for (part in responding) {
+                val lines = part.getStringArrayList("events").orEmpty()
+                if (lines.isNotEmpty()) logs = mergeLogs(logs, lines, part.getInt("pid"))
+            }
+            if (logs != _state.value.logs) saveLocalLogs(logs)
+            val blocked = responding.sumOf { it.getIntArray("counters")?.firstOrNull() ?: 0 }
+            _state.update { it.copy(logs = logs, liveBlockedTotal = blocked) }
+        }
+        if (pendingEdit != null) {
+            _state.update { it.copy(isRefreshing = false) }
+            return
+        }
+        val remoteConfig = GuardConfig.parse(b?.getString("config_json"))?.let(ConfigSnapshot::fromGuardConfig)
+        val desired = localConfig()
+        val rms = b?.let { RmsReceipt(it.getInt("pid"), it.getString("version"), remoteConfig,
+            it.getBoolean("config_persisted"), it.getBoolean("force_stop_ready")) }
+        val status = RmsStatus.fromReply(main?.getInt("pid") ?: 0, rms, desired)
+        if (b == null || b.getInt("pid") <= 0 || status == RmsStatus.OLD_VERSION) {
+            _state.update { it.copy(rmsStatus = status, spsPid = 0, isRefreshing = false) }
+            return
+        }
         val hp = b.getStringArrayList("sys_high_power")?.toSet() ?: emptySet()
         val locked = b.getStringArrayList("sys_locked")?.toSet() ?: emptySet()
         val memPkgs = b.getStringArrayList("mem_pkgs")
@@ -381,36 +441,14 @@ class BgGuardController(
             _state.value.runningMemMb
         }
 
-        val counters = b.getIntArray("counters")
-        val liveBlocked = if (counters != null && counters.isNotEmpty()) counters[0] else _state.value.liveBlockedTotal
-
-        val rawEvents = b.getStringArrayList("events").orEmpty()
-        val mergedLogs = if (rawEvents.isNotEmpty()) {
-            mergeLogs(_state.value.logs, rawEvents).also { saveLocalLogs(it) }
-        } else {
-            _state.value.logs
-        }
-
-        val remoteCfgJson = b.getString("config_json", "").orEmpty()
-        var effectiveCfg = _state.value.config
-        var shouldPushLocal = false
-        if (cmd == ControlResponder.CMD_QUERY) {
-            if (hasLocalCfg) {
-                if (effectiveCfg.toGuardConfig().toJsonString() != remoteCfgJson) {
-                    shouldPushLocal = true
-                }
-            } else if (remoteCfgJson.isNotBlank()) {
-                effectiveCfg = ConfigSnapshot.fromGuardConfig(GuardConfig.fromJsonString(remoteCfgJson))
-            }
-        }
-
         val syncTime = java.text.SimpleDateFormat("HH:mm:ss", Locale.US).format(java.util.Date())
         _state.update {
             it.copy(
-                config = effectiveCfg,
-                serviceAlive = true,
+                config = desired ?: remoteConfig ?: it.config,
+                rmsStatus = status,
                 isRefreshing = false,
                 spsPid = b.getInt("pid", 0),
+                mainVersionMatches = main?.getString("version") == BuildConfig.VERSION_NAME,
                 hookCount = b.getInt("hook_count", 0),
                 oomCount = b.getInt("oom_count", 0),
                 skipperCount = b.getInt("skipper_count", 0),
@@ -419,21 +457,20 @@ class BgGuardController(
                 valveState = b.getInt("valve_state", GuardPolicyEngine.VALVE_NORMAL),
                 releaseRemSec = b.getLong("release_rem_sec", 0L),
                 activeGame = b.getString("active_game", "").orEmpty(),
-                liveBlockedTotal = liveBlocked,
                 sysHighPower = hp,
                 sysLocked = locked,
                 runningMemMb = newMemMap,
-                logs = mergedLogs,
                 lastSyncedLabel = syncTime
             )
         }
 
-        if (shouldPushLocal) {
+        if (status == RmsStatus.CONFIG_PENDING && (desired != null || remoteConfig != null) &&
+            cmd != ControlResponder.CMD_SYNC_CONFIG) {
             sendControl(ControlResponder.CMD_SYNC_CONFIG, includeMem = false, attachConfig = true)
         }
     }
 
-    private fun mergeLogs(existing: List<KillLogItem>, rawLines: List<String>): List<KillLogItem> {
+    private fun mergeLogs(existing: List<KillLogItem>, rawLines: List<String>, pid: Int): List<KillLogItem> {
         val byId = LinkedHashMap<String, KillLogItem>(existing.size + rawLines.size)
         existing.forEach { byId[it.id] = it }
         for (line in rawLines) {
@@ -445,7 +482,9 @@ class BgGuardController(
             val pkg = p[3]
             val tier = p[4].toIntOrNull() ?: 0
             val memMb = p[5].toIntOrNull() ?: 0
-            val item = KillLogItem("$t#$seq#$pkg", t, seq, verdict, pkg, tier, memMb, p[6], p[7])
+            val legacyId = "$t#$seq#$pkg"
+            byId.remove(legacyId)
+            val item = KillLogItem("$pid#$legacyId", t, seq, verdict, pkg, tier, memMb, p[6], p[7])
             byId[item.id] = item
         }
         return byId.values
@@ -499,6 +538,7 @@ object BgGuardLabels {
         val r = reason.lowercase(Locale.ROOT)
         return when {
             r.contains("手动划") -> reason
+            r.contains("com.vivo.pem") -> "vivo 电源管理请求强停"
             r.contains("single-cleaner") -> "单任务自动清理"
             r.contains("cleaner") || r.contains("speedup") -> "一键加速 / 日常清理"
             r.contains("pruner") || r.contains("trim") -> "后台内存修剪"

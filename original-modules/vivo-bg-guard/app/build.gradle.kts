@@ -13,8 +13,8 @@ android {
         applicationId = "dev.ganvivo.bgguard"
         minSdk = 31
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 4
+        versionName = "0.2.2"
 
         vectorDrawables.useSupportLibrary = true
     }
@@ -90,6 +90,11 @@ dependencies {
     implementation("androidx.compose.material3:material3:1.5.0-alpha24")
     implementation("androidx.compose.ui:ui")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
+    testImplementation("org.robolectric:robolectric:4.16.1")
+    testImplementation(files("../../../shared/libs/libxposed-api-102.jar"))
 }
 
 tasks.register<Copy>("exportReleaseApk") {

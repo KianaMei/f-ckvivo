@@ -1,6 +1,7 @@
 package dev.ganvivo.bgguard;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.LinkedHashSet;
@@ -59,10 +60,9 @@ public final class GuardConfig {
             if (!inAutoSyncedList) {
                 standardManualPackages.add(pkg);
             }
-        } else {
-            if (inAutoSyncedList) {
-                excludedPackages.add(pkg);
-            }
+        } else if (tier == TIER_NONE) {
+            // An explicit opt-out also applies to system lists that have not loaded yet.
+            excludedPackages.add(pkg);
         }
     }
 
@@ -104,32 +104,34 @@ public final class GuardConfig {
             o.put("std", toJsonArray(standardManualPackages));
             o.put("excl", toJsonArray(excludedPackages));
             return o.toString();
-        } catch (Throwable ignored) {
-            return "{}";
+        } catch (JSONException e) {
+            throw new IllegalStateException("Cannot serialize background guard settings", e);
         }
     }
 
-    public static GuardConfig fromJsonString(String raw) {
-        GuardConfig c = new GuardConfig();
+    public static GuardConfig parse(String raw) {
         if (raw == null || raw.trim().isEmpty()) {
-            return c;
+            return null;
         }
         try {
             JSONObject o = new JSONObject(raw);
-            c.masterEnabled = o.optBoolean("master", true);
-            c.syncHighPowerEnabled = o.optBoolean("sync_hp", true);
-            c.syncLockedAppsEnabled = o.optBoolean("sync_lock", true);
-            c.oomAdjProtectEnabled = o.optBoolean("oom", true);
-            c.protectFreezeForIron = o.optBoolean("iron_nofreeze", true);
-            c.autoYieldOnGame = o.optBoolean("game_yield", true);
-            c.memValveMb = clampInt(o.optInt("valve_mb", 1536), 512, 4096);
-            c.criticalMemMb = clampInt(o.optInt("crit_mb", 650), 384, 1280);
-            readJsonArray(o.optJSONArray("iron"), c.ironPackages);
-            readJsonArray(o.optJSONArray("std"), c.standardManualPackages);
-            readJsonArray(o.optJSONArray("excl"), c.excludedPackages);
-        } catch (Throwable ignored) {
+            if (o.getInt("v") != 1) return null;
+            GuardConfig c = new GuardConfig();
+            if (o.has("master")) c.masterEnabled = o.getBoolean("master");
+            if (o.has("sync_hp")) c.syncHighPowerEnabled = o.getBoolean("sync_hp");
+            if (o.has("sync_lock")) c.syncLockedAppsEnabled = o.getBoolean("sync_lock");
+            if (o.has("oom")) c.oomAdjProtectEnabled = o.getBoolean("oom");
+            if (o.has("iron_nofreeze")) c.protectFreezeForIron = o.getBoolean("iron_nofreeze");
+            if (o.has("game_yield")) c.autoYieldOnGame = o.getBoolean("game_yield");
+            if (o.has("valve_mb")) c.memValveMb = clampInt(o.getInt("valve_mb"), 512, 4096);
+            if (o.has("crit_mb")) c.criticalMemMb = clampInt(o.getInt("crit_mb"), 384, 1280);
+            readJsonArray(o.getJSONArray("iron"), c.ironPackages);
+            readJsonArray(o.getJSONArray("std"), c.standardManualPackages);
+            readJsonArray(o.getJSONArray("excl"), c.excludedPackages);
+            return c;
+        } catch (JSONException invalid) {
+            return null;
         }
-        return c;
     }
 
     private static JSONArray toJsonArray(Set<String> set) {
@@ -142,15 +144,13 @@ public final class GuardConfig {
         return arr;
     }
 
-    private static void readJsonArray(JSONArray arr, Set<String> out) {
-        if (arr == null) {
-            return;
-        }
+    private static void readJsonArray(JSONArray arr, Set<String> out) throws JSONException {
         for (int i = 0; i < arr.length(); i++) {
-            String s = arr.optString(i, "");
-            if (s != null && !s.trim().isEmpty()) {
-                out.add(s.trim());
+            Object item = arr.get(i);
+            if (!(item instanceof String) || ((String) item).trim().isEmpty()) {
+                throw new JSONException("Invalid package in protection list");
             }
+            out.add(((String) item).trim());
         }
     }
 

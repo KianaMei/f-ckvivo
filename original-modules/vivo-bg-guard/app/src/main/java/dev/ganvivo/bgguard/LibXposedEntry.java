@@ -2,26 +2,20 @@ package dev.ganvivo.bgguard;
 
 import android.app.Application;
 
-import java.util.Collections;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-
 import io.github.libxposed.api.XposedModule;
 import io.github.libxposed.api.XposedModuleInterface;
 
 /**
  * vivo后台保护计划（modern libxposed API 102 入口）。
- * 作用域严格限定为单个系统常驻进程 com.vivo.sps，绝不涉及 system_server。
+ * com.vivo.sps 包内的主进程与 RMS 清理进程入口。
  */
 public final class LibXposedEntry extends XposedModule {
 
-    public static final String VERSION = "0.2.0";
+    public static final String VERSION = BuildConfig.VERSION_NAME;
     public static final String TARGET_PKG = "com.vivo.sps";
+    public static final String RMS_PROCESS = TARGET_PKG + ":rms";
 
     private static volatile String sProcessName;
-
-    private static final Set<String> INSTALLED_KEYS =
-            Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
 
     @Override
     public void onModuleLoaded(XposedModuleInterface.ModuleLoadedParam param) {
@@ -40,6 +34,10 @@ public final class LibXposedEntry extends XposedModule {
         if (!TARGET_PKG.equals(pkg)) {
             return;
         }
+        String process = currentProcessName();
+        if (!TARGET_PKG.equals(process) && !RMS_PROCESS.equals(process)) {
+            return;
+        }
         ClassLoader cl = param.getClassLoader();
         if (cl == null) {
             cl = param.getDefaultClassLoader();
@@ -48,15 +46,9 @@ public final class LibXposedEntry extends XposedModule {
             return;
         }
 
-        String key = pkg + "@" + System.identityHashCode(cl);
-        if (INSTALLED_KEYS.contains(key)) {
-            return;
-        }
-        INSTALLED_KEYS.add(key);
-
-        int ctrlHooks = ControlResponder.install(this, cl);
-        int killHooks = SpsKillInterceptor.install(this, cl);
-        Logx.i("VivoBgGuard ready proc=" + currentProcessName()
+        int ctrlHooks = ControlResponder.install(this, cl, process);
+        int killHooks = SpsKillInterceptor.install(this, cl, RMS_PROCESS.equals(process));
+        Logx.i("VivoBgGuard ready proc=" + process
                 + " ctrlHooks=" + ctrlHooks + " killHooks=" + killHooks);
     }
 

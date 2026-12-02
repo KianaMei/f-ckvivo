@@ -9,6 +9,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 
 import java.io.BufferedReader;
@@ -67,6 +68,9 @@ public final class GuardPolicyEngine {
     private static volatile Context sContext;
     private static volatile ClassLoader sClassLoader;
     private static volatile boolean sInitialized = false;
+    private static volatile boolean sRmsProcess;
+    // Registered-only broadcasts and their elapsed-time sequence belong to this boot.
+    private static long sNewestConfigSequence;
     private static volatile Handler sMainHandler;
 
     private static GuardConfig sConfig = new GuardConfig();
@@ -89,12 +93,12 @@ public final class GuardPolicyEngine {
     private GuardPolicyEngine() {
     }
 
-    static void attach(Application app, ClassLoader cl) {
+    static void attach(Application app, ClassLoader cl, boolean rmsProcess) {
         if (app == null) {
             return;
         }
         synchronized (LOCK) {
-            sContext = app.getApplicationContext();
+            sContext = app;
             if (cl != null) {
                 sClassLoader = cl;
             }
@@ -102,14 +106,17 @@ public final class GuardPolicyEngine {
                 return;
             }
             sInitialized = true;
+            sRmsProcess = rmsProcess;
             sMainHandler = new Handler(Looper.getMainLooper());
         }
 
-        OomBridge.init(sClassLoader);
+        if (rmsProcess) {
+            OomBridge.init(sClassLoader);
+        }
+        registerObservers();
         loadConfigFromGlobalSettings();
         refreshSystemListsAsync(true);
-        registerObservers();
-        Logx.i("GuardPolicyEngine attached in " + app.getPackageName());
+        Logx.i("GuardPolicyEngine attached in " + Application.getProcessName());
     }
 
     static Context getContext() {
@@ -122,22 +129,33 @@ public final class GuardPolicyEngine {
         }
     }
 
-    static void applyNewConfig(GuardConfig newCfg, boolean persistToGlobal) {
-        if (newCfg == null) {
+    static boolean isConfigPersisted() {
+        try {
+            String raw = Settings.Global.getString(sContext.getContentResolver(), GuardConfig.SETTINGS_GLOBAL_KEY);
+            GuardConfig disk = GuardConfig.parse(raw);
+            return disk != null && disk.toJsonString().equals(getConfigCopy().toJsonString());
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    static synchronized void applyNewConfig(GuardConfig newCfg, long sequence) {
+        if (!sRmsProcess || newCfg == null || sequence <= 0 || sequence < sNewestConfigSequence) {
+            return;
+        }
+        sNewestConfigSequence = sequence;
+        if (!saveConfigToGlobalSettings(newCfg)) {
             return;
         }
         synchronized (LOCK) {
             sConfig = newCfg.copy();
-        }
-        if (persistToGlobal) {
-            saveConfigToGlobalSettings(newCfg);
         }
         syncOomBridgeNow(true);
     }
 
     static void triggerTier1Release(long durationMs) {
         long dur = durationMs > 0L ? durationMs : 30_000L;
-        sTier1ReleaseUntilMs = System.currentTimeMillis() + dur;
+        sTier1ReleaseUntilMs = SystemClock.elapsedRealtime() + dur;
         syncOomBridgeNow(true);
         Handler h = sMainHandler;
         if (h != null) {
@@ -151,11 +169,11 @@ public final class GuardPolicyEngine {
     }
 
     static boolean isTier1ReleaseActive() {
-        return System.currentTimeMillis() < sTier1ReleaseUntilMs;
+        return SystemClock.elapsedRealtime() < sTier1ReleaseUntilMs;
     }
 
     static long getTier1ReleaseRemainingSec() {
-        long rem = sTier1ReleaseUntilMs - System.currentTimeMillis();
+        long rem = sTier1ReleaseUntilMs - SystemClock.elapsedRealtime();
         return rem > 0L ? (rem + 999L) / 1000L : 0L;
     }
 
@@ -163,30 +181,19 @@ public final class GuardPolicyEngine {
         if (pkg == null || pkg.isEmpty()) {
             return;
         }
-        long now = System.currentTimeMillis();
+        long now = SystemClock.elapsedRealtime();
         int tier;
         synchronized (LOCK) {
-            sManualSwipeTickets.put(pkg, Long.valueOf(now + MANUAL_SWIPE_TTL_MS));
             tier = sConfig.effectiveTier(pkg, sSystemHighPower, sSystemLocked);
+            if (tier == GuardConfig.TIER_NONE) return;
+            sManualSwipeTickets.put(pkg, now + MANUAL_SWIPE_TTL_MS);
         }
-        if (tier > GuardConfig.TIER_NONE) {
-            OomBridge.removeSinglePackage(pkg);
-            EventRingBuffer.record(
-                    pkg,
-                    EventRingBuffer.VERDICT_ALLOW_MANUAL,
-                    "manual_swipe",
-                    "你在最近任务手动划掉了卡片",
-                    tier,
-                    getMemAvailMb());
-            Handler h = sMainHandler;
-            if (h != null) {
-                h.postDelayed(new Runnable() {
-                    @Override
-                    public void run() {
-                        syncOomBridgeNow(true);
-                    }
-                }, 6000L);
-            }
+        syncOomBridgeNow(true);
+        EventRingBuffer.record(pkg, EventRingBuffer.VERDICT_ALLOW_MANUAL, "manual_swipe",
+                "你在最近任务手动划掉了卡片", tier, getMemAvailMb());
+        Handler h = sMainHandler;
+        if (h != null) {
+            h.postDelayed(() -> syncOomBridgeNow(true), MANUAL_SWIPE_TTL_MS);
         }
     }
 
@@ -194,13 +201,13 @@ public final class GuardPolicyEngine {
         if (pkg == null || pkg.isEmpty()) {
             return false;
         }
-        long now = System.currentTimeMillis();
+        long now = SystemClock.elapsedRealtime();
         synchronized (LOCK) {
             Long exp = sManualSwipeTickets.get(pkg);
             if (exp == null) {
                 return false;
             }
-            if (now <= exp.longValue()) {
+            if (now < exp.longValue()) {
                 return true;
             }
             sManualSwipeTickets.remove(pkg);
@@ -223,11 +230,12 @@ public final class GuardPolicyEngine {
             tier = cfg.effectiveTier(pkg, sSystemHighPower, sSystemLocked);
         }
 
-        if (tier == GuardConfig.TIER_NONE) {
-            return new Decision(false, null, GuardConfig.TIER_NONE, getMemAvailMb());
-        }
-
         int availMb = getMemAvailMb();
+        int valve = computeValveState(cfg, availMb);
+        if (sRmsProcess) maybeSyncOomOnValveTransition(valve);
+        if (tier == GuardConfig.TIER_NONE) {
+            return new Decision(false, null, GuardConfig.TIER_NONE, availMb);
+        }
         if (!cfg.masterEnabled) {
             return new Decision(false, EventRingBuffer.VERDICT_ALLOW_PAUSED, tier, availMb);
         }
@@ -238,7 +246,6 @@ public final class GuardPolicyEngine {
 
         if (isFreeze) {
             if (tier == GuardConfig.TIER_IRON && cfg.protectFreezeForIron) {
-                int valve = computeValveState(cfg, availMb);
                 if (valve == VALVE_CRITICAL) {
                     return new Decision(false, EventRingBuffer.VERDICT_ALLOW_LOW_MEM, tier, availMb);
                 }
@@ -246,9 +253,6 @@ public final class GuardPolicyEngine {
             }
             return new Decision(false, null, tier, availMb);
         }
-
-        int valve = computeValveState(cfg, availMb);
-        maybeSyncOomOnValveTransition(valve);
 
         if (valve == VALVE_CRITICAL) {
             return new Decision(false, EventRingBuffer.VERDICT_ALLOW_LOW_MEM, tier, availMb);
@@ -302,7 +306,11 @@ public final class GuardPolicyEngine {
         syncOomBridgeNow(false);
     }
 
-    static void syncOomBridgeNow(boolean force) {
+    static synchronized void syncOomBridgeNow(boolean force) {
+        // OomCommonList and the AMS skipper are shared by both SPS processes.
+        if (!sRmsProcess) {
+            return;
+        }
         GuardConfig cfg;
         Set<String> iron = new LinkedHashSet<String>();
         Set<String> standard = new LinkedHashSet<String>();
@@ -332,6 +340,10 @@ public final class GuardPolicyEngine {
                     }
                 }
             }
+            long now = SystemClock.elapsedRealtime();
+            sManualSwipeTickets.values().removeIf(expiry -> expiry <= now);
+            iron.removeAll(sManualSwipeTickets.keySet());
+            standard.removeAll(sManualSwipeTickets.keySet());
         }
 
         int availMb = getMemAvailMb();
@@ -365,7 +377,7 @@ public final class GuardPolicyEngine {
     }
 
     static String getActiveForegroundGame() {
-        long now = System.currentTimeMillis();
+        long now = SystemClock.elapsedRealtime();
         if (now - sLastGameCheckMs < GAME_CHECK_CACHE_MS) {
             return sActiveForegroundGame;
         }
@@ -420,7 +432,7 @@ public final class GuardPolicyEngine {
     }
 
     private static void readMemInfoIfStale() {
-        long now = System.currentTimeMillis();
+        long now = SystemClock.elapsedRealtime();
         if (now - sLastMemReadMs < MEMINFO_CACHE_MS) {
             return;
         }
@@ -463,7 +475,7 @@ public final class GuardPolicyEngine {
     }
 
     static void refreshSystemListsAsync(final boolean force) {
-        long now = System.currentTimeMillis();
+        long now = SystemClock.elapsedRealtime();
         if (!force && (now - sLastSysRefreshMs) < SYS_LIST_MIN_REFRESH_MS) {
             return;
         }
@@ -551,7 +563,7 @@ public final class GuardPolicyEngine {
                     Object listObj = getList.invoke(lam);
                     if (listObj instanceof List) {
                         for (Object item : (List<?>) listObj) {
-                            Object pkgObj = Hooks.getFieldValue(item, "f3300b");
+                            Object pkgObj = Hooks.getFieldValue(item, "b");
                             if (pkgObj instanceof String && !((String) pkgObj).isEmpty()) {
                                 out.add((String) pkgObj);
                             }
@@ -618,6 +630,13 @@ public final class GuardPolicyEngine {
         }
         try {
             ContentResolver cr = ctx.getContentResolver();
+            cr.registerContentObserver(Settings.Global.getUriFor(GuardConfig.SETTINGS_GLOBAL_KEY), false,
+                    new ContentObserver(sMainHandler) {
+                        @Override
+                        public void onChange(boolean selfChange) {
+                            if (loadConfigFromGlobalSettings()) syncOomBridgeNow(true);
+                        }
+                    });
             cr.registerContentObserver(URI_HIGH_POWER_ROOT, true, new ContentObserver(sMainHandler) {
                 @Override
                 public void onChange(boolean selfChange) {
@@ -635,39 +654,40 @@ public final class GuardPolicyEngine {
         }
     }
 
-    private static void loadConfigFromGlobalSettings() {
+    private static boolean loadConfigFromGlobalSettings() {
         Context ctx = sContext;
         if (ctx == null) {
-            return;
+            return false;
         }
         try {
             String raw = Settings.Global.getString(ctx.getContentResolver(), GuardConfig.SETTINGS_GLOBAL_KEY);
-            if (raw != null && !raw.trim().isEmpty()) {
-                GuardConfig loaded = GuardConfig.fromJsonString(raw);
-                synchronized (LOCK) {
-                    sConfig = loaded;
-                }
-                Logx.i("Loaded persisted config from Settings.Global: iron=" + loaded.ironPackages.size()
-                        + " std=" + loaded.standardManualPackages.size()
-                        + " excl=" + loaded.excludedPackages.size());
+            GuardConfig stored = GuardConfig.parse(raw);
+            if (stored == null && raw != null) return false;
+            GuardConfig next = stored == null ? new GuardConfig() : stored;
+            synchronized (LOCK) {
+                if (sConfig.toJsonString().equals(next.toJsonString())) return false;
+                sConfig = next;
+                return true;
             }
         } catch (Throwable t) {
             Logx.w("loadConfigFromGlobalSettings failed", t);
+            return false;
         }
     }
 
-    private static void saveConfigToGlobalSettings(GuardConfig cfg) {
+    private static boolean saveConfigToGlobalSettings(GuardConfig cfg) {
         Context ctx = sContext;
         if (ctx == null || cfg == null) {
-            return;
+            return false;
         }
         try {
-            Settings.Global.putString(
+            return Settings.Global.putString(
                     ctx.getContentResolver(),
                     GuardConfig.SETTINGS_GLOBAL_KEY,
                     cfg.toJsonString());
         } catch (Throwable t) {
             Logx.w("saveConfigToGlobalSettings failed", t);
+            return false;
         }
     }
 

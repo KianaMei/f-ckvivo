@@ -44,8 +44,6 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
@@ -86,7 +84,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -280,18 +277,13 @@ private fun BgGuardRootScreen(
                 contentPadding = innerPadding,
                 onToggleMaster = { enabled ->
                     controller.updateConfig { it.copy(masterEnabled = enabled) }
-                    Toast.makeText(
-                        context,
-                        if (enabled) "已开启后台保护（实时生效）" else "已暂停保护（系统恢复默认清理）",
-                        Toast.LENGTH_SHORT
-                    ).show()
                 },
                 onReleaseTier1 = {
                     if (!state.serviceAlive) {
                         Toast.makeText(context, "保护服务尚未激活", Toast.LENGTH_SHORT).show()
                     } else {
                         controller.triggerTier1Release()
-                        Toast.makeText(context, "已临时放行常规护航 30 秒回血，铁桶继续稳保", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, "已请求临时放行常规护航 30 秒", Toast.LENGTH_SHORT).show()
                     }
                 },
                 onOpenAppPicker = { showAppPickerSheet = true },
@@ -315,7 +307,7 @@ private fun BgGuardRootScreen(
                 onUpdateConfig = { transform -> controller.updateConfig(transform) },
                 onResyncSystemLists = {
                     controller.resyncSystemLists()
-                    Toast.makeText(context, "已重新同步系统高耗电与锁卡名单", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "已请求同步系统高耗电与锁卡名单", Toast.LENGTH_SHORT).show()
                 }
             )
         }
@@ -349,7 +341,7 @@ private fun BgGuardRootScreen(
                     editingAppPkg = null
                     Toast.makeText(
                         context,
-                        "已将「${app?.label ?: targetPkg}」设为${BgGuardLabels.tierName(newTier)}（实时生效）",
+                        "「${app?.label ?: targetPkg}」→ ${BgGuardLabels.tierName(newTier)}",
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -460,17 +452,22 @@ private fun ProtectHomeTab(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             val statusText = when {
-                                !state.serviceAlive -> "保护服务待激活"
+                                state.rmsStatus == RmsStatus.MAIN_ONLY -> "仅 SPS 主进程已响应"
+                                state.rmsStatus == RmsStatus.OLD_VERSION -> "清理进程仍在运行旧版模块"
+                                state.rmsStatus == RmsStatus.HOOK_MISSING -> "RMS 强停拦截未就绪"
+                                state.rmsStatus == RmsStatus.CONFIG_PENDING -> "名单等待 RMS 确认"
+                                state.rmsStatus == RmsStatus.LOCAL_SAVE_FAILED -> "本机保存失败"
+                                state.rmsStatus == RmsStatus.WAITING -> "等待 RMS 清理进程响应"
                                 !state.config.masterEnabled -> "后台保护已暂停"
                                 state.valveState == GuardPolicyEngine.VALVE_CRITICAL -> "极限低内存 · 全量泄压中"
                                 state.valveState == GuardPolicyEngine.VALVE_LOW_MEM -> "低内存安全阀 · 常规暂放行"
                                 state.valveState == GuardPolicyEngine.VALVE_RELEASE -> "一键释放中（剩 ${state.releaseRemSec}s）"
                                 state.valveState == GuardPolicyEngine.VALVE_GAME -> "游戏前台运行 · 常规让路"
-                                else -> "双层后台保护运行中"
+                                else -> "RMS 已确认保护名单"
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    imageVector = if (state.serviceAlive && state.config.masterEnabled) {
+                                    imageVector = if (state.rmsStatus == RmsStatus.CONFIRMED && state.config.masterEnabled) {
                                         Icons.Rounded.VerifiedUser
                                     } else {
                                         Icons.Rounded.Security
@@ -489,11 +486,17 @@ private fun ProtectHomeTab(
                             }
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = if (!state.serviceAlive) {
-                                    "在模块管理器勾选本模块（仅勾选 com.vivo.sps，免动系统框架）并重载一次即可实时生效"
-                                } else {
-                                    val syncNote = if (state.lastSyncedLabel.isNotEmpty()) "同步于 ${state.lastSyncedLabel}" else "免 Root · 修改实时生效"
-                                    "底层 OOM 护航 ${state.oomCount} 个 · $syncNote"
+                                text = when (state.rmsStatus) {
+                                    RmsStatus.WAITING, RmsStatus.MAIN_ONLY, RmsStatus.OLD_VERSION ->
+                                        "LSPosed 作用域选 com.vivo.sps。清理进程 :rms 加载本版后，点刷新查看回执。"
+                                    RmsStatus.CONFIG_PENDING -> "正在核对本机选择和 RMS 名单。刷新可重试。"
+                                    RmsStatus.LOCAL_SAVE_FAILED -> "本次修改等待保存，点刷新重试。"
+                                    RmsStatus.HOOK_MISSING -> "清理进程已收到名单，当前系统的强停入口未全部挂接。"
+                                    RmsStatus.CONFIRMED -> if (state.mainVersionMatches) {
+                                        "RMS PID ${state.spsPid} · OOM 护航 ${state.oomCount} 个 · ${state.lastSyncedLabel} 确认"
+                                    } else {
+                                        "RMS PID ${state.spsPid} 已确认强停拦截。OOM 护航等待 SPS 主进程版本确认。"
+                                    }
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = onContainer.copy(alpha = 0.82f)
@@ -552,7 +555,7 @@ private fun ProtectHomeTab(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        HeroMiniMetric("铁桶保活", "${ironList.size}", Modifier.weight(1f))
+                        HeroMiniMetric("铁桶名单", "${ironList.size}", Modifier.weight(1f))
                         HeroMiniMetric("常规护航", "${standardList.size}", Modifier.weight(1f))
                         HeroMiniMetric("累计拦下", "$blockedDisplay", Modifier.weight(1f))
                     }
@@ -1083,13 +1086,13 @@ private fun PolicySettingsTab(
                     Spacer(Modifier.width(10.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "免 Root 权限 · 每次修改实时生效",
+                            text = "保护设置由清理进程确认",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                         Text(
-                            text = "本应用无需申请 Root；只要模块已在后台管理服务（com.vivo.sps）激活，你在界面里的每一次增删或开关都会即时同步并立即生效，无需重启手机或重启应用。",
+                            text = "应用保存你的选择，再发给 com.vivo.sps:rms。首页会显示这个进程的配置回执和强停拦截状态。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.88f)
                         )

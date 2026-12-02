@@ -3,22 +3,27 @@ package dev.ganvivo.bgguard;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.HashSet;
+import java.util.Set;
 
 import io.github.libxposed.api.XposedInterface;
 import io.github.libxposed.api.XposedModule;
 
 final class Hooks {
+    private static final Set<Executable> INSTALLED = new HashSet<>();
 
     private Hooks() {
     }
 
-    static XposedInterface.HookHandle hook(
+    static synchronized void hook(
             XposedModule module,
             Executable executable,
             XposedInterface.Hooker hooker) {
-        return module.hook(executable)
+        if (INSTALLED.contains(executable)) return;
+        module.hook(executable)
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept(hooker);
+        INSTALLED.add(executable);
     }
 
     static Class<?> findClassOrNull(String name, ClassLoader cl) {
@@ -41,7 +46,14 @@ final class Hooks {
             return 0;
         }
         int count = 0;
-        for (Method m : clazz.getDeclaredMethods()) {
+        Method[] methods;
+        try {
+            methods = clazz.getDeclaredMethods();
+        } catch (LinkageError | SecurityException e) {
+            Logx.w("Cannot resolve methods of " + clazz.getName(), e);
+            return 0;
+        }
+        for (Method m : methods) {
             if (!m.getName().equals(methodName)) {
                 continue;
             }

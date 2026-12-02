@@ -1,7 +1,7 @@
 # vivo后台保护计划（VivoBgGuard）
 
-> 原创 OriginOS 7 后台保活与防误杀控制模块（modern **libxposed API 102** + **Jetpack Compose Material You Dynamic Color**，当前 `0.2.0`）。
-> **严格单作用域 `com.vivo.sps`**，**零 `system_server` Hook**，**无需 Root 权限**，每次配置修改毫秒级实时生效、免重启；结合 `com.vivo.sps` 全链路清理/冻结拦截与 OriginOS 原生 Binder 通道（`oom_common_override` + `AmsKillingPolicySkipper`），在不碰系统框架的前提下实现双层真保活与三大防卡死安全阀。
+> 原创 OriginOS 7 后台保护模块，使用 libxposed API 102 与 Jetpack Compose，当前版本 `0.2.2`。
+> LSPosed 作用域为 `com.vivo.sps`。清理子进程 `com.vivo.sps:rms` 负责强停拦截、名单持久化与 OOM 策略。模块 App 本身无需申请 root。临时 root 会话中，LSPosed 加载到该子进程后即可工作。
 
 ## 1. 基本信息
 
@@ -12,14 +12,14 @@
 | 作用域 | **仅 1 个**：`com.vivo.sps`（绝不勾选 `system_server`） |
 | 框架与界面 | libxposed API 102（`minApiVersion=102`，`staticScope=true`，无 `assets/xposed_init`）+ Gradle / Jetpack Compose Material 3 Dynamic Color（壁纸动态取色、深浅自适应） |
 | 签名 Keystore | `shared/signing/vivobgguard.keystore`（alias `vivobgguard`，SHA-256 `F6:77:D6:…:A3:5F:3`） |
-| 权限需求 | 仅 `QUERY_ALL_PACKAGES`（用于列出应用名称与图标）；**无需 Root**、无需联网、零后台常驻服务 |
+| 权限需求 | `QUERY_ALL_PACKAGES` 用于列出应用，签名权限 `dev.ganvivo.bgguard.permission.CONTROL` 用于配置通信 |
 
 ## 2. 功能与用户体验设计
 
 ### 首页清爽聚焦 + 独立管理抽屉（`v0.2.0` 重构）
 - **保护（首页）**：顶部 Material You 主控卡（实时可用内存进度条、保护总开关、一键释放常规护航、铁桶/常规/拦下三项核心指标）+ **仅展示已受保护应用**（分为「铁桶保活」与「常规护航」两组，超过 6 项自动折叠），绝不在首页平铺全部上百个未选应用；点击任意应用弹出底部操作抽屉即刻调整级别。
 - **管理保护应用（独立选择器）**：通过首页右下角悬浮按钮进入，支持搜索与「全部 / 已保护 / 运行中 / 系统高耗电 / 最近任务已锁 / 系统特权」六维筛选，分段按钮一键切换三档并实时下发。
-- **为什么免 Root 也能实时生效**：模块本身注入运行在系统后台管理服务（`com.vivo.sps`，`uid=1000`）内；你在 App 里的每次增删都会通过 `FLAG_RECEIVER_REGISTERED_ONLY` 本地有序广播实时推给 `com.vivo.sps`，它当场刷新内存拦截表、同步 `OomCommonList`/`AmsKillingPolicySkipper` 并写入 `Settings.Global` 持久化，全程无需 Root、无需重启。
+- **配置回执**。App 先保存选择，再通过带签名权限的有序广播下发。Android 14 及以上显式共享发送者身份，接收端校验包名。只有同版本 `:rms` 回报已写入当前自选名单、且两个强停入口都已挂接，首页才确认这份名单。SPS 主进程从 `Settings.Global` 读取变更。
 
 ### 三档分级保护
 - **🟢 常规护航（自动继承 + 可手动调整）**：自动同步系统电池设置里的「允许后台高耗电」名单（`content://com.vivo.abe.highpower.provider/malicelist` where `userKill=0`）与「最近任务加锁」名单（`LockedAppManager` / `speedupwhitelist`），也可在 App 内手动加减或排除；在系统内存充裕时稳保不被 `single-cleaner` / `pruner` / `lmkd` 误杀，内存紧张或玩大型游戏时优先让路。
@@ -40,6 +40,7 @@
 
 | 通道 | 作用点（全部位于 `com.vivo.sps` 内） | 效果 |
 |---|---|---|
+| **RMS 强停** | PD2545 SPS 2.5.39.0 的 `g0.b.c0(SpCallerRecord, String, String, int, boolean, boolean, boolean, boolean)` 与 `z2.a.l(String)` | 前者取得调用方、目标包与原因，后者覆盖 `z2.a.v` 直接强停的分支。二者使用同一套铁桶、手动划卡与低内存裁决。 |
 | **清理与冻结拦截** | `com.vivo.nrms.action.{i,j,l,p}.c`（`ForceStopAction` / `FullKillAction` / `KillAction` / `SignalAction→LmkdConnection`）+ 兜底 `g.a0.{t,i,c}`、`SpKillPackageHelper`、`z2.a.{o,b}` | 逐项过滤受保护应用，保留同批未保护应用的正常回收；铁桶可选阻断 `g.a0.c`（`freeze`） |
 | **底层 OOM 护航** | 通过 `com.vivo.sps` 原生 `g.a0.q("oom_common_override", bundle)` 向 `OomCommonList` 写入独立策略 `policy="vivo_bg_guard"`（铁桶 `adj=445` / 常规 `adj=515`） | 内核 `lmkd` 低内存回收时优先清理普通缓存应用（700–999），不干扰系统原有 `app_pinner`/`static` 规则 |
 | **AMS 清理跳过表** | 调用 `g.d.k().q("VIVO_BG_GUARD", list)`（`AmsKillingPolicySkipper` 独立 owner，不覆盖系统 `NRMS-PINNER`） | 通知 `system_server` AMS 跳过对受保护包的空进程/缓存进程自动查杀策略 |
@@ -57,14 +58,18 @@
 $env:JAVA_HOME = "C:\Program Files\jdk-21.0.8+9"
 $env:ANDROID_HOME = "C:\Users\jaqenze\AppData\Local\AndroidSdk"
 cd original-modules\vivo-bg-guard
-.\gradlew.bat :app:exportReleaseApk --no-daemon
+.\gradlew.bat :app:testDebugUnitTest :app:lintRelease :app:exportReleaseApk --daemon
 ```
 
-产物输出至 `original-modules/vivo-bg-guard/dist/VivoBgGuard-0.2.0.apk`（`.gitignore` 屏蔽，不入库）。
+产物输出至 `original-modules/vivo-bg-guard/dist/VivoBgGuard-0.2.2.apk`（Git 忽略）。回执、配置迁移与清理回调的回归测试在本机 JVM 上运行，Robolectric 提供 Android 框架，测试桩对应 PD2545 的 SPS 2.5.39.0。
+
+2026-12-02 本机验证通过 14 项测试。`versionCode=4` 的 Release APK 与 0.2.0 同签名，本次构建的 SHA-256 为 `b4ab982730bbab246fabdca56556e26f4d3f0d3a64839b04c1d6cf5f0e70dc09`。
 
 ## 6. 启用与验证
 
-1. 手机解锁状态下通过 `adb install -r original-modules/vivo-bg-guard/dist/VivoBgGuard-0.2.0.apk` 安装；
-2. 在 LSPosed / Vector 管理器中启用「vivo后台保护计划」，确认作用域**仅勾选 `com.vivo.sps`**；
-3. 重启 `com.vivo.sps`（或下次框架重载生效）后打开「vivo后台保护计划」，顶部显示「● 双层后台保护运行中」即已激活；
-4. 只读日志核验：`adb shell su -c "logcat -d -s VivoBgGuard"`。
+1. 按主仓设备红线，在用户授权、在场且手机解锁时用 `adb install -r` 覆盖安装同签名 APK。原有铁桶名单随应用数据保留。
+2. 在 LSPosed 中启用模块并勾选 `com.vivo.sps`。APK 更新后，已经运行的进程仍持有旧代码。等 `:rms` 在当前框架会话内自然重新启动并加载本版，再打开模块或点刷新，旧名单会自动补发。
+3. 首页显示「RMS 已确认保护名单」并列出 PID 和确认时间。回执核对 `Settings.Global` 中的实际内容；仅主进程回包、名单未写入、或 RMS 强停入口缺失时，首页显示对应状态。旧版 SPS 主进程仍可能覆盖 OOM 策略，所以只有两个进程都回报当前版本才展示 OOM 路径的数量。
+4. 验证 QQ 时，记下确认时间，在「谁想杀我」查看此后的 QQ 强停请求和裁决。用 `adb shell dumpsys activity exit-info com.tencent.mobileqq` 对照这段时间的主进程和 `:MSF` 退出记录，单独区分 `:peak` 子进程。
+
+2026-12-01 在 PD2545 上，0.2.0 的 QQ 铁桶选择仅存在于 App 偏好，系统配置键为空。21:18、22:31、23:26、23:43 的 QQ 主进程和 `:MSF` 强停均来自 `com.vivo.sps:rms`。vivo 的分组统计截至 23:36 记录了 11 次 QQ 主进程 `POWER-PEM`。0.2.2 已对照缓存的原厂 DEX 验证入口签名、调用关系与字段。实际拦截次数以升级后该设备的记录为准。

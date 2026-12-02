@@ -29,6 +29,7 @@ final class SpsKillInterceptor {
     ));
 
     private static volatile int sHookCount = 0;
+    private static volatile boolean sRmsForceStopReady;
 
     private SpsKillInterceptor() {
     }
@@ -37,14 +38,65 @@ final class SpsKillInterceptor {
         return sHookCount;
     }
 
-    static int install(XposedModule module, ClassLoader cl) {
+    static boolean hasRmsForceStopHooks() {
+        return sRmsForceStopReady;
+    }
+
+    static int install(XposedModule module, ClassLoader cl, boolean rmsProcess) {
         int count = 0;
         count += hookManualSwipePassthrough(module, cl);
         count += hookActionExecutors(module, cl);
         count += hookRmsAndAmsFallbacks(module, cl);
+        if (rmsProcess) {
+            count += hookRmsForceStop(module, cl);
+        }
         sHookCount = count;
         Logx.i("SpsKillInterceptor installed hooks=" + count);
         return count;
+    }
+
+    // g.n0.killPackage checks the Binder caller before dispatching to g0.b.c0.
+    // z2.a.v can go straight to l(String), bypassing both o(...) and b(...).
+    private static int hookRmsForceStop(XposedModule module, ClassLoader cl) {
+        Class<?> callerType = Hooks.findClassOrNull("com.sp.sdk.SpCallerRecord", cl);
+        Method request = callerType == null ? null : Hooks.findMethod(
+                Hooks.findClassOrNull("g0.b", cl), "c0", callerType, String.class, String.class,
+                int.class, boolean.class, boolean.class, boolean.class, boolean.class);
+        Method stop = Hooks.findMethod(Hooks.findClassOrNull("z2.a", cl), "l", String.class);
+        boolean requestInstalled = hookVoidStop(module, request, chain -> {
+            List<?> args = chain.getArgs();
+            String caller = extractCallerPkg(args.get(0));
+            String reason = args.get(2) instanceof String ? (String) args.get(2) : "";
+            if (isManualSwipeCaller(caller) && "single-cleaner".equalsIgnoreCase(reason)) {
+                GuardPolicyEngine.grantManualSwipeTicket((String) args.get(1));
+            }
+            return handleForceStop(chain, (String) args.get(1), caller + " " + reason);
+        });
+        boolean stopInstalled = hookVoidStop(module, stop, chain -> handleForceStop(
+                chain, (String) chain.getArgs().get(0), "RMS internalForceStopPackage"));
+        sRmsForceStopReady = requestInstalled && stopInstalled;
+        return (requestInstalled ? 1 : 0) + (stopInstalled ? 1 : 0);
+    }
+
+    private static boolean hookVoidStop(XposedModule module, Method method, XposedInterface.Hooker hooker) {
+        if (method == null || method.getReturnType() != void.class) {
+            return false;
+        }
+        try {
+            Hooks.hook(module, method, hooker);
+            return true;
+        } catch (Throwable t) {
+            Logx.w("RMS force-stop hook failed: " + method, t);
+            return false;
+        }
+    }
+
+    private static Object handleForceStop(XposedInterface.Chain chain, String pkg, String reason) throws Throwable {
+        GuardPolicyEngine.Decision dec = GuardPolicyEngine.evaluateKill(pkg, false);
+        if (dec.verdict != null) {
+            EventRingBuffer.record(pkg, dec.verdict, "force_stop", reason.trim(), dec.tier, dec.memAvailMb);
+        }
+        return dec.shouldBlock ? null : chain.proceed();
     }
 
     private static int hookManualSwipePassthrough(XposedModule module, ClassLoader cl) {
@@ -126,6 +178,7 @@ final class SpsKillInterceptor {
                     return chain.proceed();
                 }
                 List<?> rawParams = (args[1] instanceof List) ? (List<?>) args[1] : null;
+                if (rawParams != null && rawParams.size() != rawTargets.size()) return chain.proceed();
                 String reason = extractActionReason(chain.getThisObject());
 
                 ArrayList<Object> keptTargets = new ArrayList<Object>(rawTargets.size());
@@ -144,7 +197,7 @@ final class SpsKillInterceptor {
                     } else {
                         keptTargets.add(item);
                         if (keptParams != null) {
-                            keptParams.add(i < rawParams.size() ? rawParams.get(i) : null);
+                            keptParams.add(rawParams.get(i));
                         }
                     }
                 }
@@ -195,7 +248,7 @@ final class SpsKillInterceptor {
                     if (args.length >= 3 && args[0] instanceof int[] && args[1] instanceof int[]) {
                         int[] pids = (int[]) args[0];
                         int[] adjs = (int[]) args[1];
-                        if (pids.length == 0) {
+                        if (pids.length == 0 || pids.length != adjs.length) {
                             return chain.proceed();
                         }
                         String reason = args[2] instanceof String ? (String) args[2] : "rms_kill";
@@ -215,7 +268,7 @@ final class SpsKillInterceptor {
                                 modified = true;
                             } else {
                                 keptPids.add(Integer.valueOf(pid));
-                                keptAdjs.add(Integer.valueOf(i < adjs.length ? adjs[i] : 0));
+                                keptAdjs.add(Integer.valueOf(adjs[i]));
                             }
                         }
                         if (!modified) {
@@ -246,8 +299,8 @@ final class SpsKillInterceptor {
                         int[] pids = (int[]) args[0];
                         String[] pkgs = (String[]) args[1];
                         String reason = args[2] instanceof String ? (String) args[2] : "freeze";
-                        int n = Math.min(pids.length, pkgs.length);
-                        if (n == 0) {
+                        int n = pids.length;
+                        if (n == 0 || n != pkgs.length) {
                             return chain.proceed();
                         }
                         ArrayList<Integer> keptPids = new ArrayList<Integer>(n);
@@ -255,7 +308,7 @@ final class SpsKillInterceptor {
                         boolean modified = false;
 
                         for (int i = 0; i < n; i++) {
-                            String pkg = pkgs[i];
+                            String pkg = packageOfProcess(pkgs[i]);
                             GuardPolicyEngine.Decision dec = GuardPolicyEngine.evaluateKill(pkg, true);
                             if (dec.verdict != null) {
                                 EventRingBuffer.record(pkg, dec.verdict, "freeze", reason, dec.tier, dec.memAvailMb);
@@ -264,7 +317,7 @@ final class SpsKillInterceptor {
                                 modified = true;
                             } else {
                                 keptPids.add(Integer.valueOf(pids[i]));
-                                keptPkgs.add(pkg);
+                                keptPkgs.add(pkgs[i]);
                             }
                         }
                         if (!modified) {
@@ -384,12 +437,12 @@ final class SpsKillInterceptor {
         if (actionObj == null) {
             return "";
         }
-        Object owner = Hooks.getFieldValue(actionObj, "f648b");
+        Object owner = Hooks.getFieldValue(actionObj, "b");
         if (owner == null) {
             return "";
         }
-        Object reason = Hooks.getFieldValue(owner, "f672f");
-        Object feature = Hooks.getFieldValue(owner, "f670d");
+        Object reason = Hooks.getFieldValue(owner, "f");
+        Object feature = Hooks.getFieldValue(owner, "d");
         String r = reason instanceof String ? (String) reason : "";
         String f = feature != null ? String.valueOf(feature) : "";
         if (!r.isEmpty() && !f.isEmpty()) {
@@ -412,7 +465,7 @@ final class SpsKillInterceptor {
             }
         } catch (Throwable ignored) {
         }
-        Object f = Hooks.getFieldValue(pkgRecord, "f4587b");
+        Object f = Hooks.getFieldValue(pkgRecord, "b");
         return f instanceof String ? (String) f : null;
     }
 
@@ -431,18 +484,19 @@ final class SpsKillInterceptor {
             }
         } catch (Throwable ignored) {
         }
-        Object fPkgRec = Hooks.getFieldValue(procRecord, "f4664s");
+        Object fPkgRec = Hooks.getFieldValue(procRecord, "s");
         String pkg = extractPkgFromPkgRecord(fPkgRec);
         if (pkg != null && !pkg.isEmpty()) {
             return pkg;
         }
-        Object procName = Hooks.getFieldValue(procRecord, "f4658m");
-        if (procName instanceof String) {
-            String s = (String) procName;
-            int colon = s.indexOf(':');
-            return colon > 0 ? s.substring(0, colon) : s;
-        }
-        return null;
+        Object procName = Hooks.getFieldValue(procRecord, "b");
+        return procName instanceof String ? packageOfProcess((String) procName) : null;
+    }
+
+    private static String packageOfProcess(String name) {
+        if (name == null) return null;
+        int colon = name.indexOf(':');
+        return colon > 0 ? name.substring(0, colon) : name;
     }
 
     private static Map<Integer, String> buildPidPkgMap() {

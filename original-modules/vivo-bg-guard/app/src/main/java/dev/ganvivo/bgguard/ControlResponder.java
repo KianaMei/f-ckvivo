@@ -1,7 +1,9 @@
 package dev.ganvivo.bgguard;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.Application;
+import android.app.Instrumentation;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -23,9 +25,12 @@ import io.github.libxposed.api.XposedModule;
  */
 public final class ControlResponder {
 
-    public static final String ACTION_CONTROL = "dev.ganvivo.bgguard.ACTION_CONTROL";
+    // Use a separate action so an already running 0.2.0 receiver cannot overwrite a reply.
+    public static final String ACTION_CONTROL = "dev.ganvivo.bgguard.CONTROL_V2";
+    private static final String CONTROL_PERMISSION = "dev.ganvivo.bgguard.permission.CONTROL";
     public static final String EXTRA_CMD = "cmd";
     public static final String EXTRA_CONFIG_JSON = "config_json";
+    public static final String EXTRA_CONFIG_SEQUENCE = "config_sequence";
     public static final String EXTRA_INCLUDE_MEM = "include_mem";
 
     public static final String CMD_QUERY = "query";
@@ -41,43 +46,45 @@ public final class ControlResponder {
     private ControlResponder() {
     }
 
-    static int install(XposedModule module, final ClassLoader cl) {
+    static int install(XposedModule module, final ClassLoader cl, final String process) {
         sLoadedAtMs = System.currentTimeMillis();
         int count = 0;
         try {
-            count += Hooks.hookAllByName(module, Application.class, "onCreate", new XposedInterface.Hooker() {
+            count += Hooks.hookAllByName(module, Instrumentation.class, "callApplicationOnCreate", new XposedInterface.Hooker() {
                 @Override
                 public Object intercept(XposedInterface.Chain chain) throws Throwable {
                     Object res = chain.proceed();
-                    if (chain.getThisObject() instanceof Application) {
-                        Application app = (Application) chain.getThisObject();
-                        GuardPolicyEngine.attach(app, cl);
-                        registerOnce(app);
+                    if (chain.getArgs().size() == 1 && chain.getArgs().get(0) instanceof Application) {
+                        attach((Application) chain.getArgs().get(0), cl, process);
                     }
                     return res;
                 }
             });
         } catch (Throwable t) {
-            Logx.w("ControlResponder hook Application.onCreate failed", t);
+            Logx.w("ControlResponder hook callApplicationOnCreate failed", t);
         }
 
+        attachCurrentApplication(cl, process);
+        return count;
+    }
+
+    // PackageReady may also run after Application.onCreate in a shared host process.
+    @SuppressLint("PrivateApi")
+    private static void attachCurrentApplication(ClassLoader cl, String process) {
         try {
             Class<?> atCls = Class.forName("android.app.ActivityThread");
             Method curApp = atCls.getDeclaredMethod("currentApplication");
             curApp.setAccessible(true);
             Object appObj = curApp.invoke(null);
             if (appObj instanceof Application) {
-                Application app = (Application) appObj;
-                GuardPolicyEngine.attach(app, cl);
-                registerOnce(app);
+                attach((Application) appObj, cl, process);
             }
         } catch (Throwable ignored) {
         }
-        return count;
     }
 
-    private static void registerOnce(final Application app) {
-        if (sRegistered || app == null) {
+    private static void attach(final Application app, ClassLoader cl, final String process) {
+        if (sRegistered || !LibXposedEntry.TARGET_PKG.equals(app.getPackageName())) {
             return;
         }
         synchronized (ControlResponder.class) {
@@ -85,60 +92,74 @@ public final class ControlResponder {
                 return;
             }
             try {
+                boolean rms = LibXposedEntry.RMS_PROCESS.equals(process);
+                GuardPolicyEngine.attach(app, cl, rms);
                 IntentFilter filter = new IntentFilter(ACTION_CONTROL);
-                BroadcastReceiver rx = new BroadcastReceiver() {
-                    @Override
-                    public void onReceive(Context context, Intent intent) {
-                        if (intent == null || !ACTION_CONTROL.equals(intent.getAction())) {
-                            return;
-                        }
-                        if (Build.VERSION.SDK_INT >= 34) {
-                            String fromPkg = getSentFromPackage();
-                            if (!ALLOWED_SENDER_PKG.equals(fromPkg)) {
-                                return;
-                            }
-                        }
-
-                        String cmd = intent.getStringExtra(EXTRA_CMD);
-                        if (CMD_SYNC_CONFIG.equals(cmd)) {
-                            String json = intent.getStringExtra(EXTRA_CONFIG_JSON);
-                            if (json != null && !json.trim().isEmpty()) {
-                                GuardConfig cfg = GuardConfig.fromJsonString(json);
-                                GuardPolicyEngine.applyNewConfig(cfg, true);
-                            }
-                        } else if (CMD_RELEASE_TIER1.equals(cmd)) {
-                            GuardPolicyEngine.triggerTier1Release(30_000L);
-                        } else if (CMD_CLEAR_LOGS.equals(cmd)) {
-                            EventRingBuffer.clear();
-                        } else if (CMD_REFRESH_SYS.equals(cmd)) {
-                            GuardPolicyEngine.refreshSystemListsSync();
-                        }
-
-                        if (isOrderedBroadcast()) {
-                            boolean includeMem = intent.getBooleanExtra(EXTRA_INCLUDE_MEM, false);
-                            Bundle snap = buildSnapshotBundle(includeMem);
-                            setResultCode(Activity.RESULT_OK);
-                            setResultExtras(snap);
-                        }
-                    }
-                };
-                if (Build.VERSION.SDK_INT >= 33) {
-                    app.registerReceiver(rx, filter, Context.RECEIVER_EXPORTED);
-                } else {
-                    app.registerReceiver(rx, filter);
-                }
+                BroadcastReceiver rx = receiverFor(process);
+                int flags = Build.VERSION.SDK_INT >= 33 ? Context.RECEIVER_EXPORTED : 0;
+                app.registerReceiver(rx, filter, CONTROL_PERMISSION, null, flags);
                 sRegistered = true;
-                Logx.i("ControlResponder registered in " + app.getPackageName());
+                Logx.i("ControlResponder registered in " + process);
             } catch (Throwable t) {
                 Logx.w("ControlResponder register failed", t);
             }
         }
     }
 
-    private static Bundle buildSnapshotBundle(boolean includeMem) {
-        Bundle b = new Bundle();
-        b.putInt("pid", Process.myPid());
-        b.putString("version", LibXposedEntry.VERSION);
+    static BroadcastReceiver receiverFor(String process) {
+        boolean rms = LibXposedEntry.RMS_PROCESS.equals(process);
+        return new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (intent == null || !ACTION_CONTROL.equals(intent.getAction())) {
+                    return;
+                }
+                if (Build.VERSION.SDK_INT >= 34) {
+                    String fromPkg = getSentFromPackage();
+                    if (!ALLOWED_SENDER_PKG.equals(fromPkg)) {
+                        return;
+                    }
+                }
+
+                String cmd = intent.getStringExtra(EXTRA_CMD);
+                if (CMD_SYNC_CONFIG.equals(cmd)) {
+                    String json = intent.getStringExtra(EXTRA_CONFIG_JSON);
+                    if (rms) {
+                        GuardPolicyEngine.applyNewConfig(GuardConfig.parse(json),
+                                intent.getLongExtra(EXTRA_CONFIG_SEQUENCE, 0L));
+                    }
+                } else if (CMD_RELEASE_TIER1.equals(cmd)) {
+                    GuardPolicyEngine.triggerTier1Release(30_000L);
+                } else if (CMD_CLEAR_LOGS.equals(cmd)) {
+                    EventRingBuffer.clear();
+                } else if (CMD_REFRESH_SYS.equals(cmd)) {
+                    GuardPolicyEngine.refreshSystemListsSync();
+                } else if (rms && CMD_QUERY.equals(cmd)) {
+                    // Reassert the RMS policy after an older main process has been replaced.
+                    GuardPolicyEngine.syncOomBridgeNow(true);
+                }
+
+                if (isOrderedBroadcast()) {
+                    boolean includeMem = intent.getBooleanExtra(EXTRA_INCLUDE_MEM, false);
+                    Bundle reply = getResultExtras(true);
+                    Bundle snap = new Bundle();
+                    snap.putInt("pid", Process.myPid());
+                    snap.putString("version", LibXposedEntry.VERSION);
+                    snap.putIntArray("counters", EventRingBuffer.snapshotCounters());
+                    snap.putStringArrayList("events", EventRingBuffer.snapshotEvents());
+                    if (rms) {
+                        addRmsSnapshot(snap, includeMem);
+                        setResultCode(Activity.RESULT_OK);
+                    }
+                    reply.putBundle(process, snap);
+                }
+            }
+        };
+    }
+
+    private static void addRmsSnapshot(Bundle b, boolean includeMem) {
+        b.putBoolean("force_stop_ready", SpsKillInterceptor.hasRmsForceStopHooks());
+        b.putBoolean("config_persisted", GuardPolicyEngine.isConfigPersisted());
         b.putLong("loaded_at", sLoadedAtMs);
         b.putInt("hook_count", SpsKillInterceptor.getHookCount());
         b.putInt("oom_count", OomBridge.getActiveOomCount());
@@ -152,8 +173,6 @@ public final class ControlResponder {
         b.putString("config_json", GuardPolicyEngine.getConfigCopy().toJsonString());
         b.putStringArrayList("sys_high_power", GuardPolicyEngine.snapshotSystemHighPower());
         b.putStringArrayList("sys_locked", GuardPolicyEngine.snapshotSystemLocked());
-        b.putIntArray("counters", EventRingBuffer.snapshotCounters());
-        b.putStringArrayList("events", EventRingBuffer.snapshotEvents());
 
         if (includeMem) {
             HashMap<String, Integer> memMap = GuardPolicyEngine.sampleRunningAppMemoryMb();
@@ -167,6 +186,5 @@ public final class ControlResponder {
             b.putStringArrayList("mem_pkgs", memPkgs);
             b.putIntArray("mem_mbs", memMbs);
         }
-        return b;
     }
 }
