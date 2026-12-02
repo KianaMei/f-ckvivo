@@ -7,6 +7,7 @@
     "dev.ganvivo.dragall",
     "dev.ganvivo.fuckdrag",
     "dev.ganvivo.imagingunlocker",
+    "dev.ganvivo.installerunlocker",
     "dev.ganvivo.powerinsight",
     "dev.ganvivo.twspopup",
     "dev.ganvivo.vivoworkbench",
@@ -203,9 +204,9 @@
         "version": "v2.2.0",
         "version_code": 226,
         "commit": "82982c17",
-        "local_version": "2.2.0-mine4 (297)",
-        "reviewed_at": "2026-11-30",
-        "notes": "Built 297 / 2.2.0-mine4 with OriginOS 7 native Liquid Glass, Island bright-backdrop smoked glass, Miuix dropdown fix & NetEase variable tabs/live labels"
+        "local_version": "2.2.0-mine6 (299)",
+        "reviewed_at": "2026-12-02",
+        "notes": "上游基线 v2.2.0。299 含原子岛光学修复与抖音链路零退化性能优化（去全局 requestLayout Hook、动静自适应帧率、视图巡检节流），Release 同签名验签通过。Fold6 已核验装机 SHA-256 6fbd5e63。"
       },
       "sources": [
         {
@@ -231,8 +232,8 @@
         "version": "v0.1.2",
         "commit": "c53c444de0",
         "local_version": "0.1.25",
-        "reviewed_at": "2026-11-30",
-        "notes": "整树入库维护，跟踪 dev 分支；已融合抖仙人 1.7.x、Doula 2.1.1 及抖柚 DouyinEnhancer v1.2.1 听抖音版权门禁与限时日常原厂保存解限"
+        "reviewed_at": "2026-12-02",
+        "notes": "整树入库维护，跟踪 dev 分支；已融合抖仙人 1.7.x、Doula 2.1.1、抖柚 v1.2.1，2026-12-02 完成 24 文件抖音链路零退化性能优化并覆盖装机对账（SHA-256 0cc45e92）"
       },
       "sources": [
         {
@@ -593,9 +594,9 @@
       "local_fork": "forks/Background-Customize-vivo",
       "baseline": {
         "commit": "5ded1a71e5",
-        "local_version": "0.2.2 (4)",
+        "local_version": "0.4.1 (7)",
         "reviewed_at": "2026-12-02",
-        "notes": "VivoBgGuard 在 com.vivo.sps:rms 核对持久化名单和强停入口。PD2545 真机已测得 QQ 主进程与 :MSF 在后台均为 adj=445，强停与冻结拦截待实际事件验证。已核对参考仓 main 位于 5ded1a71e5。"
+        "notes": "已更名 OriginOS性能救星 0.4.1：合入安装免检 0.1.1 安全版（4 作用域零 system_server）、可选 Root 零 Hook thermal_core 温控调控与自定义起步温度、系统配置直改、精确 PID 重启作用域及折叠屏内外屏自适应导航，23/23 单测通过并已覆盖装机对账（SHA-256 66e8136c）。"
       },
       "sources": [
         {
@@ -1139,10 +1140,10 @@
       ],
       "fusion_role": "reference",
       "baseline": {
-        "version": "v3.6",
-        "commit": "c67b3733e9",
-        "reviewed_at": "2026-11-30",
-        "notes": "Fused FucSuperX v3.6 (c67b3733e9) SystemGlass/Island/NcTextGlass + original BBKLauncher2 glass into liquidtab-mine 295 (2.2.0-mine2)"
+        "version": "v3.9",
+        "commit": "f4c04d54d9c47ae46cd9e61b04762c5a599190a0",
+        "reviewed_at": "2026-12-02",
+        "notes": "保留 v3.6 原生玻璃基线。LiquidTab 298 借鉴 v3.9 PanelDarkGlass 的空闲遮罩槽和活动材质回放。"
       },
       "sources": [
         {
@@ -1151,6 +1152,39 @@
           "branch": "main",
           "check_releases": true,
           "include_prerelease": false
+        }
+      ]
+    },
+    {
+      "id": "ref-vivo-liquidvivo",
+      "name": "LiquidVivo (OriginOS 原生材质与桌面组件参考)",
+      "category": "original-reference",
+      "target_module": "upstream-derived/liquidtab-mine",
+      "package": null,
+      "scope": [
+        "com.vivo.systemuiplugin",
+        "com.bbk.launcher2"
+      ],
+      "fusion_role": "fuse",
+      "baseline": {
+        "version": "2.3.128",
+        "commit": "7a2f934c28c4bf0cf9e9a8b2febff3fff707a0fe",
+        "reviewed_at": "2026-12-02",
+        "notes": "正式 APK 发行号为 2.3.128。LiquidTab 298 参考 2.3.119 GPL 公开快照的分区对比度和桌面小组件底板锚点。"
+      },
+      "sources": [
+        {
+          "type": "github",
+          "repo": "Sleep-jay/LiquidVivo",
+          "branch": "master",
+          "check_commits": false,
+          "check_releases": true
+        },
+        {
+          "type": "github",
+          "repo": "Sleep-jay/LiquidVivo",
+          "branch": "codex/liquidvivo-open-source",
+          "check_releases": false
         }
       ]
     },
@@ -1234,7 +1268,10 @@
       "scope": [],
       "fusion_role": "fuse",
       "baseline": {
-        "reviewed_at": "2026-11-25"
+        "reviewed_at": "2026-12-02",
+        "version": "2.0.2",
+        "commit": "e09a0cb02de6d566c9de0070fcd3329d759ea005",
+        "notes": "2.0.2 扩展 sRGB 的 Compose 着色器变更已核对。298 的原子岛和小组件使用 vivo 原生遮罩层。"
       },
       "sources": [
         {

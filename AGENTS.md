@@ -50,10 +50,11 @@ fuckmyphone/
 | [`original-modules/fq-fold-pad/`](original-modules/fq-fold-pad/README.md) | 番茄小说折叠屏内屏双列模块（`build.sh`） | 稳定维护 |
 | [`original-modules/origin-tweaks/`](original-modules/origin-tweaks/README.md) | OriginOS 7 运行时 tweaks（`build.sh`，API 102） | 稳定维护 |
 | [`original-modules/tg-clients/`](original-modules/tg-clients/README.md) | Telegram 第三方客户端研究（ExteraLess 插件矩阵、3.56.2 折叠双栏与原创插件） | 活跃 |
-| [`original-modules/vivo-bg-guard/`](original-modules/vivo-bg-guard/README.md) | vivo 后台保护计划（`0.2.2`），`com.vivo.sps:rms` 配置回执、电源管理强停拦截与铁桶防冻结（Gradle + Compose，API 102） | 活跃 |
+| [`original-modules/vivo-bg-guard/`](original-modules/vivo-bg-guard/README.md) | OriginOS性能救星（`0.4.1`，原 vivo 后台保护计划）：后台保活 + 安装免检 `0.1.1`（4 作用域零 `system_server`）+ 可选 Root 温控/系统配置直改/精确 PID 重启作用域（Gradle + Compose，内外屏自适应导航，API 102） | 活跃 |
 | [`original-modules/vivo-freeform-resize/`](original-modules/vivo-freeform-resize/README.md) | 小窗无极自由调比例（纯 `systemui` WMShell，零 `system_server`，`build.sh`，API 102） | 活跃 |
 | [`original-modules/vivo-imaging-unlocker/`](original-modules/vivo-imaging-unlocker/README.md) | OriginOS 影像全解封（`0.1.2`）：PD2545 相机/相册纯用户态解封（`camera`/`gallery`，7 组开关，`build.sh`，API 102） | 活跃 |
 | [`original-modules/vivo-ime/`](original-modules/vivo-ime/README.md) | vivo 输入法 Pro 增强（`0.2.3`，适配 `3.9.5.2611252`/`3.9.5.2611202`/`3.9.3`，`build.sh`） | 活跃 |
+| [`original-modules/vivo-installer-unlocker/`](original-modules/vivo-installer-unlocker/README.md) | 安装免检自由装（`0.1.1`，已同步合入 OriginOS性能救星 `0.4.0+`）：跳过扫描等待、阻断风控/病毒/密码/隔离箱与 i管家事后弹框（3 作用域零 `system_server`，`build.sh`，API 102） | 稳定维护 |
 | [`original-modules/vivo-power-insight/`](original-modules/vivo-power-insight/README.md) | 设备洞察（`2.5.1`）：Root 只读 PIE 功耗/双电芯/双向代理穿透流量与充电三轴录制仪（Gradle + Compose） | 活跃 |
 | [`original-modules/vivo-smartshot-clean/`](original-modules/vivo-smartshot-clean/README.md) | 纯净三指截屏：跳过 3dp 引导条直接区域截屏（纯 `com.vivo.smartshot`，`build.sh`，API 102） | 活跃 |
 | [`original-modules/vivo-tws-popup/`](original-modules/vivo-tws-popup/README.md) | 原生蓝牙全系弹窗（`0.2.0`）：纯 `vivotws` 进程内四层分体电量栈与 14 款预览（`build.sh`，API 102） | 活跃 |
@@ -67,7 +68,7 @@ fuckmyphone/
 | [`upstream-derived/zhihu-zhiliao/`](upstream-derived/zhihu-zhiliao/README.md) | 知了×知乎 11.14.0 源码补丁（`26.02.03-adapt3`，20 项修复：5 路禁全屏 + 分享去追踪 + 全文复制 + 盐选过滤 + 浮窗/弹窗去广） | 活跃 |
 | [`upstream-derived/tieba-quiet/`](upstream-derived/tieba-quiet/README.md) | 贴吧静净×贴吧源码补丁（`0.3.12-local1`，基于 `v0.3.12`/`71f30d3a` 新增 `AD-11` 帖子页主贴下方/评论区/竞价 5 层全链路去广） | 活跃 |
 | [`upstream-derived/qqmod/`](upstream-derived/qqmod/README.md) | QQ/TIM 增强模块登记（TCQT / FunBox 仓库、指纹与版本门槛） | 参考 |
-| [`upstream-derived/liquidtab-mine/`](upstream-derived/liquidtab-mine/README-MINE.md) | LiquidTab 本地整树维护（`2.2.0-mine4` / `297`，基于 `v2.2.0`，融合 OriginOS 7 液态玻璃/原子岛亮底烟熏玻璃与网易云可变 Tab） | 活跃 |
+| [`upstream-derived/liquidtab-mine/`](upstream-derived/liquidtab-mine/README-MINE.md) | LiquidTab 本地整树维护（`2.2.0-mine6` / `299`，基于 `v2.2.0`，含 OriginOS 7 原子岛光学修复、桌面小组件暗底与抖音链路性能优化） | 活跃 |
 | [`upstream-derived/nuke/`](upstream-derived/nuke/UPSTREAM.md) | NukeApp 本地整树维护（`0.1.25`，构建仅限 `:apps:module`） | 活跃 |
 
 ## 0.1 上游 Fork 与换机找回清单
