@@ -18,9 +18,13 @@ internal object DouyinFeedViewport {
     }
     private class Chain(val layers: List<java.lang.ref.WeakReference<View>>, val boundary: java.lang.ref.WeakReference<View>)
     private val chains = java.util.WeakHashMap<ViewGroup, Chain>()
+    private val isVideoHolderClass = object : ClassValue<Boolean>() {
+        override fun computeValue(type: Class<*>): Boolean =
+            type.name == "com.ss.android.ugc.aweme.ad.feed.VideoViewHolderRootView"
+    }
     fun owns(view: View): Boolean = viewportLayers.containsKey(view)
     fun fillFromPage(page: View, release: (View) -> Unit) {
-        if (page.javaClass.name != "com.ss.android.ugc.aweme.ad.feed.VideoViewHolderRootView") return
+        if (page !is ViewGroup || !isVideoHolderClass.get(page.javaClass)) return
         val pager = page.parent as? ViewGroup ?: return
         chains[pager]?.let { cached ->
             var node: View? = pager

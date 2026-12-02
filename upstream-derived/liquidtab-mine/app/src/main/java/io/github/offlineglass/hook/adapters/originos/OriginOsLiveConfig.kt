@@ -192,10 +192,12 @@ internal object OriginOsLiveConfig {
             originIslandLight = p.getFloat(prefix + ConfigContract.KEY_ORIGIN_ISLAND_LIGHT, d.originIslandLight),
             originIslandFps = p.getInt(prefix + ConfigContract.KEY_ORIGIN_ISLAND_FPS, d.originIslandFps),
             originIslandAutoInvert = p.getBoolean(prefix + ConfigContract.KEY_ORIGIN_ISLAND_AUTO_INVERT, d.originIslandAutoInvert),
+            originIslandContrastProtection = p.getBoolean(prefix + ConfigContract.KEY_ORIGIN_ISLAND_CONTRAST_PROTECTION, d.originIslandContrastProtection),
             originLauncherDockGlass = p.getBoolean(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_DOCK_GLASS, d.originLauncherDockGlass),
             originLauncherFolderGlass = p.getBoolean(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_FOLDER_GLASS, d.originLauncherFolderGlass),
             originLauncherOtherGlass = p.getBoolean(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_OTHER_GLASS, d.originLauncherOtherGlass),
             originLauncherDockRadius = p.getFloat(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_DOCK_RADIUS, d.originLauncherDockRadius),
+            originLauncherWidgetShade = p.getFloat(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_WIDGET_SHADE, d.originLauncherWidgetShade),
         ).normalized(packageName)
     }.getOrNull()
 }

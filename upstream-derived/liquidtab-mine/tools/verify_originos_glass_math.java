@@ -113,11 +113,12 @@ public final class verify_originos_glass_math {
         check(!OriginOsGlassMath.nextBrightBackdropState(true, 0.38f), "luma 0.38 drops back to dark");
         check(OriginOsGlassMath.nextBrightBackdropState(true, Float.NaN), "NaN preserves current state");
 
-        // Smoked dark glass blur floor (>= 0.06f even when legacy saved config is 0.0f)
-        checkClose(OriginOsGlassMath.resolveIslandBlurRadius(0.0f, 411, true), 0.06f, "smoked 411 floors legacy 0.0f blur at 0.06f");
-        checkClose(OriginOsGlassMath.resolveIslandBlurRadius(0.15f, 411, true), 0.15f, "smoked 411 respects higher user blur");
+        // Legacy high blur values must remain in the optical range on every island preset.
+        checkClose(OriginOsGlassMath.resolveIslandBlurRadius(0.0f, 411, true), 0.02f, "smoked glass keeps a slight frost floor");
+        checkClose(OriginOsGlassMath.resolveIslandBlurRadius(0.15f, 411, true), 0.06f, "smoked glass caps legacy frost");
+        checkClose(OriginOsGlassMath.resolveIslandBlurRadius(0.31962296f, 0, false), 0.06f, "saved folder blur must retain texture");
         checkClose(OriginOsGlassMath.resolveIslandBlurRadius(0.0f, 409, false), 0.0f, "light 409 honors 0.0f crystal");
-        checkClose(OriginOsGlassMath.resolveIslandBlurRadius(Float.NaN, 409, false), 0.06f, "NaN blur falls back to 0.06f");
+        checkClose(OriginOsGlassMath.resolveIslandBlurRadius(Float.NaN, 409, false), 0.02f, "invalid radius uses the low optical default");
 
         // Capsule hairline stroke & bounded sampler retry backoff
         check(OriginOsGlassMath.resolveIslandStrokeColor(false, false, false, false) == OriginOsGlassMath.ISLAND_STROKE_NATIVE, "off restores native stroke");

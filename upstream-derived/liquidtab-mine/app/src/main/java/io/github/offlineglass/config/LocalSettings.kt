@@ -557,10 +557,12 @@ object LocalSettings {
         originIslandLight = p.getFloat(prefix + ConfigContract.KEY_ORIGIN_ISLAND_LIGHT, defaults.originIslandLight),
         originIslandFps = p.getInt(prefix + ConfigContract.KEY_ORIGIN_ISLAND_FPS, defaults.originIslandFps),
         originIslandAutoInvert = p.getBoolean(prefix + ConfigContract.KEY_ORIGIN_ISLAND_AUTO_INVERT, defaults.originIslandAutoInvert),
+        originIslandContrastProtection = p.getBoolean(prefix + ConfigContract.KEY_ORIGIN_ISLAND_CONTRAST_PROTECTION, defaults.originIslandContrastProtection),
         originLauncherDockGlass = p.getBoolean(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_DOCK_GLASS, defaults.originLauncherDockGlass),
         originLauncherFolderGlass = p.getBoolean(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_FOLDER_GLASS, defaults.originLauncherFolderGlass),
         originLauncherOtherGlass = p.getBoolean(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_OTHER_GLASS, defaults.originLauncherOtherGlass),
         originLauncherDockRadius = p.getFloat(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_DOCK_RADIUS, defaults.originLauncherDockRadius),
+        originLauncherWidgetShade = p.getFloat(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_WIDGET_SHADE, defaults.originLauncherWidgetShade),
     ).normalized()
 
     private fun SharedPreferences.Editor.writeConfig(prefix: String, value: GlassConfig) {
@@ -675,10 +677,12 @@ object LocalSettings {
         putFloat(prefix + ConfigContract.KEY_ORIGIN_ISLAND_LIGHT, value.originIslandLight)
         putInt(prefix + ConfigContract.KEY_ORIGIN_ISLAND_FPS, value.originIslandFps)
         putBoolean(prefix + ConfigContract.KEY_ORIGIN_ISLAND_AUTO_INVERT, value.originIslandAutoInvert)
+        putBoolean(prefix + ConfigContract.KEY_ORIGIN_ISLAND_CONTRAST_PROTECTION, value.originIslandContrastProtection)
         putBoolean(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_DOCK_GLASS, value.originLauncherDockGlass)
         putBoolean(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_FOLDER_GLASS, value.originLauncherFolderGlass)
         putBoolean(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_OTHER_GLASS, value.originLauncherOtherGlass)
         putFloat(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_DOCK_RADIUS, value.originLauncherDockRadius)
+        putFloat(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_WIDGET_SHADE, value.originLauncherWidgetShade)
     }
 
     private inline fun edit(context: Context, block: SharedPreferences.Editor.() -> Unit) {

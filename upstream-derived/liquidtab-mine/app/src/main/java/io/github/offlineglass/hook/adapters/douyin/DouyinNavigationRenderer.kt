@@ -54,7 +54,7 @@ internal class DouyinNavigationRenderer(private val context: Context) {
         val useLightNavigation = !darkGlass && (selectedIndex == 3 || selectedIndex == 4)
         val normalColor = if (useLightNavigation) lightNormalColor else darkNormalColor
         val detached = barLayout?.takeIf { it.actionIndex == 2 }
-        barLayout?.takeIf { it.actionIndex == DouyinTopBar.SEARCH_INDEX && !hideSelectedForOptics }?.let { layout ->
+        barLayout?.takeIf { DouyinAdapter.hasDetachedSearch(it) && !hideSelectedForOptics }?.let { layout ->
             val x = layout.actionLeft + layout.actionSize / 2f
             val y = layout.actionCenterY(height.toFloat())
             val radius = layout.actionSize * .105f

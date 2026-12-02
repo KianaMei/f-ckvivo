@@ -151,9 +151,11 @@ object ConfigContract {
     const val KEY_ORIGIN_ISLAND_LIGHT = "origin_island_light"
     const val KEY_ORIGIN_ISLAND_FPS = "origin_island_fps"
     const val KEY_ORIGIN_ISLAND_AUTO_INVERT = "origin_island_auto_invert"
+    const val KEY_ORIGIN_ISLAND_CONTRAST_PROTECTION = "origin_island_contrast_protection"
     const val KEY_ORIGIN_LAUNCHER_DOCK_GLASS = "origin_launcher_dock_glass"
     const val KEY_ORIGIN_LAUNCHER_FOLDER_GLASS = "origin_launcher_folder_glass"
     const val KEY_ORIGIN_LAUNCHER_OTHER_GLASS = "origin_launcher_other_glass"
     const val KEY_ORIGIN_LAUNCHER_DOCK_RADIUS = "origin_launcher_dock_radius"
+    const val KEY_ORIGIN_LAUNCHER_WIDGET_SHADE = "origin_launcher_widget_shade"
 }
 

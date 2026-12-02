@@ -1,5 +1,6 @@
 package io.github.offlineglass.hook.adapters.originos;
 
+import android.content.res.Resources;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -8,8 +9,10 @@ import android.view.View;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -22,14 +25,11 @@ import io.github.offlineglass.targets.OriginOsSystemTargets;
 /**
  * OriginOS 7 BBKLauncher2 (`com.bbk.launcher2`) native Liquid Glass fusion.
  *
- * Uses zero obfuscated Launcher2 internal hooks: hooks only stable framework
- * `android.view.VivoViewImpl` + `android.view.blur.BlurMaterial` and the
- * public XML view `com.bbk.launcher2.ui.hotseat.NinePatchInsideBlurView`.
+ * Uses the framework VivoViewImpl, BlurMaterial and VivoBlurRender hooks and the
+ * public XML view com.bbk.launcher2.ui.hotseat.NinePatchInsideBlurView.
  *
- * Controls Dock/Hotseat (`NinePatchInsideBlurView`), Desktop Folders
- * (`OriginFolderIconBlurView`), and Widgets/Popups/Drawer live without
- * restarting BBKLauncher2, including OriginOS 7's native GPU chromatic
- * dispersion shader (`setGlassEffectDispersion`) and Dock corner radius scaling.
+ * Controls native glass optics and Dock corners live, with an optional dark
+ * mask for recognized workspace widget plates.
  */
 final class OriginOsLauncherGlassHook {
     private static final String TAG = "LiquidTabOriginLauncher";
@@ -56,6 +56,7 @@ final class OriginOsLauncherGlassHook {
     private final Map<Object, Boolean> dispersionTouched = new WeakHashMap<>();
     private final Map<Object, float[][]> geomCache = new WeakHashMap<>();
     private final Map<View, Boolean> dockViews = new WeakHashMap<>();
+    private final Set<View> widgetGlassViews = Collections.newSetFromMap(new WeakHashMap<>());
 
     static void install(ClassLoader launcherClassLoader) {
         if (!INSTALLED.compareAndSet(false, true)) return;
@@ -70,8 +71,14 @@ final class OriginOsLauncherGlassHook {
     private void installInternal(ClassLoader launcherClassLoader) throws Throwable {
         XposedInterface xposed = XposedBridge.framework();
         OriginOsLiveConfig.INSTANCE.subscribe(OriginOsSystemTargets.PKG_LAUNCHER, next -> {
+            GlassConfig previous = config;
             config = next;
-            MAIN.post(this::replayAll);
+            boolean replayShade = widgetShade(previous) != widgetShade(next);
+            boolean replayOptics = opticsChanged(previous, next);
+            if (replayShade || replayOptics) MAIN.post(() -> {
+                if (replayShade) replayWidgetShades();
+                if (replayOptics) replayAll();
+            });
             return kotlin.Unit.INSTANCE;
         });
 
@@ -152,6 +159,7 @@ final class OriginOsLauncherGlassHook {
         installPresetGeometryHook(xposed);
         // Optional Dock corner radius scaling on public XML view NinePatchInsideBlurView.
         installDockCornerHook(xposed, launcherClassLoader);
+        OriginOsGlassShade.install(xposed, (view, baseBlackOpacity) -> shadeForWidget(view), TAG);
 
         Log.i(TAG, "OriginOS 7 BBKLauncher2 native Liquid Glass hooks installed");
     }
@@ -264,6 +272,65 @@ final class OriginOsLauncherGlassHook {
                 else dispersionTouched.remove(impl);
             }
         } catch (Throwable ignored) {}
+    }
+
+    private float shadeForWidget(View view) {
+        if (!OriginOsLauncherWidgetContrast.matches(
+                view,
+                node -> node.getParent() instanceof View parent ? parent : null,
+                node -> OriginOsLauncherWidgetContrast.classifyClass(node.getClass()),
+                OriginOsLauncherGlassHook::hasVendorTemplateId)) {
+            return 0f;
+        }
+        // Retain the matches at zero opacity so an existing widget can opt in live.
+        synchronized (widgetGlassViews) {
+            widgetGlassViews.add(view);
+        }
+        return widgetShade(config);
+    }
+
+    private static boolean hasVendorTemplateId(View view) {
+        int id = view.getId();
+        if (id == View.NO_ID) return false;
+        try {
+            return OriginOsLauncherWidgetContrast.isVendorTemplateId(view.getResources().getResourceName(id));
+        } catch (Resources.NotFoundException ignored) {
+            return false;
+        }
+    }
+
+    private static float widgetShade(GlassConfig c) {
+        return OriginOsLauncherWidgetContrast.opacity(
+                c.getEnabled(), c.getOriginLauncherOtherGlass(), c.getOriginLauncherWidgetShade());
+    }
+
+    private void replayWidgetShades() {
+        List<View> widgets;
+        synchronized (widgetGlassViews) {
+            widgets = new ArrayList<>(widgetGlassViews);
+        }
+        for (View widget : widgets) {
+            if (widget != null && widget.isAttachedToWindow()) {
+                OriginOsGlassShade.refresh(widget);
+            }
+        }
+    }
+
+    private static boolean opticsChanged(GlassConfig previous, GlassConfig next) {
+        return previous.getEnabled() != next.getEnabled()
+                || previous.getOriginLauncherDockGlass() != next.getOriginLauncherDockGlass()
+                || previous.getOriginLauncherFolderGlass() != next.getOriginLauncherFolderGlass()
+                || previous.getOriginLauncherOtherGlass() != next.getOriginLauncherOtherGlass()
+                || previous.getOriginLauncherDockRadius() != next.getOriginLauncherDockRadius()
+                || previous.getOriginGlassBlur() != next.getOriginGlassBlur()
+                || previous.getOriginGlassSat() != next.getOriginGlassSat()
+                || previous.getOriginGlassTint() != next.getOriginGlassTint()
+                || previous.getOriginGlassAlpha() != next.getOriginGlassAlpha()
+                || previous.getOriginGlassRefraction() != next.getOriginGlassRefraction()
+                || previous.getOriginGlassRefractionRange() != next.getOriginGlassRefractionRange()
+                || previous.getOriginGlassLight() != next.getOriginGlassLight()
+                || previous.getOriginGlassLightWidth() != next.getOriginGlassLightWidth()
+                || previous.getOriginGlassDispersion() != next.getOriginGlassDispersion();
     }
 
     private void replayAll() {

@@ -31,8 +31,8 @@ android {
         applicationId = "io.github.offlineglass"
         minSdk = 35
         targetSdk = 37
-        versionCode = 297
-        versionName = "2.2.0-mine4"
+        versionCode = 299
+        versionName = "2.2.0-mine6"
         buildConfigField("Boolean", "BETA_BUILD", "false")
 
         vectorDrawables.useSupportLibrary = true
@@ -137,6 +137,7 @@ val packageHiddenStubsJar = tasks.register<Jar>("packageHiddenStubsJar") {
 tasks.named("preBuild").configure { dependsOn(buildHomeLspNative, generateLiquidTabScope, packageHiddenStubsJar) }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     compileOnly(files(packageHiddenStubsJar))
     implementation(platform("androidx.compose:compose-bom:2026.06.01"))
     implementation("androidx.activity:activity-compose:1.13.0")

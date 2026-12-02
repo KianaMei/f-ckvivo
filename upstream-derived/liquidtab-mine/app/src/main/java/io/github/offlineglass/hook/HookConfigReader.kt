@@ -554,10 +554,12 @@ object HookConfigReader {
         originIslandLight = p.getFloat(prefix + ConfigContract.KEY_ORIGIN_ISLAND_LIGHT, defaults.originIslandLight),
         originIslandFps = p.getInt(prefix + ConfigContract.KEY_ORIGIN_ISLAND_FPS, defaults.originIslandFps),
         originIslandAutoInvert = p.getBoolean(prefix + ConfigContract.KEY_ORIGIN_ISLAND_AUTO_INVERT, defaults.originIslandAutoInvert),
+        originIslandContrastProtection = p.getBoolean(prefix + ConfigContract.KEY_ORIGIN_ISLAND_CONTRAST_PROTECTION, defaults.originIslandContrastProtection),
         originLauncherDockGlass = p.getBoolean(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_DOCK_GLASS, defaults.originLauncherDockGlass),
         originLauncherFolderGlass = p.getBoolean(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_FOLDER_GLASS, defaults.originLauncherFolderGlass),
         originLauncherOtherGlass = p.getBoolean(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_OTHER_GLASS, defaults.originLauncherOtherGlass),
         originLauncherDockRadius = p.getFloat(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_DOCK_RADIUS, defaults.originLauncherDockRadius),
+        originLauncherWidgetShade = p.getFloat(prefix + ConfigContract.KEY_ORIGIN_LAUNCHER_WIDGET_SHADE, defaults.originLauncherWidgetShade),
     ).normalized()
 
     private const val MODULE_PACKAGE = "io.github.offlineglass"

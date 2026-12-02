@@ -109,6 +109,16 @@ internal class DouyinPageController(private val context: Context) {
     private val douyinVideoDiagBuffer = StringBuilder(1024)
     private var lastDouyinVideoDiagFlushAt = 0L
     private var douyinLastLayoutAdjustAt = 0L
+    private var lastImmersionSyncAt = 0L
+    private var lastImmersionSheetVisible = false
+    private var lastSelectedTab = Int.MIN_VALUE
+    private var lastBarHeightForScan = -1
+    private var layoutDirtyUntil = 0L
+    private var cachedActivityRef: WeakReference<Activity>? = null
+    private var layoutObserverRoot: WeakReference<ViewGroup>? = null
+    private val rootLayoutDirtyListener = ViewTreeObserver.OnGlobalLayoutListener {
+        layoutDirtyUntil = SystemClock.uptimeMillis() + DOUYIN_LAYOUT_DIRTY_WINDOW_MS
+    }
 
     private var douyinFeedPager: WeakReference<View>? = null
 
@@ -186,15 +196,24 @@ private val douyinAdvertisementCache = java.util.WeakHashMap<View, Pair<Long, Bo
         if (currentRoot !== root) {
             expandedBarGeometry = null
             messageViewport.restore()
+            detachLayoutDirtyObserver()
+            attachLayoutDirtyObserver(root)
+            layoutDirtyUntil = SystemClock.uptimeMillis() + DOUYIN_LAYOUT_DIRTY_WINDOW_MS
         }
         currentRoot = root
 
         if (root.width <= 0 || root.height <= 0) return
+        val now = SystemClock.uptimeMillis()
+        val sheetVisible = DouyinCommentLayoutHooks.visibleSheet(root) != null
+        val activity = cachedActivityRef?.get()?.takeUnless { it.isFinishing || it.isDestroyed }
+            ?: context.findActivity()?.also { cachedActivityRef = WeakReference(it) }
         // A cached visible secondary profile owns its native layout. Keep the
         // cheap visibility check alive for immediate return animations, but
         // avoid rediscovering the entire profile grid on every draw.
         if (otherProfilePageActive()) {
-            context.findActivity()?.let { activity ->
+            if (activity != null && (sheetVisible != lastImmersionSheetVisible || now - lastImmersionSyncAt >= DOUYIN_IMMERSION_SYNC_INTERVAL_MS)) {
+                lastImmersionSyncAt = now
+                lastImmersionSheetVisible = sheetVisible
                 DouyinCommentLayoutHooks.updateNavigationAppearance(activity, root)
             }
             return
@@ -206,14 +225,24 @@ private val douyinAdvertisementCache = java.util.WeakHashMap<View, Pair<Long, Bo
 
         // whether the liquid host itself is temporarily visible.
 
-        context.findActivity()?.let { activity ->
+        if (activity != null && (sheetVisible != lastImmersionSheetVisible || now - lastImmersionSyncAt >= DOUYIN_IMMERSION_SYNC_INTERVAL_MS)) {
+            lastImmersionSyncAt = now
+            lastImmersionSheetVisible = sheetVisible
             GlassInstaller.setNavigationBarImmersion(activity, !DouyinCommentLayoutHooks.requiresNativeNavigationFit(root))
             DouyinCommentLayoutHooks.updateNavigationAppearance(activity, root)
         }
 
-        val now = SystemClock.uptimeMillis()
-
-        if (now - douyinLastLayoutAdjustAt < DOUYIN_LAYOUT_ADJUST_INTERVAL_MS) return
+        val stateChanged = selectedTab != lastSelectedTab || barHeightPx != lastBarHeightForScan
+        if (stateChanged) {
+            lastSelectedTab = selectedTab
+            lastBarHeightForScan = barHeightPx
+            layoutDirtyUntil = now + DOUYIN_LAYOUT_DIRTY_WINDOW_MS
+        }
+        val settled = now > layoutDirtyUntil &&
+            douyinBottomSpace?.get()?.isAttachedToWindow == true &&
+            douyinFeedPager?.get()?.isAttachedToWindow == true
+        val scanInterval = if (settled) DOUYIN_LAYOUT_STEADY_INTERVAL_MS else DOUYIN_LAYOUT_ADJUST_INTERVAL_MS
+        if (now - douyinLastLayoutAdjustAt < scanInterval) return
 
         douyinLastLayoutAdjustAt = now
         videoContainerProbe.clear()
@@ -284,6 +313,7 @@ private val douyinAdvertisementCache = java.util.WeakHashMap<View, Pair<Long, Bo
         val chromeVisible = Rect()
 
         var visited = 0
+        val hasListPageRoots = DouyinListPages.hasRoots()
 
         val stack = rootScan
         stack.clear()
@@ -295,14 +325,14 @@ private val douyinAdvertisementCache = java.util.WeakHashMap<View, Pair<Long, Bo
             val (view, depth) = stack.removeLast()
             // The comment sheet has its own pager, search header and inset policy.
             // Feed viewport and control heuristics must never enter that subtree.
-            if (DouyinCommentLayoutHooks.isSheet(view) || listPages.isGrouponViewport(view)) continue
+            if (DouyinCommentLayoutHooks.isSheet(view) || (hasListPageRoots && listPages.isGrouponViewport(view))) continue
 
             val idName = viewResourceEntryName(view)
             DouyinFeedViewport.fillFromPage(view, releaseViewportLift)
-            if (DouyinListPages.role(view) == "homepage_groupon") {
+            if (hasListPageRoots && DouyinListPages.role(view) == "homepage_groupon") {
                 groupBuySelected = true
                 if (view.isShown && view.isClickable &&
-                    view.contentDescription?.toString()?.contains("回到顶部") == true)
+                    view.contentDescription?.contains("回到顶部") == true)
                     groupBuyBackToTop = view
             }
             if (messageLists != null) {
@@ -374,13 +404,11 @@ private val douyinAdvertisementCache = java.util.WeakHashMap<View, Pair<Long, Bo
             // Direct pager identification: if bottom_space is missing or
             // renamed in a Douyin build, expanding the feed pager directly
             // still removes the black gap at the screen bottom.
-            if (view is ViewGroup) {
-                val pagerClass = view.javaClass.name
-                if ((pagerClass.contains("ViewPager") || pagerClass.contains("Pager")) &&
-                    view.isAttachedToWindow && view.width >= root.width * 0.9f
-                ) {
-                    douyinPagerCandidates.add(view)
-                }
+            if (view is ViewGroup &&
+                isPagerClassCache.get(view.javaClass) &&
+                view.isAttachedToWindow && view.width >= root.width * 0.9f
+            ) {
+                douyinPagerCandidates.add(view)
             }
 
             // ViewPager keeps the current and adjacent video pages alive, and
@@ -403,17 +431,19 @@ private val douyinAdvertisementCache = java.util.WeakHashMap<View, Pair<Long, Bo
                     progressControl = owner
                 }
             }
-            val label = when (view) {
+            val relatedLabel: CharSequence? = if (view.isAttachedToWindow && view.visibility == View.VISIBLE) {
+                when (view) {
+                    is TextView -> view.text
+                    else -> view.contentDescription
+                }
+            } else {
+                null
+            }
+            val relatedHit = relatedLabel != null && relatedLabel.length in 3..48 &&
+                (relatedLabel.contains("相关搜索") || relatedLabel.contains("推荐搜索") ||
+                    relatedLabel.contains("大家都在搜") || relatedLabel.contains("搜一搜"))
 
-                is TextView -> view.text?.toString()
-
-                else -> view.contentDescription?.toString()
-
-            }.orEmpty()
-
-val relatedHit = DOUYIN_RELATED_SEARCH_TEXT.any { label.contains(it) }
-
-if (relatedHit && view.isAttachedToWindow) {
+            if (relatedHit) {
 
                 // Include the pill/background rather than moving only its text.
 
@@ -1018,6 +1048,7 @@ if (relatedHit && view.isAttachedToWindow) {
         view.javaClass.simpleName == "MonitorScrollFrameLayout"
 
     private fun douyinIsVideoControlsRoot(view: View): Boolean {
+        if (view !is android.widget.RelativeLayout) return false
         val parent = view.parent as? View ?: return false
         val controls = if (view.javaClass.simpleName == "MeasureOnceCheckDrawChildRelativeLayout") parent else view
         val frame = controls.parent as? View ?: return false
@@ -2641,6 +2672,8 @@ if (relatedHit && view.isAttachedToWindow) {
 
 
     fun dispose() {
+        detachLayoutDirtyObserver()
+        cachedActivityRef = null
         currentRoot?.let { adjustDouyinShopBackToTop(it, null, 0) }
         douyinShopPageActive = false
         grouponCouponOffsets.forEach { (view, offset) ->
@@ -2680,8 +2713,31 @@ if (relatedHit && view.isAttachedToWindow) {
         return null
     }
 
+    private fun attachLayoutDirtyObserver(root: ViewGroup) {
+        val observer = root.viewTreeObserver
+        if (!observer.isAlive) return
+        observer.addOnGlobalLayoutListener(rootLayoutDirtyListener)
+        layoutObserverRoot = WeakReference(root)
+    }
+
+    private fun detachLayoutDirtyObserver() {
+        val prev = layoutObserverRoot?.get()
+        layoutObserverRoot = null
+        val observer = prev?.viewTreeObserver ?: return
+        if (observer.isAlive) observer.removeOnGlobalLayoutListener(rootLayoutDirtyListener)
+    }
+
     private companion object {
         const val DOUYIN_LAYOUT_ADJUST_INTERVAL_MS = 32L
+        const val DOUYIN_LAYOUT_STEADY_INTERVAL_MS = 200L
+        const val DOUYIN_LAYOUT_DIRTY_WINDOW_MS = 400L
+        const val DOUYIN_IMMERSION_SYNC_INTERVAL_MS = 64L
+        val isPagerClassCache = object : ClassValue<Boolean>() {
+            override fun computeValue(type: Class<*>): Boolean {
+                val name = type.name
+                return name.contains("ViewPager") || name.contains("Pager")
+            }
+        }
         const val DOUYIN_LAYOUT_MAX_VIEWS = 8_192
         const val DOUYIN_LAYOUT_MAX_DEPTH = 24
         const val DOUYIN_BOTTOM_SPACE_ID = "bottom_space"

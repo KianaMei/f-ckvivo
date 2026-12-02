@@ -68,7 +68,7 @@ private fun pct(value: Float): String = "${(value * 100f).roundToInt()}%"
 
 internal fun originOsTargetSummary(target: TargetSpec): String? = when (target.key) {
     OriginOsSystemTargets.KEY_SYSTEMUI -> "${target.packageName} · 通知中心与控制中心液态玻璃"
-    OriginOsSystemTargets.KEY_ISLAND -> "${target.packageName} · 原生液态玻璃胶囊与自动反色"
+    OriginOsSystemTargets.KEY_ISLAND -> "${target.packageName} · 原生液态玻璃胶囊与亮底文字保护"
     OriginOsSystemTargets.KEY_LAUNCHER -> "${target.packageName} · Dock、文件夹与小组件液态玻璃"
     else -> null
 }
@@ -185,8 +185,14 @@ internal fun LazyListScope.miuixOriginOsItems(
                         },
                     )
                     ManagerStyleSwitchPreference(
+                        title = "亮底文字保护",
+                        summary = "亮底用轻量底色和细文字暗影，保留折射和原生前景颜色。",
+                        checked = config.originIslandContrastProtection,
+                        onCheckedChange = { actions.setAppConfig(pkg, config.copy(originIslandContrastProtection = it)) },
+                    )
+                    ManagerStyleSwitchPreference(
                         title = "亮背景自动熏黑玻璃",
-                        summary = "浅色/纯白界面下自动将胶囊切换为深色烟熏液态玻璃（411）并加微暗描边，保留原生白色文字、图标与彩色徽章。",
+                        summary = "亮底下强、中玻璃切到 411，文件夹样式切到深色配方。",
                         checked = config.originIslandAutoInvert,
                         onCheckedChange = { actions.setAppConfig(pkg, config.copy(originIslandAutoInvert = it)) },
                     )
@@ -194,7 +200,7 @@ internal fun LazyListScope.miuixOriginOsItems(
             }
             item {
                 ManagerSliderGroup {
-                    MiuixEffectSlider("胶囊模糊半径", config.originIslandBlur * 100f, 0f..100f, "${(config.originIslandBlur * 100f).roundToInt()}%") {
+                    MiuixEffectSlider("胶囊模糊半径", config.originIslandBlur * 100f, 0f..(io.github.offlineglass.hook.adapters.originos.OriginOsGlassMath.ISLAND_MAX_BLUR * 100f), "${(config.originIslandBlur * 100f).roundToInt()}%") {
                         actions.setAppConfig(pkg, config.copy(originIslandBlur = it / 100f))
                     }
                     MiuixEffectSlider(
@@ -226,12 +232,13 @@ internal fun LazyListScope.miuixOriginOsItems(
                             pkg,
                             config.copy(
                                 originIslandStyle = "strong",
-                                originIslandBlur = 0.06f,
+                                originIslandBlur = io.github.offlineglass.hook.adapters.originos.OriginOsGlassMath.ISLAND_DEFAULT_BLUR,
                                 originIslandRefraction = -1f,
                                 originIslandRefractionRange = -1f,
                                 originIslandLight = 0.2f,
                                 originIslandFps = 0,
                                 originIslandAutoInvert = true,
+                                originIslandContrastProtection = true,
                             ),
                         )
                     },
@@ -276,6 +283,17 @@ internal fun LazyListScope.miuixOriginOsItems(
             }
             item {
                 ManagerSliderGroup {
+                    if (config.originLauncherOtherGlass) {
+                        MiuixEffectSlider(
+                            managerText("小组件暗底强度"), config.originLauncherWidgetShade * 100f,
+                            0f..60f, valueSuffix = "%",
+                        ) { actions.setAppConfig(pkg, config.copy(originLauncherWidgetShade = it / 100f)) }
+                        ManagerMiuixText(
+                            "适用于使用原生玻璃的桌面小组件，0% 关闭附加暗底。",
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
                     MiuixEffectSlider("Dock 栏圆角倍率", config.originLauncherDockRadius * 100f, 50f..150f, pct(config.originLauncherDockRadius)) {
                         actions.setAppConfig(pkg, config.copy(originLauncherDockRadius = it / 100f))
                     }
@@ -457,8 +475,13 @@ internal fun LazyListScope.materialOriginOsItems(
             item {
                 Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
                     MaterialSwitchRow(
-                        "亮背景自动熏黑玻璃",
-                        "浅色/纯白界面下自动将胶囊切换为深色烟熏液态玻璃（411）并加微暗描边，保留原生白色文字、图标与彩色徽章。",
+                        managerText("亮底文字保护"),
+                        managerText("亮底用轻量底色和细文字暗影，保留折射和原生前景颜色。"),
+                        config.originIslandContrastProtection,
+                    ) { actions.setAppConfig(pkg, config.copy(originIslandContrastProtection = it)) }
+                    MaterialSwitchRow(
+                        managerText("亮背景自动熏黑玻璃"),
+                        managerText("亮底下强、中玻璃切到 411，文件夹样式切到深色配方。"),
                         config.originIslandAutoInvert,
                     ) { actions.setAppConfig(pkg, config.copy(originIslandAutoInvert = it)) }
                 }
@@ -466,7 +489,7 @@ internal fun LazyListScope.materialOriginOsItems(
             item {
                 Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
                     Column(Modifier.padding(16.dp)) {
-                        MaterialEffectSlider("胶囊模糊半径", config.originIslandBlur * 100f, 0f..100f, "${(config.originIslandBlur * 100f).roundToInt()}%") {
+                        MaterialEffectSlider("胶囊模糊半径", config.originIslandBlur * 100f, 0f..(io.github.offlineglass.hook.adapters.originos.OriginOsGlassMath.ISLAND_MAX_BLUR * 100f), "${(config.originIslandBlur * 100f).roundToInt()}%") {
                             actions.setAppConfig(pkg, config.copy(originIslandBlur = it / 100f))
                         }
                         MaterialEffectSlider(
@@ -521,6 +544,17 @@ internal fun LazyListScope.materialOriginOsItems(
             item {
                 Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
                     Column(Modifier.padding(16.dp)) {
+                        if (config.originLauncherOtherGlass) {
+                            MaterialEffectSlider(
+                                managerText("小组件暗底强度"), config.originLauncherWidgetShade * 100f,
+                                0f..60f, valueSuffix = "%",
+                            ) { actions.setAppConfig(pkg, config.copy(originLauncherWidgetShade = it / 100f)) }
+                            Text(
+                                managerText("适用于使用原生玻璃的桌面小组件，0% 关闭附加暗底。"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         MaterialEffectSlider("Dock 栏圆角倍率", config.originLauncherDockRadius * 100f, 50f..150f, pct(config.originLauncherDockRadius)) {
                             actions.setAppConfig(pkg, config.copy(originLauncherDockRadius = it / 100f))
                         }

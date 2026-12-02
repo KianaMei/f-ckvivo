@@ -580,6 +580,12 @@ internal interface AppNavigationState {
     fun retainHomeBackdrop(selectedIndex: Int): Boolean = false
     fun deferThemeDetection(now: Long): Boolean = false
     fun needsContinuousHomeFrames(selectedIndex: Int): Boolean = false
+    /**
+     * Optional resting cadence (ms) for continuousFramePump when no touch or
+     * spring animation is running. null keeps display-rate pumping; < 0 pauses
+     * idle pumping and forced compositor re-recording on non-video pages.
+     */
+    fun continuousFramePumpIntervalMs(host: View, selectedIndex: Int): Long? = null
     fun pageRequiresScrollStopHide(selectedIndex: Int): Boolean = false
     fun retainNavigationWhenNativeRowHidden(selectedIndex: Int): Boolean = false
     fun retainNavigationWithoutNativeSource(selectedIndex: Int): Boolean =

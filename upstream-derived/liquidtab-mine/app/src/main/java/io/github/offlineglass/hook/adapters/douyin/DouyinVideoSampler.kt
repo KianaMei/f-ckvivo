@@ -715,7 +715,7 @@ internal class DouyinVideoSampler(
     private fun douyinVideoDiag(message: String) = log(message)
 
     private companion object {
-        const val DOUYIN_VIDEO_COPY_INTERVAL_MS = 8L
+        const val DOUYIN_VIDEO_COPY_INTERVAL_MS = 16L
         const val DOUYIN_VIDEO_CAPTURE_SCALE = 1f
         const val DOUYIN_VIDEO_COPY_TIMEOUT_MS = 250L
         const val DOUYIN_VIDEO_FIND_INTERVAL_MS = 200L

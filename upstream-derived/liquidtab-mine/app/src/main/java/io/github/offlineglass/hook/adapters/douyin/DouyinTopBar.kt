@@ -170,6 +170,11 @@ internal object DouyinTopBar {
         private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND
         }
+        private val dotFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+        private var cachedConfig: GlassConfig? = null
+        private var cachedConfigAt = 0L
 
         fun start() {
             content.addView(overlay, FrameLayout.LayoutParams(-1, -1))
@@ -201,7 +206,12 @@ internal object DouyinTopBar {
         }
 
         private fun update() {
-            val config = HookConfigReader.read(row.context, row.context.packageName)
+            val nowMs = SystemClock.uptimeMillis()
+            val config = cachedConfig?.takeIf { nowMs - cachedConfigAt < 500L }
+                ?: HookConfigReader.read(row.context, row.context.packageName).also {
+                    cachedConfig = it
+                    cachedConfigAt = nowMs
+                }
             if (!config.enabled || !config.douyinTopBar) {
                 active = false; bindingReady = false
                 overlay.visibility = View.INVISIBLE; closeMenu(); restore(); return
@@ -277,9 +287,9 @@ internal object DouyinTopBar {
             val pill = minOf((channelSizing?.desiredWidth ?: visual.slots()*42*d).roundToInt(),
                 content.width - 2*size - 4*gap).coerceAtLeast(h)
             val bottom = bottomHosts[row.rootView]?.get()
-            val action = bottom?.takeIf { it.isShown && it.alpha > .01f }
-                ?.animatedNavigationLayout()?.actionIndex
-            hideTopSearch = action == SEARCH_INDEX || action == 2
+            val bottomLayout = bottom?.takeIf { it.isShown && it.alpha > .01f }
+                ?.animatedNavigationLayout()
+            hideTopSearch = DouyinAdapter.hasDetachedSearch(bottomLayout)
             hosts[2].visibility = if (hideTopSearch) View.GONE else View.VISIBLE
             val total = if (hideTopSearch) pill + gap + size else pill + 2*gap + 2*size
             val x = ((content.width-total)/2).coerceAtLeast(0)
@@ -499,7 +509,7 @@ internal object DouyinTopBar {
                 val r = 7*d
                 when(kind) {
                     0 -> for (i in -1..1) canvas.drawLine(cx-r, cy+i*5*d, cx+r, cy+i*5*d, iconPaint)
-                    1 -> { val fill = Paint(iconPaint).apply { style = Paint.Style.FILL }; for(i in -1..1) canvas.drawCircle(cx+i*5*d, cy, 1.4f*d, fill) }
+                    1 -> { dotFillPaint.color = color; for(i in -1..1) canvas.drawCircle(cx+i*5*d, cy, 1.4f*d, dotFillPaint) }
                     2 -> { canvas.drawCircle(cx-1.5f*d, cy-1.5f*d, r*.85f, iconPaint); canvas.drawLine(cx+3*d, cy+3*d, cx+8*d, cy+8*d, iconPaint) }
                 }
             }
@@ -553,8 +563,10 @@ internal object DouyinTopBar {
             override val allowsSoftwareBackdropCapture = false
             override val backdropSceneViewsAreDescendants = true
             override fun resolveBackdropScene(host: View): View = session.content
+            private val sceneViewsScratch = ArrayList<View>(4)
             override fun backdropSceneViews(content: ViewGroup, hostIndex: Int): List<View> {
-                val result = ArrayList<View>()
+                val result = sceneViewsScratch
+                result.clear()
                 // The native row has already been suppressed before these
                 // panels draw. Keep the native scene intact, exactly as the
                 // bottom bar does, instead of splitting every ancestor of the
@@ -587,7 +599,15 @@ internal object DouyinTopBar {
             override fun allowsHostTouch() = role != 3
             override fun performTap(host: View, source: ViewGroup?, index: Int, slotCount: Int) = session.tap(role, index)
             override fun draw(canvas: Canvas, frame: AdapterNavigationFrame) = session.draw(canvas, frame, role)
-            override fun forceLiveBackdropFrame(selectedIndex: Int) = true
+            override fun forceLiveBackdropFrame(selectedIndex: Int) = session.active && !(role == 2 && session.hideTopSearch)
+            override fun continuousFramePumpIntervalMs(host: View, selectedIndex: Int): Long {
+                if (!session.active || (role == 2 && session.hideTopSearch)) return -1L
+                val hasLiveVideo = DouyinPlayerTextureHooks.activeTexture(host) != null ||
+                    DouyinPlayerTextureHooks.nativeSceneVisible(host) ||
+                    session.videoSampler.snapshot() != null
+                if (!hasLiveVideo) return -1L
+                return if (role == 1) 16L else 32L
+            }
             private var live = false
             private var videoEpoch = Int.MIN_VALUE
             private var texture = WeakReference<android.view.TextureView>(null)

@@ -103,6 +103,18 @@ internal class DouyinNavigationState(context: Context) : AppNavigationState {
     override fun requestVideoBackdrop(host: View, pageAllowed: Boolean) =
         videoSampler.request(host, pageAllowed, blocksBackdropSampling || pageController.grouponPageActive)
     override fun videoBackdrop(): AppVideoBackdrop? = videoSampler.snapshot()
+    override fun continuousFramePumpIntervalMs(host: View, selectedIndex: Int): Long {
+        val staticTab = selectedIndex == 3 || selectedIndex == 4 ||
+            pageController.shopPageActive || pageController.grouponPageActive
+        if (staticTab &&
+            DouyinPlayerTextureHooks.activeTexture(host) == null &&
+            !DouyinPlayerTextureHooks.nativeSceneVisible(host) &&
+            videoSampler.snapshot() == null
+        ) {
+            return -1L
+        }
+        return 16L
+    }
     override fun pageAllowsNavigation(root: View?): Boolean {
         val padChatVisible = DouyinPadChatPages.isSplitChatVisible(root)
         if (padChatVisible && DouyinPadChatPages.isImeOpen(root)) return false

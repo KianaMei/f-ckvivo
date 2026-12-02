@@ -81,3 +81,9 @@ configuration sync, `OriginOsLauncherGlassHook` for BBKLauncher2 (`com.bbk.launc
 Dock/Folders/Widgets with native GPU dispersion (`setGlassEffectDispersion`), one-tap
 optical presets, and host JVM verification tests. Both projects are licensed under
 GNU GPL v3.
+
+`OriginOsGlassShade` adapts the spare native mask slots from [FucSuperX v3.9's
+PanelDarkGlass](https://github.com/LuZe0y/FucSuperX/blob/f4c04d54d9c47ae46cd9e61b04762c5a599190a0/src/io/luze0y/islandglass/PanelDarkGlass.java)
+for the Atom Island and Launcher widget surfaces. The region-based contrast
+and widget host references were reviewed against [LiquidVivo's GPL-3.0-only
+public source snapshot](https://github.com/Sleep-jay/LiquidVivo/tree/7a2f934c28c4bf0cf9e9a8b2febff3fff707a0fe/open-source).

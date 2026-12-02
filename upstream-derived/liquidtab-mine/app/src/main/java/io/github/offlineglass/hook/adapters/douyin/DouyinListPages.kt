@@ -36,7 +36,10 @@ internal object DouyinListPages {
         installed = true
     }
 
+    fun hasRoots(): Boolean = roots.isNotEmpty()
+
     fun role(view: View): String? {
+        if (roots.isEmpty()) return null
         var node: View? = view
         repeat(32) {
             node ?: return null

@@ -19,9 +19,10 @@ public final class OriginOsGlassMath {
     public static final int ISLAND_STYLE_DARK_STRONG = 411;
     public static final int ISLAND_STYLE_DARK_MEDIUM = 412;
 
-    /** Default and minimum smoked-glass frost radius so bright backdrops soften cleanly. */
-    public static final float ISLAND_DEFAULT_BLUR = 0.06f;
-    public static final float ISLAND_SMOKED_MIN_BLUR = 0.06f;
+    /** Fine frost softens texture while leaving detail for the native lens to bend. */
+    public static final float ISLAND_DEFAULT_BLUR = 0.02f;
+    public static final float ISLAND_SMOKED_MIN_BLUR = 0.02f;
+    public static final float ISLAND_MAX_BLUR = 0.06f;
 
     /** Luminance hysteresis thresholds for bright-backdrop smoked glass adaptation. */
     public static final float ISLAND_LUMA_HIGH = 0.48f;
@@ -176,7 +177,7 @@ public final class OriginOsGlassMath {
 
     public static float resolveIslandBlurRadius(
             float configuredBlur, int style, boolean smokedActive) {
-        float blur = clamp(configuredBlur, 0f, 1f, ISLAND_DEFAULT_BLUR);
+        float blur = clamp(configuredBlur, 0f, ISLAND_MAX_BLUR, ISLAND_DEFAULT_BLUR);
         if (smokedActive || style == ISLAND_STYLE_DARK_STRONG || style == ISLAND_STYLE_DARK_MEDIUM) {
             return Math.max(blur, ISLAND_SMOKED_MIN_BLUR);
         }

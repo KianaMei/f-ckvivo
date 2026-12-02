@@ -1488,7 +1488,16 @@ internal val outerRect = RectF()
     private val sceneContentLocation = IntArray(2)
 
     private val sceneHostLocation = IntArray(2)
+    private val sceneChildLocation = IntArray(2)
+    private val sceneAncestorsScratch = ArrayList<View>(16)
     private val preciseSceneTransform = android.graphics.Matrix()
+    private var continuousPumpScheduled = false
+    private val continuousPumpRunnable = Runnable {
+        continuousPumpScheduled = false
+        if (isAttachedToWindow && isShown && hasWindowFocus() && windowVisibility == View.VISIBLE && alpha > 0.001f) {
+            invalidate()
+        }
+    }
 
     private var sceneSweepInProgress = false
 
@@ -2929,6 +2938,10 @@ internal val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat(
         }
 
         sourceVisibilityListener = null
+        if (continuousPumpScheduled) {
+            removeCallbacks(continuousPumpRunnable)
+            continuousPumpScheduled = false
+        }
 
         if (configSyncBroadcastRegistered) unregisterConfigSyncBroadcast()
 
@@ -4157,19 +4170,25 @@ internal fun syncOpticalVisibilityCompanions() {
         }
 
         // Douyin feed video frames are compositor-backed and do not invalidate
-
-        // this overlay, so keep a display-rate pump while the live scene is up
-
-        // while the live scene is up.
-
+        // this overlay, so keep a pump while the live scene is up. When resting
+        // (no touch/spring animation), follow the adapter's idle cadence so
+        // non-video pages stop burning frames and 30-60fps video doesn't force
+        // unnecessary 120Hz redraws across all glass panels.
         if (targetAdapter?.continuousFramePump == true &&
-
             liveBackdropActive && isShown && hasWindowFocus() && windowVisibility == View.VISIBLE && alpha > 0.001f
-
         ) {
-
-            postInvalidateOnAnimation()
-
+            val idleInterval = if (isSelectionMotionRunning()) 0L
+                else appNavigationState?.continuousFramePumpIntervalMs(this, selectedIndex) ?: 0L
+            if (idleInterval == 0L) {
+                if (continuousPumpScheduled) {
+                    removeCallbacks(continuousPumpRunnable)
+                    continuousPumpScheduled = false
+                }
+                postInvalidateOnAnimation()
+            } else if (idleInterval > 0L && !continuousPumpScheduled) {
+                continuousPumpScheduled = true
+                postOnAnimationDelayed(continuousPumpRunnable, idleInterval)
+            }
         }
 
     }
@@ -9103,7 +9122,7 @@ internal fun hasUsableBackdrop(): Boolean =
             signature = signature * 31L + view.height
 
             if (safeSceneViews != null) {
-                val location = IntArray(2).also(view::getLocationInWindow)
+                val location = sceneChildLocation.also(view::getLocationInWindow)
                 signature = signature * 31L + location[0]
                 signature = signature * 31L + location[1]
             }
@@ -9172,8 +9191,11 @@ internal fun hasUsableBackdrop(): Boolean =
 
         // effect objects intact while the scene signature itself is unchanged.
 
-        val forceCompositorFrame =
+        val continuousPumpPaused = !isSelectionMotionRunning() &&
+            (appNavigationState?.continuousFramePumpIntervalMs(this, selectedIndex) ?: 0L) < 0L
 
+        val forceCompositorFrame =
+            !continuousPumpPaused &&
             (targetAdapter?.forceCompositorFrames == true ||
                 appNavigationState?.forceLiveBackdropFrame(selectedIndex) == true) &&
 
@@ -9220,7 +9242,8 @@ internal fun hasUsableBackdrop(): Boolean =
                     // Descendant RenderNodes include their own View transform,
                     // but need the intervening ancestor transforms in this scene.
                     recording.save()
-                    val ancestors = ArrayList<View>()
+                    val ancestors = sceneAncestorsScratch
+                    ancestors.clear()
                     var ancestor = views[index].parent as? View
                     while (ancestor != null && ancestor !== content) {
                         ancestors += ancestor
@@ -9313,6 +9336,8 @@ internal fun hasUsableBackdrop(): Boolean =
             nodes.clear()
 
             views.clear()
+
+            sceneAncestorsScratch.clear()
 
             sceneSweepInProgress = false
 

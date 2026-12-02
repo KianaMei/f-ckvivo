@@ -35,9 +35,17 @@ internal object DouyinPlayerTextureHooks {
     private var nativeStatusWritten = false
     private var installedApk: String? = null
     private var installStatus: File? = null
+    @Volatile private var captureFallbackFile: File? = null
+    @Volatile private var captureFallbackEnabled = false
+    @Volatile private var captureFallbackCheckedAt = 0L
     fun prepare(context: Context) {
         installedApk = context.applicationInfo.sourceDir
-        installStatus = context.getExternalFilesDir(null)?.let { File(it, "dy_player_binding_install.txt") }
+        val extDir = context.getExternalFilesDir(null)
+        installStatus = extDir?.let { File(it, "dy_player_binding_install.txt") }
+        val fallback = extDir?.let { File(it, "dy_capture_fallback") }
+        captureFallbackFile = fallback
+        captureFallbackEnabled = fallback?.exists() == true
+        captureFallbackCheckedAt = android.os.SystemClock.uptimeMillis()
     }
     private val diagnostics = ArrayDeque<String>()
     private val scopedCalls = java.util.Collections.synchronizedMap(WeakHashMap<XC_MethodHook.MethodHookParam, Boolean>())
@@ -72,12 +80,15 @@ internal object DouyinPlayerTextureHooks {
                 override fun beforeHookedMethod(p: MethodHookParam) {
                     if (feedScope.get() == 0) {
                         val parent = p.args.firstOrNull() as? ViewGroup ?: return
-                        // Homepage factories include photo-video prerender,
-                        // which does not run through FeedVideoPlayerView.
-                        val livePhoto = hasLivePhotoVideoHost(parent) ||
-                            Thread.currentThread().stackTrace.any { it.className in livePhotoOwners }
-                        if (!eligible(parent.context) &&
-                            !(livePhoto && eligible(parent.context, requireHomepage = false))) return
+                        // Fast path: check homepage eligibility before inspecting LivePhoto hosts or stack traces.
+                        if (!eligible(parent.context)) {
+                            // Homepage factories include photo-video prerender,
+                            // which does not run through FeedVideoPlayerView.
+                            val livePhoto = hasLivePhotoVideoHost(parent) ||
+                                (livePhotoOwners.isNotEmpty() &&
+                                    Thread.currentThread().stackTrace.any { it.className in livePhotoOwners })
+                            if (!(livePhoto && eligible(parent.context, requireHomepage = false))) return
+                        }
                     }
                     selectedCalls[p] = true
                     p.args[1] = false // Native texture branch in both verified player factories.
@@ -168,8 +179,21 @@ internal object DouyinPlayerTextureHooks {
         pending.forEach(log)
     }
 
+    private fun isCaptureFallbackForced(context: Context): Boolean {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (captureFallbackCheckedAt != 0L && now - captureFallbackCheckedAt < 10_000L) {
+            return captureFallbackEnabled
+        }
+        val file = captureFallbackFile ?: context.getExternalFilesDir(null)?.let { File(it, "dy_capture_fallback") }
+            ?.also { captureFallbackFile = it }
+        val exists = file?.exists() == true
+        captureFallbackEnabled = exists
+        captureFallbackCheckedAt = now
+        return exists
+    }
+
     private fun eligible(context: Context, requireHomepage: Boolean = true): Boolean {
-        if (File(context.getExternalFilesDir(null), "dy_capture_fallback").exists()) return false
+        if (isCaptureFallbackForced(context)) return false
         if (!requireHomepage) return true
         var current = context
         repeat(12) {

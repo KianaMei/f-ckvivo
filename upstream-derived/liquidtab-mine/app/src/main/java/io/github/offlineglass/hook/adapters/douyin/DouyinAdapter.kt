@@ -3,6 +3,7 @@ package io.github.offlineglass.hook.adapters.douyin
 import android.view.View
 import android.view.ViewGroup
 import io.github.offlineglass.hook.NavigationCandidate
+import io.github.offlineglass.hook.adapters.AdapterBarLayout
 import io.github.offlineglass.hook.adapters.AdapterNavigationSearch
 import io.github.offlineglass.hook.adapters.AdapterNavigationFrame
 import io.github.offlineglass.hook.adapters.AppNavigationState
@@ -45,6 +46,10 @@ internal object DouyinAdapter : TargetAdapter {
         }
         return layoutCache
     }
+
+    fun hasDetachedSearch(layout: AdapterBarLayout?): Boolean =
+        layout != null && layout.actionIndex == DouyinTopBar.SEARCH_INDEX && layout.actionSize > 0f
+
     override fun installHooks(lpparam: io.github.offlineglass.hook.compat.callbacks.XC_LoadPackage.LoadPackageParam, spec: TargetSpec) {
         if (lpparam.processName == lpparam.packageName) {
             DouyinProfilePages.install(lpparam.classLoader)

@@ -277,6 +277,8 @@ internal object DouyinDetailCommentGlass {
             !hasDisplayList || recordedLive != (materialHost?.liveBackdropActiveForAdapter == true) ||
                 recordedTexture.get() !== materialTexture || recordedVideoEpoch != (videoBackdrop()?.epoch ?: -1) ||
                 recordedBitmap !== backdrop || recordedWidth != width || recordedHeight != height
+        override fun continuousFramePumpIntervalMs(host: View, selectedIndex: Int): Long =
+            if (materialTexture != null || videoBackdrop() != null) 16L else -1L
         override fun onOuterBackdropRecorded(backdrop: android.graphics.Bitmap?, width: Int, height: Int) {
             recordedLive = materialHost?.liveBackdropActiveForAdapter == true
             recordedTexture = WeakReference(materialTexture)

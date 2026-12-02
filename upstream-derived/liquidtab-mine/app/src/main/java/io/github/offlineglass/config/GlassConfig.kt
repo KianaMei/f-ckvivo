@@ -134,16 +134,18 @@ data class GlassConfig(
     val originExcludeOtherWindows: Boolean = true,
     val originNcTextGlass: Boolean = false,
     val originIslandStyle: String = "strong",
-    val originIslandBlur: Float = 0.06f,
+    val originIslandBlur: Float = io.github.offlineglass.hook.adapters.originos.OriginOsGlassMath.ISLAND_DEFAULT_BLUR,
     val originIslandRefraction: Float = -1.0f,
     val originIslandRefractionRange: Float = -1.0f,
     val originIslandLight: Float = 0.2f,
     val originIslandFps: Int = 0,
     val originIslandAutoInvert: Boolean = true,
+    val originIslandContrastProtection: Boolean = true,
     val originLauncherDockGlass: Boolean = true,
     val originLauncherFolderGlass: Boolean = true,
     val originLauncherOtherGlass: Boolean = true,
     val originLauncherDockRadius: Float = 1.0f,
+    val originLauncherWidgetShade: Float = 0f,
 ) {
     /** One physical tint alpha in both themes; RGB may still follow the theme. */
     fun surfaceTintColor(dark: Boolean): Int {
@@ -240,7 +242,7 @@ data class GlassConfig(
             "folder" -> "folder"
             else -> "strong"
         },
-        originIslandBlur = if (originIslandBlur.isFinite()) originIslandBlur.coerceIn(0f, 1f) else 0.06f,
+        originIslandBlur = io.github.offlineglass.hook.adapters.originos.OriginOsGlassMath.resolveIslandBlurRadius(originIslandBlur, 0, false),
         originIslandRefraction = if (originIslandRefraction.isFinite() && originIslandRefraction >= 0f)
             originIslandRefraction.coerceIn(0f, 300f) else -1f,
         originIslandRefractionRange = if (originIslandRefractionRange.isFinite() && originIslandRefractionRange >= 0f)
@@ -248,6 +250,7 @@ data class GlassConfig(
         originIslandLight = if (originIslandLight.isFinite()) originIslandLight.coerceIn(0f, 1f) else 0.2f,
         originIslandFps = if (originIslandFps in setOf(0, 60, 90, 120, 144)) originIslandFps else 0,
         originLauncherDockRadius = if (originLauncherDockRadius.isFinite()) originLauncherDockRadius.coerceIn(0.5f, 1.5f) else 1f,
+        originLauncherWidgetShade = if (originLauncherWidgetShade.isFinite()) originLauncherWidgetShade.coerceIn(0f, 0.6f) else 0f,
     )
 
     fun toBundle(packageName: String): Bundle = Bundle().apply {
@@ -370,10 +373,12 @@ data class GlassConfig(
         putFloat(ConfigContract.KEY_ORIGIN_ISLAND_LIGHT, value.originIslandLight)
         putInt(ConfigContract.KEY_ORIGIN_ISLAND_FPS, value.originIslandFps)
         putBoolean(ConfigContract.KEY_ORIGIN_ISLAND_AUTO_INVERT, value.originIslandAutoInvert)
+        putBoolean(ConfigContract.KEY_ORIGIN_ISLAND_CONTRAST_PROTECTION, value.originIslandContrastProtection)
         putBoolean(ConfigContract.KEY_ORIGIN_LAUNCHER_DOCK_GLASS, value.originLauncherDockGlass)
         putBoolean(ConfigContract.KEY_ORIGIN_LAUNCHER_FOLDER_GLASS, value.originLauncherFolderGlass)
         putBoolean(ConfigContract.KEY_ORIGIN_LAUNCHER_OTHER_GLASS, value.originLauncherOtherGlass)
         putFloat(ConfigContract.KEY_ORIGIN_LAUNCHER_DOCK_RADIUS, value.originLauncherDockRadius)
+        putFloat(ConfigContract.KEY_ORIGIN_LAUNCHER_WIDGET_SHADE, value.originLauncherWidgetShade)
     }
 
     companion object {
@@ -511,10 +516,12 @@ data class GlassConfig(
                 originIslandLight = bundle.getFloat(ConfigContract.KEY_ORIGIN_ISLAND_LIGHT, homeDefaults.originIslandLight),
                 originIslandFps = bundle.getInt(ConfigContract.KEY_ORIGIN_ISLAND_FPS, homeDefaults.originIslandFps),
                 originIslandAutoInvert = bundle.getBoolean(ConfigContract.KEY_ORIGIN_ISLAND_AUTO_INVERT, homeDefaults.originIslandAutoInvert),
+                originIslandContrastProtection = bundle.getBoolean(ConfigContract.KEY_ORIGIN_ISLAND_CONTRAST_PROTECTION, homeDefaults.originIslandContrastProtection),
                 originLauncherDockGlass = bundle.getBoolean(ConfigContract.KEY_ORIGIN_LAUNCHER_DOCK_GLASS, homeDefaults.originLauncherDockGlass),
                 originLauncherFolderGlass = bundle.getBoolean(ConfigContract.KEY_ORIGIN_LAUNCHER_FOLDER_GLASS, homeDefaults.originLauncherFolderGlass),
                 originLauncherOtherGlass = bundle.getBoolean(ConfigContract.KEY_ORIGIN_LAUNCHER_OTHER_GLASS, homeDefaults.originLauncherOtherGlass),
                 originLauncherDockRadius = bundle.getFloat(ConfigContract.KEY_ORIGIN_LAUNCHER_DOCK_RADIUS, homeDefaults.originLauncherDockRadius),
+                originLauncherWidgetShade = bundle.getFloat(ConfigContract.KEY_ORIGIN_LAUNCHER_WIDGET_SHADE, homeDefaults.originLauncherWidgetShade),
             ).normalized(bundle.getString(ConfigContract.KEY_PACKAGE).orEmpty())
         }
     }
