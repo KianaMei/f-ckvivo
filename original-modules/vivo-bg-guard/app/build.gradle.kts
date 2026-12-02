@@ -13,8 +13,8 @@ android {
         applicationId = "dev.ganvivo.bgguard"
         minSdk = 31
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.2.2"
+        versionCode = 7
+        versionName = "0.4.1"
 
         vectorDrawables.useSupportLibrary = true
     }
@@ -101,7 +101,7 @@ tasks.register<Copy>("exportReleaseApk") {
     dependsOn("assembleRelease")
     from(layout.buildDirectory.dir("outputs/apk/release")) {
         include("*.apk")
-        rename { "VivoBgGuard-${android.defaultConfig.versionName}.apk" }
+        rename { "OriginOSPerfSavior-${android.defaultConfig.versionName}.apk" }
     }
     into(rootProject.layout.projectDirectory.dir("dist"))
 }

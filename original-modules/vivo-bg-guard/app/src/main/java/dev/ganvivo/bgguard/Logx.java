@@ -5,17 +5,17 @@ import android.util.Log;
 import io.github.libxposed.api.XposedModule;
 
 public final class Logx {
-    public static final String TAG = "VivoBgGuard";
+    public static final String TAG = "OriginOSPerfSavior";
     private static volatile XposedModule sModule;
 
     private Logx() {
     }
 
-    static void attach(XposedModule module) {
+    public static void attach(XposedModule module) {
         sModule = module;
     }
 
-    static void i(String msg) {
+    public static void i(String msg) {
         try {
             XposedModule m = sModule;
             if (m != null) {
@@ -30,7 +30,7 @@ public final class Logx {
         }
     }
 
-    static void w(String msg) {
+    public static void w(String msg) {
         try {
             XposedModule m = sModule;
             if (m != null) {
@@ -45,17 +45,17 @@ public final class Logx {
         }
     }
 
-    static void w(String msg, Throwable t) {
+    public static void w(String msg, Throwable tr) {
         try {
             XposedModule m = sModule;
             if (m != null) {
-                m.log(Log.WARN, TAG, msg, t);
+                m.log(Log.WARN, TAG, msg, tr);
                 return;
             }
         } catch (Throwable ignored) {
         }
         try {
-            Log.w(TAG, msg, t);
+            Log.w(TAG, msg, tr);
         } catch (Throwable ignored) {
         }
     }

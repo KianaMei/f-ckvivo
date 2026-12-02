@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -49,8 +50,11 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -66,6 +70,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailDefaults
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -78,6 +85,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -93,10 +101,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.ganvivo.bgguard.root.InstallerAndRootTab
+import dev.ganvivo.bgguard.root.SystemControlManager
+import dev.ganvivo.bgguard.thermal.ThermalControlManager
+import dev.ganvivo.bgguard.thermal.ThermalControlTab
 import dev.ganvivo.bgguard.ui.theme.BgGuardTheme
 import dev.ganvivo.bgguard.ui.theme.ThemeMode
 import java.text.SimpleDateFormat
@@ -105,9 +118,15 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 private enum class MainDestination(val label: String, val icon: ImageVector) {
-    PROTECT("保护", Icons.Rounded.Shield),
-    ACTIVITY("动态", Icons.Rounded.History),
-    POLICY("策略", Icons.Rounded.Tune)
+    BACKGROUND("后台", Icons.Rounded.Shield),
+    THERMAL("温控", Icons.Rounded.Thermostat),
+    INSTALLER("免检", Icons.Rounded.VerifiedUser)
+}
+
+private enum class BgSubTab(val label: String) {
+    PROTECT("保护"),
+    ACTIVITY("动态"),
+    POLICY("策略")
 }
 
 private enum class PickerFilter(val label: String) {
@@ -160,10 +179,18 @@ class MainActivity : ComponentActivity() {
             val controller = remember {
                 BgGuardController(applicationContext, scope).also { controllerRef = it }
             }
+            val thermalManager = remember {
+                ThermalControlManager(applicationContext, scope)
+            }
+            val systemManager = remember {
+                SystemControlManager(applicationContext, scope)
+            }
 
             BgGuardTheme(themeMode = themeMode, dynamicColor = true) {
                 BgGuardRootScreen(
                     controller = controller,
+                    thermalManager = thermalManager,
+                    systemManager = systemManager,
                     themeMode = themeMode,
                     effectiveDark = effectiveDark,
                     onToggleTheme = {
@@ -184,13 +211,20 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun BgGuardRootScreen(
     controller: BgGuardController,
+    thermalManager: ThermalControlManager,
+    systemManager: SystemControlManager,
     themeMode: ThemeMode,
     effectiveDark: Boolean,
     onToggleTheme: () -> Unit
 ) {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val useNavRail = configuration.screenWidthDp >= 600
     val state by controller.state.collectAsState()
-    var activeTab by remember { mutableStateOf(MainDestination.PROTECT) }
+    val thermalState by thermalManager.state.collectAsState()
+    val systemState by systemManager.state.collectAsState()
+    var activeTab by remember { mutableStateOf(MainDestination.BACKGROUND) }
+    var bgSubTab by remember { mutableStateOf(BgSubTab.PROTECT) }
     var showAppPickerSheet by remember { mutableStateOf(false) }
     var editingAppPkg by remember { mutableStateOf<String?>(null) }
 
@@ -202,115 +236,289 @@ private fun BgGuardRootScreen(
         controller.refresh(includeMem = true)
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "vivo后台保护计划",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer
-                        ) {
+    LaunchedEffect(activeTab, thermalState.rootOptedIn) {
+        when (activeTab) {
+            MainDestination.THERMAL -> thermalManager.refreshIfOptedIn()
+            MainDestination.INSTALLER -> systemManager.refresh(thermalState.rootOptedIn)
+            else -> Unit
+        }
+    }
+
+    val navIcon: @Composable (MainDestination) -> Unit = { dest ->
+        if (dest == MainDestination.BACKGROUND && state.logs.isNotEmpty()) {
+            BadgedBox(
+                badge = {
+                    Badge {
+                        Text(if (state.logs.size > 99) "99+" else "${state.logs.size}")
+                    }
+                }
+            ) {
+                Icon(dest.icon, contentDescription = dest.label)
+            }
+        } else {
+            Icon(dest.icon, contentDescription = dest.label)
+        }
+    }
+
+    val mainScaffold: @Composable (Modifier) -> Unit = { scaffoldModifier ->
+        Scaffold(
+            modifier = scaffoldModifier,
+            containerColor = MaterialTheme.colorScheme.surface,
+            topBar = {
+                CenterAlignedTopAppBar(
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "v${LibXposedEntry.VERSION}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                text = "OriginOS性能救星",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer
+                            ) {
+                                Text(
+                                    text = "v${LibXposedEntry.VERSION}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = {
+                            when (activeTab) {
+                                MainDestination.THERMAL -> {
+                                    if (thermalState.rootOptedIn) thermalManager.refreshNow()
+                                    else controller.refresh(includeMem = true)
+                                }
+                                MainDestination.INSTALLER -> systemManager.refresh(thermalState.rootOptedIn)
+                                MainDestination.BACKGROUND -> controller.refresh(includeMem = true)
+                            }
+                        }) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "刷新")
+                        }
+                        IconButton(onClick = onToggleTheme) {
+                            Icon(
+                                imageVector = if (effectiveDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                                contentDescription = "切换深浅主题"
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    )
+                )
+            },
+            bottomBar = {
+                if (!useNavRail) {
+                    NavigationBar {
+                        MainDestination.entries.forEach { dest ->
+                            NavigationBarItem(
+                                selected = activeTab == dest,
+                                onClick = { activeTab = dest },
+                                icon = { navIcon(dest) },
+                                label = { Text(dest.label, maxLines = 1) }
                             )
                         }
                     }
-                },
-                actions = {
-                    IconButton(onClick = { controller.refresh(includeMem = true) }) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "刷新")
-                    }
-                    IconButton(onClick = onToggleTheme) {
-                        Icon(
-                            imageVector = if (effectiveDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                            contentDescription = "切换深浅主题"
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            )
-        },
-        bottomBar = {
-            NavigationBar {
-                MainDestination.entries.forEach { dest ->
-                    val badgeText = if (dest == MainDestination.ACTIVITY && state.logs.isNotEmpty()) {
-                        " (${state.logs.size})"
-                    } else ""
-                    NavigationBarItem(
-                        selected = activeTab == dest,
-                        onClick = { activeTab = dest },
-                        icon = { Icon(dest.icon, contentDescription = dest.label) },
-                        label = { Text("${dest.label}$badgeText") }
+                }
+            },
+            floatingActionButton = {
+                if (activeTab == MainDestination.BACKGROUND && bgSubTab == BgSubTab.PROTECT) {
+                    ExtendedFloatingActionButton(
+                        onClick = { showAppPickerSheet = true },
+                        icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                        text = { Text("管理保护应用") },
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
             }
-        },
-        floatingActionButton = {
-            if (activeTab == MainDestination.PROTECT) {
-                ExtendedFloatingActionButton(
-                    onClick = { showAppPickerSheet = true },
-                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                    text = { Text("管理保护应用") },
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Box(
+                    modifier = if (useNavRail) {
+                        Modifier.fillMaxSize().widthIn(max = 780.dp)
+                    } else {
+                        Modifier.fillMaxSize()
+                    }
+                ) {
+                    when (activeTab) {
+                        MainDestination.BACKGROUND -> {
+                            val subPadding = PaddingValues(
+                                top = 0.dp,
+                                bottom = innerPadding.calculateBottomPadding()
+                            )
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                SingleChoiceSegmentedButtonRow(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            top = innerPadding.calculateTopPadding() + 4.dp,
+                                            start = 16.dp,
+                                            end = 16.dp,
+                                            bottom = 8.dp
+                                        )
+                                ) {
+                                    BgSubTab.entries.forEachIndexed { idx, sub ->
+                                        val label = if (sub == BgSubTab.ACTIVITY && state.logs.isNotEmpty()) {
+                                            "${sub.label} (${if (state.logs.size > 99) "99+" else state.logs.size})"
+                                        } else {
+                                            sub.label
+                                        }
+                                        SegmentedButton(
+                                            selected = bgSubTab == sub,
+                                            onClick = { bgSubTab = sub },
+                                            shape = SegmentedButtonDefaults.itemShape(idx, BgSubTab.entries.size)
+                                        ) {
+                                            Text(label, maxLines = 1)
+                                        }
+                                    }
+                                }
+
+                                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                    when (bgSubTab) {
+                                        BgSubTab.PROTECT -> ProtectHomeTab(
+                                            state = state,
+                                            appByPkg = appByPkg,
+                                            contentPadding = subPadding,
+                                            onToggleMaster = { enabled ->
+                                                controller.updateConfig { it.copy(masterEnabled = enabled) }
+                                            },
+                                            onReleaseTier1 = {
+                                                if (!state.serviceAlive) {
+                                                    Toast.makeText(context, "保护服务尚未激活", Toast.LENGTH_SHORT).show()
+                                                } else {
+                                                    controller.triggerTier1Release()
+                                                    Toast.makeText(context, "已请求临时放行常规护航 30 秒", Toast.LENGTH_SHORT).show()
+                                                }
+                                            },
+                                            onOpenAppPicker = { showAppPickerSheet = true },
+                                            onTapApp = { pkg -> editingAppPkg = pkg }
+                                        )
+
+                                        BgSubTab.ACTIVITY -> ActivityLogTab(
+                                            state = state,
+                                            appByPkg = appByPkg,
+                                            contentPadding = subPadding,
+                                            onClearLogs = {
+                                                controller.clearLogs()
+                                                Toast.makeText(context, "已清空拦截与放行动态", Toast.LENGTH_SHORT).show()
+                                            },
+                                            onTapApp = { pkg -> editingAppPkg = pkg }
+                                        )
+
+                                        BgSubTab.POLICY -> PolicySettingsTab(
+                                            state = state,
+                                            contentPadding = subPadding,
+                                            onUpdateConfig = { transform -> controller.updateConfig(transform) },
+                                            onResyncSystemLists = {
+                                                controller.resyncSystemLists()
+                                                Toast.makeText(context, "已请求同步系统高耗电与锁卡名单", Toast.LENGTH_SHORT).show()
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        MainDestination.THERMAL -> ThermalControlTab(
+                            state = thermalState,
+                            contentPadding = innerPadding,
+                            onOptInRoot = { thermalManager.optInAndProbe() },
+                            onOptOutRoot = { restoreFirst ->
+                                thermalManager.optOut(restoreFirst) { msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onRefresh = { thermalManager.refreshNow() },
+                            onSelectPreset = { preset ->
+                                thermalManager.applyPreset(preset) { _, msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onApplyCustomCurve = { cpuC, gpuC ->
+                                thermalManager.applyCustomCurve(cpuC, gpuC) { _, msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onToggleSyncP06 = { thermalManager.setSyncDouyinPolicy06(it) },
+                            onToggleSyncP07 = { thermalManager.setSyncBoostPolicy07(it) }
+                        )
+
+                        MainDestination.INSTALLER -> InstallerAndRootTab(
+                            state = systemState,
+                            rootOptedIn = thermalState.rootOptedIn,
+                            contentPadding = innerPadding,
+                            onOptInRoot = {
+                                thermalManager.optInAndProbe()
+                                systemManager.refresh(rootOptedIn = true)
+                            },
+                            onRefresh = { systemManager.refresh(thermalState.rootOptedIn) },
+                            onToggleSetting = { key, value, label ->
+                                systemManager.setGlobalIntSetting(key, value, label, thermalState.rootOptedIn) { _, msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onGrantWriteSecure = {
+                                systemManager.grantWriteSecureViaRoot(thermalState.rootOptedIn) { _, msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onPushBgGuardConfig = {
+                                systemManager.pushBgGuardConfigViaRoot(state.config, thermalState.rootOptedIn) { _, msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onRestartScopes = { targets ->
+                                systemManager.restartScopes(targets, thermalState.rootOptedIn) { _, msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                    if (LibXposedEntry.TARGET_PKG in targets) {
+                                        controller.refresh(includeMem = true)
+                                    }
+                                }
+                            }
+                        )
+                    }
+                }
             }
         }
-    ) { innerPadding ->
-        when (activeTab) {
-            MainDestination.PROTECT -> ProtectHomeTab(
-                state = state,
-                appByPkg = appByPkg,
-                contentPadding = innerPadding,
-                onToggleMaster = { enabled ->
-                    controller.updateConfig { it.copy(masterEnabled = enabled) }
-                },
-                onReleaseTier1 = {
-                    if (!state.serviceAlive) {
-                        Toast.makeText(context, "保护服务尚未激活", Toast.LENGTH_SHORT).show()
-                    } else {
-                        controller.triggerTier1Release()
-                        Toast.makeText(context, "已请求临时放行常规护航 30 秒", Toast.LENGTH_SHORT).show()
-                    }
-                },
-                onOpenAppPicker = { showAppPickerSheet = true },
-                onTapApp = { pkg -> editingAppPkg = pkg }
-            )
+    }
 
-            MainDestination.ACTIVITY -> ActivityLogTab(
-                state = state,
-                appByPkg = appByPkg,
-                contentPadding = innerPadding,
-                onClearLogs = {
-                    controller.clearLogs()
-                    Toast.makeText(context, "已清空拦截与放行动态", Toast.LENGTH_SHORT).show()
-                },
-                onTapApp = { pkg -> editingAppPkg = pkg }
-            )
-
-            MainDestination.POLICY -> PolicySettingsTab(
-                state = state,
-                contentPadding = innerPadding,
-                onUpdateConfig = { transform -> controller.updateConfig(transform) },
-                onResyncSystemLists = {
-                    controller.resyncSystemLists()
-                    Toast.makeText(context, "已请求同步系统高耗电与锁卡名单", Toast.LENGTH_SHORT).show()
+    if (useNavRail) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surface)
+        ) {
+            NavigationRail(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                windowInsets = NavigationRailDefaults.windowInsets
+            ) {
+                Spacer(Modifier.height(12.dp))
+                MainDestination.entries.forEach { dest ->
+                    NavigationRailItem(
+                        selected = activeTab == dest,
+                        onClick = { activeTab = dest },
+                        icon = { navIcon(dest) },
+                        label = { Text(dest.label, maxLines = 1) }
+                    )
+                    Spacer(Modifier.height(6.dp))
                 }
-            )
+            }
+            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+            mainScaffold(Modifier.weight(1f).fillMaxHeight())
         }
+    } else {
+        mainScaffold(Modifier.fillMaxSize())
     }
 
     // 单个应用级别快速调整抽屉（点首页或动态中的任意应用弹出）

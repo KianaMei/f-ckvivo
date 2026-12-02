@@ -1,18 +1,18 @@
-# vivo后台保护计划（VivoBgGuard）
+# OriginOS性能救星（原 vivo后台保护计划 / VivoBgGuard）
 
-> 原创 OriginOS 7 后台保护模块，使用 libxposed API 102 与 Jetpack Compose，当前版本 `0.2.2`。
-> LSPosed 作用域为 `com.vivo.sps`。清理子进程 `com.vivo.sps:rms` 负责强停拦截、名单持久化与 OOM 策略。模块 App 本身无需申请 root。临时 root 会话中，LSPosed 加载到该子进程后即可工作。
+> 原创 OriginOS 7 综合性能与控制套件（后台保活 + 安装免检自由装 + 可选 Root 温控/配置/精确重启作用域），使用 libxposed API 102 与 Jetpack Compose，当前版本 `0.4.1`。
+> LSPosed 4 作用域：`com.vivo.sps`、`com.android.packageinstaller`、`com.iqoo.secure`、`com.vivo.safecenter`（**绝不勾选 `system_server`**）。核心保活与安装免检无需 Root 即可运行；「温控」与「免检」页提供**默认关闭的可选 Root 通道**，支持零重启热覆写 MTK `thermal_core`、免 ADB 直改系统配置与精确 PID 重启作用域。
 
 ## 1. 基本信息
 
 | 项目 | 值 |
 |---|---|
-| 应用名称 | vivo后台保护计划 |
-| 包名 | `dev.ganvivo.bgguard` |
-| 作用域 | **仅 1 个**：`com.vivo.sps`（绝不勾选 `system_server`） |
-| 框架与界面 | libxposed API 102（`minApiVersion=102`，`staticScope=true`，无 `assets/xposed_init`）+ Gradle / Jetpack Compose Material 3 Dynamic Color（壁纸动态取色、深浅自适应） |
+| 应用名称 | OriginOS性能救星（原名：vivo后台保护计划） |
+| 包名 | `dev.ganvivo.bgguard`（保留不变，同签名覆盖安装无缝继承原有名单与设置） |
+| 作用域 | **4 个（零 `system_server`）**：`com.vivo.sps`、`com.android.packageinstaller`、`com.iqoo.secure`、`com.vivo.safecenter` |
+| 框架与界面 | libxposed API 102（`minApiVersion=102`，`staticScope=true`，无 `assets/xposed_init`）+ Gradle / Jetpack Compose Material 3 Dynamic Color（三大主域：`后台`〔内含 `保护 / 动态 / 策略` 二级分段〕· `温控` · `免检`；折叠屏自适应：内屏 `≥600dp` 左侧竖向 `NavigationRail`，外屏底部 `NavigationBar`） |
 | 签名 Keystore | `shared/signing/vivobgguard.keystore`（alias `vivobgguard`，SHA-256 `F6:77:D6:…:A3:5F:3`） |
-| 权限需求 | `QUERY_ALL_PACKAGES` 用于列出应用，签名权限 `dev.ganvivo.bgguard.permission.CONTROL` 用于配置通信 |
+| 权限需求 | `QUERY_ALL_PACKAGES` 用于列出应用与检测作用域版本，签名权限 `dev.ganvivo.bgguard.permission.CONTROL` 用于配置通信；Root 仅在用户主动开启可选通道时调用 `su` |
 
 ## 2. 功能与用户体验设计
 
@@ -45,12 +45,23 @@
 | **底层 OOM 护航** | 通过 `com.vivo.sps` 原生 `g.a0.q("oom_common_override", bundle)` 向 `OomCommonList` 写入独立策略 `policy="vivo_bg_guard"`（铁桶 `adj=445` / 常规 `adj=515`） | 内核 `lmkd` 低内存回收时优先清理普通缓存应用（700–999），不干扰系统原有 `app_pinner`/`static` 规则 |
 | **AMS 清理跳过表** | 调用 `g.d.k().q("VIVO_BG_GUARD", list)`（`AmsKillingPolicySkipper` 独立 owner，不覆盖系统 `NRMS-PINNER`） | 通知 `system_server` AMS 跳过对受保护包的空进程/缓存进程自动查杀策略 |
 
+### 可选 Root 零 Hook 温控调控（`v0.3.0+`）
+- **默认零 Root 静默**：应用启动与后台保护页绝不主动申请 `su`；仅当用户主动点击启用后才连接 Root，随时可一键关闭回归纯无 Root 模式。
+- **原生零侵入机制**：基于 PD2545 `/vendor/bin/thermal_core` 原生目录优先级（先读 `/data/vendor/thermal/<name>`、再回退 `/vendor/etc/thermal/<name>`）与原生明文首行 `[policy_type]` 识别，全程不 Hook `system_server`、不改只读 `/vendor`、不重启 `thermal_core`；以本机真实原厂策略解码底座动态合成，**强制保留 `[LTF]`、`[mtk-skin-control]`、`[mtk-cpu-isolate]`、`[charger-cooler]`、`[thermalhal-threshold]` 硬件防烫底线**，通过 `/vendor/bin/thermal_intf` 跳板秒级热重载。
+- **四档预设 + 自定义起步温度 + 实时频限看板**：支持「原厂默认 / 日常丝滑（推荐，38°C 以下满血）/ 高能持久（41°C 起步）/ 跑分直通（鲁大师同款无表限频、免伪装包名）」以及 1°C 步进自定义 CPU（34~45°C）/ GPU（35~46°C）起步温度曲线；实时读取壳温 `tz_shell` / 芯片 / 电池温、`/proc/powerhal_cpu_ctrl/perfserv_freq` 三簇上限与 `/proc/gpufreqv2/` GPU 上限；可联动同步覆盖抖音专属档 `thermal_policy_06.conf` 与启动加速档 `thermal_policy_07.conf`。
+
+### 安装免检自由装融合 + Root 配置直改 + 精确 PID 重启作用域（`v0.4.0` 新增）
+- **融合安装免检 `0.1.1` 安全版**：完整合入 `com.android.packageinstaller`、`com.iqoo.secure`、`com.vivo.safecenter` 三路 Hook（保留系统确认与 ADB 会话结果回传，避免 0.1.0 误报权限拒绝），跳过商店风控、多引擎查毒等待、vivo 密码校验、事后查毒弹窗与隔离箱写入；自动检测旧版独立模块 `dev.ganvivo.installerunlocker` 并提醒在 LSPosed 取消勾选防重复 Hook。
+- **Root 系统配置直改（免 ADB）**：实时读写 `Settings.Global` 中的安装免检开关（`ganvivo_installer_bypass_risk` / `ganvivo_installer_disable_quarantine`）、ADB 云端校验（`verifier_verify_adb_installs`）、系统包验证器（`package_verifier_user_consent`）与游戏温控开关（`vivo_gamethermal_switch`），并支持一键自授 `WRITE_SECURE_SETTINGS` 权限与直写后台保活配置 `ganvivo_bg_guard_cfg_v1`。
+- **精确 PID 可选重启作用域**：仅白名单放行本模块 4 个作用域，两阶段 `/proc/<pid>/cmdline` 校验 + 精确 `kill -9 <pid>`（硬编码黑名单严禁触碰 `system_server` / `zygote` / `lspd` / 自身，禁用 `pkill` 与 `force-stop`），实时显示各作用域存活 PID，支持单点或勾选批量重启且强制二次确认。
+
 ## 4. 常驻配置登记（《设备不是草稿纸》合规清单）
 
-本模块绝不向 `/data/local/tmp`、`/sdcard`、`/data/adb` 或 `com.vivo.sps` 私有目录写入任何文件，常驻持久化仅包含以下两处：
+本模块绝不向 `/data/local/tmp`、`/sdcard`、`/data/adb` 或目标系统应用私有目录写入任何临时文件，常驻持久化仅包含以下三处：
 
-1. `/data/user/0/dev.ganvivo.bgguard/shared_prefs/bg_guard_prefs.xml`：本 App 私有偏好，保存用户保护名单配置与最近 200 条历史拦截记录。
-2. `Settings.Global` 键 `ganvivo_bg_guard_cfg_v1`：由 `com.vivo.sps`（`uid=1000`）在收到本 App 配置下发时写入的纯 JSON 字符串，用于 `com.vivo.sps` 重启后在未打开 UI 前自动恢复保活策略；卸载或清理时可执行 `adb shell settings delete global ganvivo_bg_guard_cfg_v1` 一键清除。
+1. `/data/user/0/dev.ganvivo.bgguard/shared_prefs/bg_guard_prefs.xml`：本 App 私有偏好，保存用户保护名单配置、最近 200 条历史拦截记录与可选 Root 开关。
+2. `Settings.Global` 键：`ganvivo_bg_guard_cfg_v1`（后台保活 JSON）、`ganvivo_installer_bypass_risk`、`ganvivo_installer_disable_quarantine` 及用户主动调整的系统验证/温控开关；可随时通过 `settings delete/put global` 恢复。
+3. `/data/vendor/thermal/{thermal.conf,thermal_policy_06.conf,thermal_policy_07.conf}`（**仅在用户主动启用可选 Root 温控并选择非原厂档位时写入**）：带 `# generated-by=vivo-bg-guard preset=<id>` 标识的明文覆写策略，App 内点「恢复原厂」或「还原并停用 Root」即刻删除并热重载回 `/vendor/etc/thermal/`。
 
 ## 5. 构建方式
 
@@ -61,9 +72,9 @@ cd original-modules\vivo-bg-guard
 .\gradlew.bat :app:testDebugUnitTest :app:lintRelease :app:exportReleaseApk --daemon
 ```
 
-产物输出至 `original-modules/vivo-bg-guard/dist/VivoBgGuard-0.2.2.apk`（Git 忽略）。回执、配置迁移与清理回调的回归测试在本机 JVM 上运行，Robolectric 提供 Android 框架，测试桩对应 PD2545 的 SPS 2.5.39.0。
+产物输出至 `original-modules/vivo-bg-guard/dist/OriginOSPerfSavior-0.4.1.apk`（Git 忽略）。回执、配置迁移、清理回调、温控编解码与精确 PID 重启回归测试在本机 JVM 上运行，Robolectric 提供 Android 框架，测试桩对应 PD2545 的 SPS 2.5.39.0。
 
-2026-12-02 本机验证通过 14 项测试。`versionCode=4` 的 Release APK 与 0.2.0 同签名，本次构建的 SHA-256 为 `b4ab982730bbab246fabdca56556e26f4d3f0d3a64839b04c1d6cf5f0e70dc09`。
+2026-12-02 本机验证通过 23 项测试（`ControlDeliveryTest` 3 + `RmsPolicyTest` 7 + `RmsReceiptTest` 4 + `ThermalConfCodecTest` 5 + `ScopeRestarterTest` 4）。`versionCode=7` 的 Release APK（`OriginOSPerfSavior-0.4.1.apk`，`3,021,584 B`）与 0.2.2 同签名，SHA-256 为 `66e8136c104e092dc0c92060ea70dd49e11d1eba546bd8bb03aefce3749165ba`；已于 `17:22:20` 通过 `adb install -r` 覆盖装机并完成逐位对账（`system_server=21888`、`lspd=21716`、`zygote64=21680` 不变）。
 
 ## 6. 启用与验证
 

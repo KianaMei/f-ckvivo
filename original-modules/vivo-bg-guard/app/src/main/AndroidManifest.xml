@@ -8,6 +8,9 @@
 
     <queries>
         <package android:name="com.vivo.sps" />
+        <package android:name="com.android.packageinstaller" />
+        <package android:name="com.iqoo.secure" />
+        <package android:name="com.vivo.safecenter" />
     </queries>
 
     <application
@@ -23,7 +26,7 @@
             android:value="true" />
         <meta-data
             android:name="xposeddescription"
-            android:value="vivo后台保护计划：纯 com.vivo.sps 作用域双层真保活（自动同步允许后台高耗电 + 铁桶/常规分级 + 底层 OOM 护航 + 防卡死安全阀，免 Root 免动 system_server）" />
+            android:value="OriginOS性能救星：后台铁桶保活 + 安装免检自由装（4 作用域零 system_server）+ 可选 Root 零 Hook 温控、系统配置直改与精确 PID 作用域重启" />
         <meta-data
             android:name="xposedminversion"
             android:value="102" />
