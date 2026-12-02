@@ -595,7 +595,7 @@
         "commit": "5ded1a71e5",
         "local_version": "0.2.2 (4)",
         "reviewed_at": "2026-12-02",
-        "notes": "VivoBgGuard 在 com.vivo.sps:rms 核对持久化名单并拦截强停。已核对参考仓 main 位于 5ded1a71e5。"
+        "notes": "VivoBgGuard 在 com.vivo.sps:rms 核对持久化名单和强停入口。PD2545 真机已测得 QQ 主进程与 :MSF 在后台均为 adj=445，强停与冻结拦截待实际事件验证。已核对参考仓 main 位于 5ded1a71e5。"
       },
       "sources": [
         {
