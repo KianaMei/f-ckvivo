@@ -86,25 +86,41 @@ class DefaultHookService(
         lateinit var binding: BackendBinding
         @Volatile var subscriptions: List<Subscription> = emptyList()
         val calls = AtomicInteger()
+        val isConstructor: Boolean = target is Constructor<*>
+        val parameterTypes: Array<Class<*>> = target.parameterTypes
+        val boxedParameterTypes: Array<Class<*>> = Array(parameterTypes.size) { CallValidation.boxedType(parameterTypes[it]) }
+        val returnType: Class<*>? = (target as? java.lang.reflect.Method)?.returnType
+        val boxedReturnType: Class<*>? = returnType?.let(CallValidation::boxedType)
         val capabilities = HookCapability.entries.associateWith { backend.support(target, it) }
+        val canRewriteArgs = capabilities.getValue(HookCapability.ARGUMENT_REWRITE).level == SupportLevel.AVAILABLE
+        val canEarlyReturn = capabilities.getValue(HookCapability.EARLY_RETURN).level == SupportLevel.AVAILABLE
+        val canRewriteOutcome = capabilities.getValue(HookCapability.OUTCOME_REWRITE).level == SupportLevel.AVAILABLE
 
         override fun enter(frame: BackendFrame): InvocationToken {
             require(frame.target == target)
             check(frame.state == CallState.Pending) { "Backend entered a completed call" }
-            CallValidation.arguments(target, frame.arguments)
+            CallValidation.arguments(target, parameterTypes, boxedParameterTypes, frame.arguments)
             val token = Token(this, frame)
             calls.incrementAndGet()
             try {
                 val snapshot = subscriptions
-                for (subscription in snapshot) {
-                    token.entered += subscription
-                    subscription.spec.before?.let { callback ->
+                val size = snapshot.size
+                if (size == 0) return token
+                var hasAfter = false
+                for (index in 0 until size) {
+                    val subscription = snapshot[index]
+                    token.recordEntered(subscription, size)
+                    if (subscription.spec.after != null) hasAfter = true
+                    val before = subscription.spec.before
+                    if (before != null) {
                         val view = BeforeView(token)
-                        protectedCall(subscription, "before", token, view) { callback(view) }
+                        protectedBefore(subscription, token, view, before)
                     }
                     if (frame.state is CallState.Completed) break
                 }
-                token.submittedArguments = frame.arguments.copyOf()
+                if (hasAfter && frame.arguments.isNotEmpty()) {
+                    token.submittedArguments = frame.arguments.copyOf()
+                }
                 return token
             } catch (error: Throwable) {
                 calls.decrementAndGet()
@@ -116,15 +132,28 @@ class DefaultHookService(
             val invocation = token as? Token ?: error("Foreign invocation token")
             check(invocation.entry === this && invocation.frame === frame) { "Mismatched invocation token" }
             check(invocation.thread === Thread.currentThread()) { "Call crossed threads" }
-            check(invocation.finished.compareAndSet(false, true)) { "Call already finished" }
+            check(!invocation.finished) { "Call already finished" }
+            invocation.finished = true
             try {
                 check(frame.state is CallState.Completed) { "Backend exited without an outcome" }
-                val failedConstructor = target is Constructor<*> &&
+                val failedConstructor = isConstructor &&
                     (frame.state as CallState.Completed).outcome is CallOutcome.Thrown
-                if (!failedConstructor) for (subscription in invocation.entered.asReversed()) {
-                    subscription.spec.after?.let { callback ->
-                        val view = AfterView(invocation)
-                        protectedCall(subscription, "after", invocation, view) { callback(view) }
+                if (!failedConstructor) {
+                    val list = invocation.enteredList
+                    if (list != null) {
+                        for (index in list.size - 1 downTo 0) {
+                            val subscription = list[index]
+                            val after = subscription.spec.after ?: continue
+                            val view = AfterView(invocation)
+                            protectedAfter(subscription, invocation, view, after)
+                        }
+                    } else {
+                        val single = invocation.enteredSingle
+                        val after = single?.spec?.after
+                        if (single != null && after != null) {
+                            val view = AfterView(invocation)
+                            protectedAfter(single, invocation, view, after)
+                        }
                     }
                 }
             } finally {
@@ -132,73 +161,116 @@ class DefaultHookService(
             }
         }
 
-        private fun protectedCall(
+        private fun protectedBefore(
             subscription: Subscription,
-            phase: String,
             token: Token,
-            view: ViewGuard,
-            callback: () -> Unit,
+            view: BeforeView,
+            callback: (BeforeCall) -> Unit,
         ) {
-            val savedArguments = token.frame.arguments.copyOf()
             val savedState = token.frame.state
             try {
-                callback()
+                callback(view)
             } catch (error: Throwable) {
-                token.frame.arguments = savedArguments
+                view.savedArguments?.let { token.frame.arguments = it }
                 token.frame.state = savedState
-                error.rethrowIfFatal()
-                val failure = HookFailure(subscription.key.owner, subscription.key.id, target, phase, error)
-                try {
-                    failureSink.report(failure)
-                } catch (sinkError: Throwable) {
-                    sinkError.rethrowIfFatal()
-                    sinkFailures.incrementAndGet()
-                }
+                reportCallbackError(subscription, "before", error)
             } finally {
                 view.invalidate()
+            }
+        }
+
+        private fun protectedAfter(
+            subscription: Subscription,
+            token: Token,
+            view: AfterView,
+            callback: (AfterCall) -> Unit,
+        ) {
+            val savedState = token.frame.state
+            try {
+                callback(view)
+            } catch (error: Throwable) {
+                token.frame.state = savedState
+                reportCallbackError(subscription, "after", error)
+            } finally {
+                view.invalidate()
+            }
+        }
+
+        private fun reportCallbackError(subscription: Subscription, phase: String, error: Throwable) {
+            error.rethrowIfFatal()
+            val failure = HookFailure(subscription.key.owner, subscription.key.id, target, phase, error)
+            try {
+                failureSink.report(failure)
+            } catch (sinkError: Throwable) {
+                sinkError.rethrowIfFatal()
+                sinkFailures.incrementAndGet()
             }
         }
     }
 
     private inner class Token(val entry: TargetEntry, val frame: BackendFrame) : InvocationToken {
         val thread: Thread = Thread.currentThread()
-        val entered = ArrayList<Subscription>()
-        var submittedArguments: Array<Any?> = emptyArray()
-        val finished = AtomicBoolean()
+        var enteredSingle: Subscription? = null
+        var enteredList: ArrayList<Subscription>? = null
+        var submittedArguments: Array<Any?> = BackendFrame.EMPTY_ARGUMENTS
+        var finished: Boolean = false
+
+        fun recordEntered(subscription: Subscription, capacityHint: Int) {
+            val list = enteredList
+            if (list != null) {
+                list.add(subscription)
+                return
+            }
+            val single = enteredSingle
+            if (single == null) {
+                enteredSingle = subscription
+            } else {
+                val created = ArrayList<Subscription>(capacityHint)
+                created.add(single)
+                created.add(subscription)
+                enteredSingle = null
+                enteredList = created
+            }
+        }
     }
 
     private abstract inner class ViewGuard(val token: Token) {
         private var valid = true
         fun invalidate() { valid = false }
         fun checkValid() {
-            check(valid && token.thread === Thread.currentThread()) { "Hook frame is no longer valid on this thread" }
-        }
-        fun requireCapability(capability: HookCapability) {
-            checkValid()
-            check(token.entry.capabilities.getValue(capability).level == SupportLevel.AVAILABLE) {
-                "${backend.id} does not provide $capability"
+            if (!valid || token.thread !== Thread.currentThread()) {
+                throw IllegalStateException("Hook frame is no longer valid on this thread")
             }
+        }
+        fun requireCapability(available: Boolean, capability: HookCapability) {
+            checkValid()
+            if (!available) throw IllegalStateException("${backend.id} does not provide $capability")
         }
     }
 
     private inner class BeforeView(token: Token) : ViewGuard(token), BeforeCall {
+        var savedArguments: Array<Any?>? = null
         override val target: Executable get() { checkValid(); return token.frame.target }
         override val receiver: Any? get() { checkValid(); return token.frame.receiver }
         override val argumentCount: Int get() { checkValid(); return token.frame.arguments.size }
         override fun argument(index: Int): Any? { checkValid(); return token.frame.arguments[index] }
         override fun setArgument(index: Int, value: Any?) {
-            requireCapability(HookCapability.ARGUMENT_REWRITE)
-            CallValidation.argument(target, index, value)
+            val entry = token.entry
+            requireCapability(entry.canRewriteArgs, HookCapability.ARGUMENT_REWRITE)
+            CallValidation.argument(entry.isConstructor, entry.parameterTypes, entry.boxedParameterTypes, index, value)
+            if (savedArguments == null) savedArguments = token.frame.arguments.copyOf()
             token.frame.arguments[index] = value
         }
         override fun returnEarly(value: Any?) {
-            requireCapability(HookCapability.EARLY_RETURN)
-            CallValidation.returned(target, value)
+            val entry = token.entry
+            requireCapability(entry.canEarlyReturn, HookCapability.EARLY_RETURN)
+            CallValidation.returned(entry.isConstructor, entry.returnType, entry.boxedReturnType, value)
             token.frame.state = CallState.Completed(CallOutcome.Returned(value))
         }
         override fun throwEarly(error: Throwable) {
-            requireCapability(HookCapability.EARLY_RETURN)
-            check(target !is Constructor<*>) { "Constructors are observe-only" }
+            val entry = token.entry
+            requireCapability(entry.canEarlyReturn, HookCapability.EARLY_RETURN)
+            check(!entry.isConstructor) { "Constructors are observe-only" }
             token.frame.state = CallState.Completed(CallOutcome.Thrown(error))
         }
     }
@@ -212,13 +284,15 @@ class DefaultHookService(
         }
         override fun argument(index: Int): Any? { checkValid(); return token.submittedArguments[index] }
         override fun returnValue(value: Any?) {
-            requireCapability(HookCapability.OUTCOME_REWRITE)
-            CallValidation.returned(target, value)
+            val entry = token.entry
+            requireCapability(entry.canRewriteOutcome, HookCapability.OUTCOME_REWRITE)
+            CallValidation.returned(entry.isConstructor, entry.returnType, entry.boxedReturnType, value)
             token.frame.state = CallState.Completed(CallOutcome.Returned(value))
         }
         override fun throwError(error: Throwable) {
-            requireCapability(HookCapability.OUTCOME_REWRITE)
-            check(target !is Constructor<*>) { "Constructors are observe-only" }
+            val entry = token.entry
+            requireCapability(entry.canRewriteOutcome, HookCapability.OUTCOME_REWRITE)
+            check(!entry.isConstructor) { "Constructors are observe-only" }
             token.frame.state = CallState.Completed(CallOutcome.Thrown(error))
         }
     }

@@ -29,15 +29,19 @@ internal fun interface BackgroundRunner {
     fun run(delayMillis: Long, task: () -> Unit)
 }
 
+private val sharedBackgroundExecutor by lazy {
+    val counter = java.util.concurrent.atomic.AtomicInteger()
+    java.util.concurrent.Executors.newScheduledThreadPool(2) { runnable ->
+        Thread(runnable, "nuke-bg-${counter.incrementAndGet()}").apply { isDaemon = true }
+    }
+}
+
 internal val threadRunner = BackgroundRunner { delayMillis, task ->
-    Thread {
-        try {
-            if (delayMillis > 0) Thread.sleep(delayMillis)
-        } catch (_: InterruptedException) {
-            return@Thread
-        }
-        task()
-    }.apply { isDaemon = true; name = "nuke-red-packet" }.start()
+    if (delayMillis > 0) {
+        sharedBackgroundExecutor.schedule(task, delayMillis, java.util.concurrent.TimeUnit.MILLISECONDS)
+    } else {
+        sharedBackgroundExecutor.execute(task)
+    }
 }
 
 // Opens the red packets that arrive in your chats. Each incoming message of the red packet type is opened with the

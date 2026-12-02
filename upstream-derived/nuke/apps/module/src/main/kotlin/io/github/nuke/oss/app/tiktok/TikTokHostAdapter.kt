@@ -320,14 +320,17 @@ class TikTokHostAdapter internal constructor(
     private fun writeMirror(environment: HostEnvironment, host: TikTokServices, features: List<Built>, safeMode: Boolean, locked: Set<String>) {
         val shared = features.filter { it.processes != HostProcess.MAIN_ONLY }
         if (shared.isEmpty()) return
-        val state = MirrorState(
-            host.scope, shared.associate { it.feature.id to host.switches.read(it.feature.id, it.default) }, safeMode, locked,
-            host.resolver.cachedEntries(),
-        )
-        try {
-            host.mirror.write(state)
-        } catch (error: java.io.IOException) {
-            environment.logger.log("process_mirror_failed ${error.javaClass.simpleName}")
+        val switchSnapshot = shared.associate { it.feature.id to host.switches.read(it.feature.id, it.default) }
+        diagnosticsWorker.execute {
+            val state = MirrorState(
+                host.scope, switchSnapshot, safeMode, locked,
+                host.resolver.cachedEntries(),
+            )
+            try {
+                host.mirror.write(state)
+            } catch (error: java.io.IOException) {
+                environment.logger.log("process_mirror_failed ${error.javaClass.simpleName}")
+            }
         }
     }
 

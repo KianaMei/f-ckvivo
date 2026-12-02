@@ -83,15 +83,15 @@ internal class SettingsEntry(
             id = "KeepModuleResources",
             before = { call -> if (call.argument(0)?.javaClass?.name == HostSettingsHandoff.ACTIVITY) call.returnEarly(null) },
         ))
-        val contacts = DouyinContacts.open(resolver, hostClassLoader, logger, ID)
-        val layout = SettingsLayout(hostClassLoader)
+        val contacts by lazy { DouyinContacts.open(resolver, hostClassLoader, logger, ID) }
+        val layout by lazy { SettingsLayout(hostClassLoader) }
         val newActivity = Instrumentation::class.resolve().firstMethod {
             name = "newActivity"
             parameters(ClassLoader::class, String::class, Intent::class)
         }.self
         val activityHook = ModuleActivityHook(newActivity, ::createSettingsActivity, logger, ID).also { it.install(scope) }
         for (activity in activities) {
-            val fields = layout.fieldsOf(activity)
+            val fields by lazy { layout.fieldsOf(activity) }
             val onCreate = activity.resolve().firstMethod { name = "onCreate"; parameters(Bundle::class) }.self
             scope.hooks.install(onCreate, HookSpec(
                 id = "InjectEntry:${activity.simpleName}",

@@ -59,7 +59,7 @@ class Libxposed102Backend(private val framework: XposedInterface) : HookBackend 
     ) : XposedInterface.Hooker {
         override fun intercept(chain: XposedInterface.Chain): Any? {
             check(chain.executable == target) { "Framework delivered another executable" }
-            val frame = BackendFrame(target, chain.thisObject, chain.args.toTypedArray())
+            val frame = BackendFrame.fromList(target, chain.thisObject, chain.args)
             val token = callbacks.enter(frame)
             if (frame.state == CallState.Pending) {
                 frame.state = CallState.Completed(try {

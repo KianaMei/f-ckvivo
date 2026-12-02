@@ -15,6 +15,7 @@ import io.github.nuke.oss.app.tiktok.feature.playback.ProgressTime
 import io.github.nuke.oss.runtime.FeatureScope
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 // Adds one small TextView next to the bar in its parent, and reuses it afterwards. Only weak references are kept,
 // all View work runs on the main thread, and the label automatically hides whenever the SeekBar detaches, loses
@@ -27,10 +28,36 @@ internal class AndroidProgressLabel : ProgressLabel {
     @Volatile private var bar: WeakReference<SeekBar>? = null
     @Volatile private var label: WeakReference<TextView>? = null
     @Volatile private var hiddenByNavigation = false
+    @Volatile private var pendingText: String? = null
+    private val showPosted = AtomicBoolean(false)
+    private val syncPosted = AtomicBoolean(false)
     private var preDrawTarget: WeakReference<View>? = null
     private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
         syncAllVisibility()
         true
+    }
+    private val applyPendingShow = Runnable {
+        showPosted.set(false)
+        val text = pendingText ?: return@Runnable
+        if (hiddenByNavigation) return@Runnable
+        val view = label?.get() ?: return@Runnable
+        val seekBar = bar?.get()
+        if (seekBar != null) {
+            attachPreDraw(seekBar.rootView)
+            if (!isVisiblyOnScreen(seekBar)) {
+                if (view.visibility != View.GONE) view.visibility = View.GONE
+                return@Runnable
+            }
+        }
+        if (view.text.toString() != text) view.text = text
+        if (view.visibility != View.VISIBLE) view.visibility = View.VISIBLE
+    }
+    private val applySameBarSync = Runnable {
+        syncPosted.set(false)
+        if (hiddenByNavigation) return@Runnable
+        val seekBar = bar?.get() ?: return@Runnable
+        attachPreDraw(seekBar.rootView)
+        syncBarVisibility(seekBar, label?.get())
     }
 
     override fun install(scope: FeatureScope, featureId: String) {
@@ -38,6 +65,7 @@ internal class AndroidProgressLabel : ProgressLabel {
         scope.own(AutoCloseable {
             main.post {
                 hiddenByNavigation = true
+                pendingText = null
                 detachPreDraw()
                 for ((seekBar, listener) in attachListeners.entries.toList()) {
                     seekBar.removeOnAttachStateChangeListener(listener)
@@ -52,7 +80,9 @@ internal class AndroidProgressLabel : ProgressLabel {
         val view = seekBar as? SeekBar ?: return
         hiddenByNavigation = false
         if (bar?.get() === view) {
-            main.post { syncBarVisibility(view, label?.get()) }
+            if (syncPosted.compareAndSet(false, true)) {
+                main.post(applySameBarSync)
+            }
             return
         }
         main.post {
@@ -79,40 +109,44 @@ internal class AndroidProgressLabel : ProgressLabel {
     }
 
     override fun show(text: String) {
-        val view = label?.get() ?: return
-        val seekBar = bar?.get()
+        if (label?.get() == null) return
         hiddenByNavigation = false
-        main.post {
-            if (seekBar != null && !isVisiblyOnScreen(seekBar)) {
-                if (view.visibility != View.GONE) view.visibility = View.GONE
-                return@post
-            }
-            if (view.text.toString() != text) view.text = text
-            if (view.visibility != View.VISIBLE) view.visibility = View.VISIBLE
+        pendingText = text
+        if (showPosted.compareAndSet(false, true)) {
+            main.post(applyPendingShow)
         }
     }
 
     override fun hide() {
         hiddenByNavigation = true
-        main.post { hideAllNow() }
+        pendingText = null
+        main.post {
+            detachPreDraw()
+            hideAllNow()
+        }
     }
 
     private fun hideAllNow() {
         label?.get()?.let { if (it.visibility != View.GONE) it.visibility = View.GONE }
-        for (ref in entries.values.toList()) {
+        for (ref in entries.values) {
             ref.get()?.let { if (it.visibility != View.GONE) it.visibility = View.GONE }
         }
     }
 
     private fun watchDetach(seekBar: SeekBar, textView: TextView) {
         if (seekBar in attachListeners) return
+        // Keep only a weak reference to the TextView and never capture SeekBar strongly in the value,
+        // otherwise WeakHashMap's value->key strong reference chain prevents recycled SeekBars from GC.
+        val labelRef = WeakReference(textView)
         val listener = object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {
-                syncBarVisibility(seekBar, textView)
+                val barView = v as? SeekBar ?: return
+                if (!hiddenByNavigation) attachPreDraw(barView.rootView)
+                syncBarVisibility(barView, labelRef.get())
             }
 
             override fun onViewDetachedFromWindow(v: View) {
-                if (textView.visibility != View.GONE) textView.visibility = View.GONE
+                labelRef.get()?.let { if (it.visibility != View.GONE) it.visibility = View.GONE }
             }
         }
         seekBar.addOnAttachStateChangeListener(listener)
@@ -137,11 +171,16 @@ internal class AndroidProgressLabel : ProgressLabel {
 
     private fun syncAllVisibility() {
         if (hiddenByNavigation) {
+            detachPreDraw()
             hideAllNow()
             return
         }
-        for ((seekBar, ref) in entries.entries.toList()) {
-            syncBarVisibility(seekBar, ref.get())
+        if (entries.isEmpty()) {
+            detachPreDraw()
+            return
+        }
+        for (entry in entries.entries) {
+            syncBarVisibility(entry.key, entry.value.get())
         }
     }
 

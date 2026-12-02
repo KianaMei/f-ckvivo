@@ -23,8 +23,11 @@ private val ROUNDED_PREFIX = Regex("^[0-9][0-9.,]*(?:\\s*[万亿]|[wWkKmMbB](?![
 
 // Puts the exact count in place of the rounded number a host text starts with, keeping the rest of the host's own
 // wording. A text that does not start with a number is left alone.
-internal fun exactCountText(text: String?, count: Long): String? =
-    text?.let { if (ROUNDED_PREFIX.containsMatchIn(it)) ROUNDED_PREFIX.replaceFirst(it, count.toString()) else it }
+internal fun exactCountText(text: String?, count: Long): String? = text?.let {
+    if (it.isEmpty() || it[0] !in '0'..'9') return@let it
+    val match = ROUNDED_PREFIX.find(it) ?: return@let it
+    count.toString() + it.substring(match.range.last + 1)
+}
 
 // Shows exact numbers where Douyin rounds them: the count formatters behind likes, comments, shares and followers
 // answer with the plain number, and the live room's viewer texts are rewritten from the exact viewer count.

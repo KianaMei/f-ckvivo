@@ -43,12 +43,17 @@ class DexResolver(
     private val catalog: Map<String, DexQuery>,
 ) {
     private val names = IdentityHashMap<DexQuery, String>(catalog.size)
+    private val cacheKeys = HashMap<String, String>(catalog.size)
+    private val failureKeys = HashMap<String, String>(catalog.size)
 
     init {
         for ((name, query) in catalog) {
             require(name.isNotBlank()) { "Dex query name is blank" }
             val other = names.put(query, name)
             require(other == null) { "Dex query $name is also registered as $other" }
+            val k = "$scope|$name|v${query.version}"
+            cacheKeys[name] = k
+            failureKeys[name] = "$k|failed"
         }
     }
 
@@ -86,7 +91,22 @@ class DexResolver(
         cache.get(key(name, query)).isNullOrEmpty() && cache.get(failureKey(name, query)) == null
     }.keys.toList()
 
-    fun status() = DexStatus(catalog.size, cachedEntries().size, failures().size, pending().size)
+    fun status(): DexStatus {
+        var located = 0
+        var failed = 0
+        var pendingCount = 0
+        for ((name, query) in catalog) {
+            val cached = cache.get(key(name, query))
+            if (!cached.isNullOrEmpty()) {
+                located++
+            } else if (cache.get(failureKey(name, query)) != null) {
+                failed++
+            } else {
+                pendingCount++
+            }
+        }
+        return DexStatus(catalog.size, located, failed, pendingCount)
+    }
 
     // The queries the analysis could not locate in this scope, by name, with the reason it recorded.
     fun failures(): Map<String, String> = catalog.mapNotNull { (name, query) ->
@@ -120,11 +140,12 @@ class DexResolver(
     // The cached descriptor of every query that has one, by cache key. A process that must not search or write takes
     // these over and reads them through a cache of its own.
     fun cachedEntries(): Map<String, String> = catalog.mapNotNull { (name, query) ->
-        cache.get(key(name, query))?.takeIf { it.isNotEmpty() }?.let { key(name, query) to it }
+        val k = key(name, query)
+        cache.get(k)?.takeIf { it.isNotEmpty() }?.let { k to it }
     }.toMap()
 
-    private fun key(name: String, query: DexQuery) = "$scope|$name|v${query.version}"
-    private fun failureKey(name: String, query: DexQuery) = "${key(name, query)}|failed"
+    private fun key(name: String, query: DexQuery) = cacheKeys[name] ?: "$scope|$name|v${query.version}"
+    private fun failureKey(name: String, query: DexQuery) = failureKeys[name] ?: "${key(name, query)}|failed"
 
     private companion object {
         const val MAX_REASON = 500

@@ -126,6 +126,7 @@
 | `ui/hostsettings/HostFeatureLabels.kt`、`values*/host_settings_strings.xml` | 在 `FeatureCategory.SHARING` 注册 `UnfilterStoryDownload` 中英文案，并更新 `BypassListenFilter` 说明 | 设置页可见可配 |
 | `test/.../UnfilterStoryDownloadTest.kt`（新）、`MediaFeaturesTest.kt`、`DownloadVideoWithNameTest.kt` | 新增/扩充 10+ 条单测覆盖不可变列表插入、去重、R8 枚举解析、白/黑名单与降级、`BypassListenFilter` 判空/版权门禁与 `isStory()` 兜底；10 组定向与回归套件 117/117 通过 | 0.1.25 新功能与回归验收 |
 | `build.gradle.kts`、`apps/module/build.gradle.kts`、`module.prop` | 升版至 `0.1.25` / `versionCode 29` | 三处版本号同步对齐，触发跨版本解锁重试历史失败记录 |
+| `core/runtime`、`core/loader`、`FeatureScope.kt`、`ResumedActivity.kt`、`FeedPanelTracker.kt`、`PlayerQualityPinning.kt`、`SetVideoQuality.kt`、`AndroidProgressLabel.kt`、`Clock.kt`、`ModulePackage.kt`、`DislikeButtonView.kt`、`ShowPreciseCounts.kt`、`OpenExternalLinks.kt`、`Timers.kt`、`OpenRedPackets.kt`、`AutoFollow.kt`、`AutoLike.kt`、`CacheChatMedia.kt`、`DexResolver.kt`、`HostProbe.kt`、`TikTokHostAdapter.kt`、`SettingsEntry.kt` | 2026-12-02 抖音链路 24 文件零退化性能优化：Hook 分发预计算元数据/惰性参数快照/单槽订阅免分配、`ActivityHub`/`FallbackHub` 引用计数合并重复 Hook、`SimVideoUrlModel` 精简挂载与 4 槽弱引用快命中环、修复 `AndroidProgressLabel` `WeakHashMap` 泄漏与按需卸载 `OnPreDrawListener`、缓存 `createPackageContext`、执行器惰性初始化与 `dumpClasses`/`writeMirror` 后台落盘 | 降低抖音滑屏/播放/冷启 CPU 与 GC 抖动；`:core:runtime:test`、`:core:loader:testDebugUnitTest`、Rust 59/59、`:apps:module:testDebugUnitTest` 985/988 通过（余 3 项为基线既有）。2026-12-02 16:46 覆盖装机 `0.1.25 / 29`（`25,884,497 B`，SHA-256 `0cc45e9210d3322162344883cacdd5be4b4d94061316d69a7ffb91bfbebd96a6`）逐位对账通过 |
 
 ## 约定
 

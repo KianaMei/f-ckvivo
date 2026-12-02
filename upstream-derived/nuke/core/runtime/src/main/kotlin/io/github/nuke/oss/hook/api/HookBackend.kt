@@ -3,13 +3,30 @@ package io.github.nuke.oss.hook.api
 import java.lang.reflect.Executable
 
 // Adapter-only mutable frame; no framework object is exposed by this type.
-class BackendFrame(
+class BackendFrame private constructor(
     val target: Executable,
     var receiver: Any?,
     arguments: Array<Any?>,
+    copyArguments: Boolean,
 ) {
-    var arguments: Array<Any?> = arguments.copyOf()
+    constructor(target: Executable, receiver: Any?, arguments: Array<Any?>) :
+        this(target, receiver, arguments, copyArguments = true)
+
+    var arguments: Array<Any?> = when {
+        arguments.isEmpty() -> EMPTY_ARGUMENTS
+        copyArguments -> arguments.copyOf()
+        else -> arguments
+    }
     var state: CallState = CallState.Pending
+
+    companion object {
+        val EMPTY_ARGUMENTS: Array<Any?> = emptyArray()
+
+        fun fromList(target: Executable, receiver: Any?, arguments: List<Any?>): BackendFrame {
+            val array = if (arguments.isEmpty()) EMPTY_ARGUMENTS else arguments.toTypedArray()
+            return BackendFrame(target, receiver, array, copyArguments = false)
+        }
+    }
 }
 
 interface InvocationToken

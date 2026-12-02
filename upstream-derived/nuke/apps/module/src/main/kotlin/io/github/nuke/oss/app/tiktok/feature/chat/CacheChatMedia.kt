@@ -32,22 +32,28 @@ internal class CacheChatMedia(
     private val directory: File,
     private val logger: Logger,
     private val fetcher: ChatMediaFetcher = HttpChatMediaFetcher(),
-    private val worker: Executor = Executors.newSingleThreadExecutor { task ->
-        Thread(task, "nuke-chat-media").apply { isDaemon = true }
-    },
+    private val worker: Executor? = null,
 ) : RuntimeFeature, UsesDexQueries {
     override val id = ID
     override val dexQueries = listOf(ChatQueries.INCOMING_MESSAGE)
     private val content = NamedField("content")
     private val conversationId = NamedCall("getConversationId")
     private val messageId = NamedCall("getMsgId")
+    private val ownedWorker = lazy {
+        Executors.newSingleThreadExecutor { task ->
+            Thread(task, "nuke-chat-media").apply { isDaemon = true }
+        }
+    }
 
     override fun install(scope: FeatureScope) {
         directory.mkdirs()
         val handler = resolver.methods(hostClassLoader, ChatQueries.INCOMING_MESSAGE).single()
         check(handler.parameterCount >= 3) { "${handler.declaringClass.name}.${handler.name} does not take the raw message third" }
         handler.isAccessible = true
-        scope.own(AutoCloseable { (worker as? java.util.concurrent.ExecutorService)?.shutdownNow() })
+        scope.own(AutoCloseable {
+            (worker as? java.util.concurrent.ExecutorService)?.shutdownNow()
+            if (ownedWorker.isInitialized()) ownedWorker.value.shutdownNow()
+        })
         scope.hooks.install(handler, HookSpec(id = "Cache", after = { call ->
             if (call.outcome !is CallOutcome.Returned) return@HookSpec
             val raw = call.argument(2) ?: return@HookSpec
@@ -57,7 +63,7 @@ internal class CacheChatMedia(
             if (addresses.isEmpty()) return@HookSpec
             val chat = (conversationId.of(message)?.invoke(message) as? String) ?: "chat"
             val id = (messageId.of(message)?.invoke(message) as? Number)?.toLong() ?: System.currentTimeMillis()
-            worker.execute { save(chat, id, addresses) }
+            (worker ?: ownedWorker.value).execute { save(chat, id, addresses) }
         }))
     }
 

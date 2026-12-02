@@ -179,6 +179,29 @@ internal object PlayerQualityPinning {
         }
     }
 
+    private fun shouldHookSimZeroArg(method: Method): Boolean {
+        if (method.parameterCount != 0 || method.name in SIM_SKIP_METHODS) return false
+        val ret = method.returnType
+        if (ret == Void.TYPE) return false
+        if (List::class.java.isAssignableFrom(ret) || Collection::class.java.isAssignableFrom(ret) || Map::class.java.isAssignableFrom(ret)) {
+            return true
+        }
+        val lowerName = method.name.lowercase(Locale.ROOT)
+        if (
+            lowerName.contains("bitrate") ||
+            lowerName.contains("dash") ||
+            lowerName.contains("play") ||
+            lowerName.contains("url") ||
+            lowerName.contains("gear")
+        ) {
+            return true
+        }
+        if (ret.isPrimitive || ret == String::class.java || Number::class.java.isAssignableFrom(ret) || ret == Boolean::class.javaObjectType || ret == Char::class.javaObjectType) {
+            return false
+        }
+        return true
+    }
+
     private fun installSimVideoUrlModel(
         scope: FeatureScope,
         simModelClass: Class<*>,
@@ -187,30 +210,47 @@ internal object PlayerQualityPinning {
         maxBytes: Long,
     ) {
         val inPin = ThreadLocal.withInitial { false }
-        val pinnedSizes = Collections.synchronizedMap(WeakHashMap<Any, Int>())
+        val pinnedLists = Collections.synchronizedMap(WeakHashMap<Any, java.lang.ref.WeakReference<List<*>>>())
+        val lastPinned = arrayOfNulls<java.lang.ref.WeakReference<List<*>>>(4)
+        var lastSlot = 0
         val methods = runCatching { simModelClass.declaredMethods }.getOrNull() ?: return
         var index = 0
+        val runPin: (Any) -> Unit = { model ->
+            if (inPin.get() != true) {
+                inPin.set(true)
+                try {
+                    pinSimModel(model, level, maxSeconds, maxBytes, pinnedLists, lastPinned) { pinned ->
+                        lastPinned[lastSlot and 3] = java.lang.ref.WeakReference(pinned)
+                        lastSlot++
+                    }
+                } finally {
+                    inPin.set(false)
+                }
+            }
+        }
         for (method in methods) {
             if (method.isSynthetic || Modifier.isStatic(method.modifiers) || Modifier.isAbstract(method.modifiers)) continue
-            val isZeroArg = method.parameterCount == 0 && method.name !in SIM_SKIP_METHODS
             val isSetter = method.name in SIM_SETTER_NAMES && method.parameterCount == 1
+            val isZeroArg = !isSetter && shouldHookSimZeroArg(method)
             if (!isZeroArg && !isSetter) continue
             method.isAccessible = true
             val hookId = "QualitySim${index++}"
             runCatching {
-                scope.hooks.install(method, HookSpec(
-                    id = hookId,
-                    before = { call ->
-                        val model = call.receiver ?: return@HookSpec
-                        if (inPin.get() == true) return@HookSpec
-                        inPin.set(true)
-                        try {
-                            pinSimModel(model, level, maxSeconds, maxBytes, pinnedSizes)
-                        } finally {
-                            inPin.set(false)
-                        }
-                    },
-                ))
+                if (isSetter) {
+                    scope.hooks.install(method, HookSpec(
+                        id = hookId,
+                        after = { call ->
+                            if (call.outcome is CallOutcome.Returned) {
+                                call.receiver?.let(runPin)
+                            }
+                        },
+                    ))
+                } else {
+                    scope.hooks.install(method, HookSpec(
+                        id = hookId,
+                        before = { call -> call.receiver?.let(runPin) },
+                    ))
+                }
             }
         }
     }
@@ -220,46 +260,66 @@ internal object PlayerQualityPinning {
         level: String,
         maxSeconds: Long,
         maxBytes: Long,
-        pinnedSizes: MutableMap<Any, Int>,
+        pinnedLists: MutableMap<Any, java.lang.ref.WeakReference<List<*>>>,
+        lastPinned: Array<java.lang.ref.WeakReference<List<*>>?>,
+        recordFastHit: (List<*>) -> Unit,
     ) {
-        if (maxSeconds > 0) {
-            val seconds = durationSecondsOf(model)
-            if (seconds > maxSeconds) return
-        }
         val bitRateF = bitRateField.of(model) ?: return
         val raw = runCatching { bitRateF.get(model) as? List<*> }.getOrNull() ?: return
         if (raw.isEmpty()) return
-        if (pinnedSizes[model] == raw.size) return
+        for (i in 0 until lastPinned.size) {
+            if (lastPinned[i]?.get() === raw) return
+        }
+        if (pinnedLists[model]?.get() === raw) {
+            recordFastHit(raw)
+            return
+        }
+        if (maxSeconds > 0) {
+            val seconds = durationSecondsOf(model)
+            if (seconds > maxSeconds) {
+                pinnedLists[model] = java.lang.ref.WeakReference(raw)
+                recordFastHit(raw)
+                return
+            }
+        }
 
-        val videos = ArrayList<Any>()
+        val videos = ArrayList<Pair<Any, Int>>(raw.size)
         val nonVideos = ArrayList<Any>()
         for (item in raw) {
             if (item == null) continue
-            if (isAudioEntry(item) || heightOf(item) <= 0) nonVideos += item else videos += item
+            val h = heightOf(item)
+            if (h <= 0) nonVideos += item else videos += item to h
         }
         if (videos.isEmpty()) {
-            pinnedSizes[model] = raw.size
+            pinnedLists[model] = java.lang.ref.WeakReference(raw)
+            recordFastHit(raw)
             return
         }
-        val target = pickTargetHeight(videos.map(::heightOf), level) ?: return
-        val matched = videos.filter { heightOf(it) == target }
+        val target = pickTargetHeight(videos.map { it.second }, level) ?: return
+        val matched = ArrayList<Any>(videos.size)
+        for ((item, h) in videos) {
+            if (h == target) matched += item
+        }
         if (matched.isEmpty()) return
         if (maxBytes > 0 && matched.all { sizeOf(it).let { s -> s > 0 && s > maxBytes } }) {
-            pinnedSizes[model] = raw.size
+            pinnedLists[model] = java.lang.ref.WeakReference(raw)
+            recordFastHit(raw)
             return
         }
 
-        val combined = ArrayList<Any>(matched.size + nonVideos.size).apply {
-            addAll(matched)
-            addAll(nonVideos)
-        }
-        if (combined.size != raw.size) {
-            runCatching { bitRateF.set(model, combined) }
+        val finalList: List<*> = if (matched.size + nonVideos.size != raw.size) {
+            ArrayList<Any>(matched.size + nonVideos.size).apply {
+                addAll(matched)
+                addAll(nonVideos)
+            }.also { runCatching { bitRateF.set(model, it) } }
+        } else {
+            raw
         }
         val best = matched.maxByOrNull(::sizeOf) ?: matched.first()
         syncTypedField(hitBitrateField.of(model), model, best)
         syncTypedField(hitDashVideoBitrateField.of(model), model, best)
-        pinnedSizes[model] = combined.size
+        pinnedLists[model] = java.lang.ref.WeakReference(finalList)
+        recordFastHit(finalList)
     }
 
     private fun installEngineModelHooks(
@@ -317,6 +377,14 @@ internal object PlayerQualityPinning {
         hookVideoModelClass(scope, type, level, maxSeconds, maxBytes)
     }
 
+    private class CachedModelPlan(
+        val rawListRef: java.lang.ref.WeakReference<List<*>>,
+        val rawSize: Int,
+        val filteredList: List<Any>?,
+        val pinnedVideos: List<Any>?,
+        val bestVideo: Any?,
+    )
+
     private fun hookVideoModelClass(
         scope: FeatureScope,
         modelType: Class<*>,
@@ -325,6 +393,7 @@ internal object PlayerQualityPinning {
         maxBytes: Long,
     ) {
         val inModel = ThreadLocal.withInitial { false }
+        val planCache = Collections.synchronizedMap(WeakHashMap<Any, CachedModelPlan>())
         val methods = generateSequence<Class<*>>(modelType) { it.superclass }
             .takeWhile { it != Any::class.java }
             .flatMap { cls -> runCatching { cls.declaredMethods.asSequence() }.getOrDefault(emptySequence()) }
@@ -344,8 +413,8 @@ internal object PlayerQualityPinning {
                         val returned = (call.outcome as? CallOutcome.Returned)?.value as? List<*> ?: return@HookSpec
                         val model = call.receiver ?: return@HookSpec
                         if (exceedsDuration(model, maxSeconds)) return@HookSpec
-                        val filtered = filterVideoInfoList(returned, level, maxBytes) ?: return@HookSpec
-                        call.returnValue(filtered)
+                        val plan = getOrComputeModelPlan(model, returned, level, maxBytes, planCache)
+                        plan.filteredList?.let { call.returnValue(it) }
                     },
                 ))
             }
@@ -365,7 +434,7 @@ internal object PlayerQualityPinning {
                         val model = call.receiver ?: return@HookSpec
                         if (exceedsDuration(model, maxSeconds)) return@HookSpec
                         val elemType = resolutionsMethod.returnType.componentType ?: return@HookSpec
-                        val infos = readPinnedVideoInfos(model, listMethod, inModel, level, maxBytes) ?: return@HookSpec
+                        val infos = readPinnedVideoInfos(model, listMethod, inModel, level, maxBytes, planCache)?.pinnedVideos ?: return@HookSpec
                         val resolutions = infos.mapNotNull { resolutionOf(it, elemType) }.distinct()
                         if (resolutions.isEmpty()) return@HookSpec
                         val array = ReflectArray.newInstance(elemType, resolutions.size)
@@ -396,9 +465,10 @@ internal object PlayerQualityPinning {
                             if (!isConfirmedVideoInfo(returned)) return@HookSpec
                             val model = call.receiver ?: return@HookSpec
                             if (exceedsDuration(model, maxSeconds)) return@HookSpec
-                            val pinnedVideos = readPinnedVideoInfos(model, listMethod, inModel, level, maxBytes) ?: return@HookSpec
+                            val plan = readPinnedVideoInfos(model, listMethod, inModel, level, maxBytes, planCache) ?: return@HookSpec
+                            val pinnedVideos = plan.pinnedVideos ?: return@HookSpec
                             if (pinnedVideos.any { it === returned }) return@HookSpec
-                            val replacement = pinnedVideos.maxByOrNull(::sizeOf) ?: pinnedVideos.firstOrNull() ?: return@HookSpec
+                            val replacement = plan.bestVideo ?: return@HookSpec
                             if (method.returnType.isInstance(replacement)) {
                                 call.returnValue(replacement)
                             }
@@ -409,24 +479,59 @@ internal object PlayerQualityPinning {
         }
     }
 
-    internal fun filterVideoInfoList(raw: List<*>, level: String, maxBytes: Long): List<Any>? {
-        val videos = ArrayList<Any>()
+    private fun getOrComputeModelPlan(
+        model: Any,
+        raw: List<*>,
+        level: String,
+        maxBytes: Long,
+        planCache: MutableMap<Any, CachedModelPlan>,
+    ): CachedModelPlan {
+        val cached = planCache[model]
+        if (cached != null && cached.rawListRef.get() === raw && cached.rawSize == raw.size) {
+            return cached
+        }
+        val computed = computeModelPlan(raw, level, maxBytes)
+        planCache[model] = computed
+        return computed
+    }
+
+    private fun computeModelPlan(raw: List<*>, level: String, maxBytes: Long): CachedModelPlan {
+        val videos = ArrayList<Pair<Any, Int>>(raw.size)
         val nonVideos = ArrayList<Any>()
         for (item in raw) {
             if (item == null) continue
-            if (isAudioEntry(item) || heightOf(item) <= 0) nonVideos += item else videos += item
+            val h = heightOf(item)
+            if (h <= 0) nonVideos += item else videos += item to h
         }
-        if (videos.size < 2) return null
-        val target = pickTargetHeight(videos.map(::heightOf), level) ?: return null
-        val matched = videos.filter { heightOf(it) == target }
-        if (matched.isEmpty()) return null
-        if (maxBytes > 0 && matched.all { sizeOf(it).let { s -> s > 0 && s > maxBytes } }) return null
-        if (matched.size == videos.size) return null
-        return ArrayList<Any>(matched.size + nonVideos.size).apply {
-            addAll(matched)
-            addAll(nonVideos)
+        if (videos.isEmpty()) {
+            return CachedModelPlan(java.lang.ref.WeakReference(raw), raw.size, null, null, null)
         }
+        val target = pickTargetHeight(videos.map { it.second }, level)
+            ?: return CachedModelPlan(java.lang.ref.WeakReference(raw), raw.size, null, null, null)
+        val matched = ArrayList<Any>(videos.size)
+        for ((item, h) in videos) {
+            if (h == target) matched += item
+        }
+        if (matched.isEmpty()) {
+            return CachedModelPlan(java.lang.ref.WeakReference(raw), raw.size, null, null, null)
+        }
+        if (maxBytes > 0 && matched.all { sizeOf(it).let { s -> s > 0 && s > maxBytes } }) {
+            return CachedModelPlan(java.lang.ref.WeakReference(raw), raw.size, null, null, null)
+        }
+        val filtered = if (videos.size >= 2 && matched.size != videos.size) {
+            ArrayList<Any>(matched.size + nonVideos.size).apply {
+                addAll(matched)
+                addAll(nonVideos)
+            }
+        } else {
+            null
+        }
+        val best = matched.maxByOrNull(::sizeOf) ?: matched.firstOrNull()
+        return CachedModelPlan(java.lang.ref.WeakReference(raw), raw.size, filtered, matched, best)
     }
+
+    internal fun filterVideoInfoList(raw: List<*>, level: String, maxBytes: Long): List<Any>? =
+        computeModelPlan(raw, level, maxBytes).filteredList
 
     private fun readPinnedVideoInfos(
         model: Any,
@@ -434,20 +539,18 @@ internal object PlayerQualityPinning {
         inModel: ThreadLocal<Boolean>,
         level: String,
         maxBytes: Long,
-    ): List<Any>? {
+        planCache: MutableMap<Any, CachedModelPlan>,
+    ): CachedModelPlan? {
+        planCache[model]?.let { cached ->
+            if (cached.rawListRef.get() != null) return cached
+        }
         inModel.set(true)
         val raw = try {
             runCatching { listMethod.invoke(model) as? List<*> }.getOrNull()
         } finally {
             inModel.set(false)
         } ?: return null
-        val videos = raw.filterNotNull().filter { !isAudioEntry(it) && heightOf(it) > 0 }
-        if (videos.isEmpty()) return null
-        val target = pickTargetHeight(videos.map(::heightOf), level) ?: return null
-        val matched = videos.filter { heightOf(it) == target }
-        if (matched.isEmpty()) return null
-        if (maxBytes > 0 && matched.all { sizeOf(it).let { s -> s > 0 && s > maxBytes } }) return null
-        return matched
+        return getOrComputeModelPlan(model, raw, level, maxBytes, planCache)
     }
 
     private fun exceedsDuration(model: Any, maxSeconds: Long): Boolean {

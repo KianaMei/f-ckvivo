@@ -45,11 +45,13 @@ internal class AutoLike(
     private val getAweme = NamedCall("getAweme")
     private val userDigg = NamedCall("getUserDigg")
     private val awemeId = NamedFieldAlias("aid", "aweme_id")
-    private val scheduler = Executors.newSingleThreadScheduledExecutor { task ->
-        Thread(task, "nuke-autolike").apply { isDaemon = true }
+    private val schedulerDelegate = lazy {
+        Executors.newSingleThreadScheduledExecutor { task ->
+            Thread(task, "nuke-autolike").apply { isDaemon = true }
+        }
     }
     // Tests replace this with an immediate run; the feature itself waits afterSeconds on the scheduler.
-    private val later: (Runnable, Long) -> Unit = { task, seconds -> scheduler.schedule(task, seconds, TimeUnit.SECONDS) }
+    private val later: (Runnable, Long) -> Unit = { task, seconds -> schedulerDelegate.value.schedule(task, seconds, TimeUnit.SECONDS) }
 
 
     override fun install(scope: FeatureScope) {
@@ -65,7 +67,7 @@ internal class AutoLike(
             requiredCapabilities = setOf(HookCapability.CONSTRUCTOR_OBSERVE_AFTER),
             after = { call -> call.receiver?.let { presenter.set(WeakReference(it)) } },
         ))
-        scope.own(AutoCloseable { scheduler.shutdownNow() })
+        scope.own(AutoCloseable { if (schedulerDelegate.isInitialized()) schedulerDelegate.value.shutdownNow() })
         // Every video is a new chance, and the pending check of the previous one is dropped with it.
         events.onVideoChanged(scope, ID) { schedule(it) }
     }

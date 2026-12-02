@@ -28,7 +28,9 @@ internal class HostProbe(
     override val id = "HostProbe"
 
     override fun install(scope: FeatureScope) {
-        runCatching { dumpClasses() }.onFailure { logger.log("probe classes_failed ${it.javaClass.simpleName}") }
+        Thread({
+            runCatching { dumpClasses() }.onFailure { logger.log("probe classes_failed ${it.javaClass.simpleName}") }
+        }, "nuke-host-probe").apply { isDaemon = true }.start()
         runCatching { hookSidebarMap(scope) }.onFailure { logger.log("probe sidebar_failed ${it.javaClass.simpleName}") }
         runCatching { hookUserSearch(scope) }.onFailure { logger.log("probe search_failed ${it.javaClass.simpleName}") }
     }

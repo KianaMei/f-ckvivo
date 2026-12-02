@@ -36,6 +36,7 @@ internal class OpenExternalLinks(private val hostClassLoader: ClassLoader) : Run
 
         // The wrapped address without its query string, or null when this is not the interstitial or names no target.
         internal fun unwrapSecurityLink(url: String): String? {
+            if (!url.contains("seclink.bytedance.com")) return null
             val decoded = try {
                 URLDecoder.decode(url, Charsets.UTF_8.name())
             } catch (_: IllegalArgumentException) {

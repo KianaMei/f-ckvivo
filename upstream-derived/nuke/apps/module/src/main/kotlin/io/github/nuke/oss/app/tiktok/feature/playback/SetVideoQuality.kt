@@ -153,7 +153,15 @@ internal class SetVideoQuality(
     private fun findItemList(value: Any?, type: Class<*>, seen: MutableSet<Any>, depth: Int): Any? {
         if (value == null || depth > MAX_DEPTH || !seen.add(value)) return null
         if (type.isInstance(value)) return value
-        if (value.javaClass.name.startsWith("java.")) return null
+        val className = value.javaClass.name
+        if (
+            className.startsWith("java.") ||
+            className.startsWith("javax.") ||
+            className.startsWith("kotlin.") ||
+            className.startsWith("kotlinx.") ||
+            className.startsWith("android.") ||
+            className.startsWith("androidx.")
+        ) return null
         for (field in publicFields(value.javaClass)) {
             findItemList(field.get(value), type, seen, depth + 1)?.let { return it }
         }
@@ -165,8 +173,12 @@ internal class SetVideoQuality(
             .onEach { it.isAccessible = true }
     }
 
+    private val publicListFieldCache = object : ClassValue<List<java.lang.reflect.Field>>() {
+        override fun computeValue(type: Class<*>) = publicFieldCache.get(type).filter { it.type == List::class.java }
+    }
+
     private fun publicFields(type: Class<*>) = publicFieldCache.get(type)
-    private fun publicListFields(type: Class<*>) = publicFields(type).filter { it.type == List::class.java }
+    private fun publicListFields(type: Class<*>) = publicListFieldCache.get(type)
 
     companion object : TikTokFeature {
         const val ID = "SetVideoQuality"

@@ -9,8 +9,10 @@ internal fun interface TaskScheduler {
 }
 
 // Schedules on the host's main thread, where Views and dialogs may be touched.
+private val sharedMainHandler by lazy { Handler(Looper.getMainLooper()) }
+
 internal val mainThreadScheduler = TaskScheduler { delayMillis, task ->
-    val handler = Handler(Looper.getMainLooper())
+    val handler = sharedMainHandler
     val runnable = Runnable(task)
     handler.postDelayed(runnable, delayMillis)
     AutoCloseable { handler.removeCallbacks(runnable) }

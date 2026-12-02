@@ -54,9 +54,12 @@ internal class AutoFollow(
     private val nickname = NamedField("nickname")
     // Built on first use: the feature is constructed during the host's start and in tests, where Looper is absent.
     private val main by lazy { Handler(Looper.getMainLooper()) }
-    private val scheduler = Executors.newSingleThreadScheduledExecutor { task ->
-        Thread(task, "nuke-autofollow").apply { isDaemon = true }
+    private val schedulerDelegate = lazy {
+        Executors.newSingleThreadScheduledExecutor { task ->
+            Thread(task, "nuke-autofollow").apply { isDaemon = true }
+        }
     }
+    private val scheduler get() = schedulerDelegate.value
 
     override fun install(scope: FeatureScope) {
         if (afterSeconds <= 0) {
@@ -65,7 +68,7 @@ internal class AutoFollow(
         }
         val call = resolver.methods(hostClassLoader, ConfirmQueries.FOLLOW).single().apply { isAccessible = true }
         method.set(call)
-        scope.own(AutoCloseable { scheduler.shutdownNow() })
+        scope.own(AutoCloseable { if (schedulerDelegate.isInitialized()) schedulerDelegate.value.shutdownNow() })
         // A real follow tap hands over the receiver the follow API needs; it is kept as a weak reference only.
         scope.hooks.install(call, HookSpec(id = "Capture", before = { hooked ->
             val receiver = hooked.receiver

@@ -32,7 +32,7 @@ internal class AndroidDislikeButton(private val build: BuildIdentity, private va
 
     private fun attempt(column: LinearLayout, placement: DislikePlacement, onClick: (Any) -> Unit, left: Int) {
         if (column.findViewWithTag<View>(TAG) != null) return
-        val icon = if (descendants(column).size > MIN_VIEWS) iconSize(column) else null
+        val icon = scanColumnIcon(column)
         if (icon == null) {
             if (left > 0) main.postDelayed({ attempt(column, placement, onClick, left - 1) }, RETRY_MS)
             else logger.log("feature=${AddDislikeButton.ID} button_skipped column never grew")
@@ -73,22 +73,32 @@ internal class AndroidDislikeButton(private val build: BuildIdentity, private va
         }
     }
 
-    // The size of the host's like, comment or share icon, which the button copies.
-    private fun iconSize(column: View): Pair<Int, Int>? = descendants(column)
-        .filterIsInstance<ImageView>()
-        .firstOrNull { it.javaClass.simpleName in ICONS && it.width > 0 && it.height > 0 }
-        ?.let { it.width to it.height }
-
-    private fun descriptions(view: View): List<String> =
-        descendants(view).mapNotNull { it.contentDescription?.toString() }
-
-    private fun descendants(root: View): List<View> {
-        val found = ArrayList<View>()
+    // Single-pass view count and like/comment/share icon measurement with no intermediate View lists.
+    private fun scanColumnIcon(column: View): Pair<Int, Int>? {
+        var count = 0
+        var matched: Pair<Int, Int>? = null
         fun walk(view: View) {
-            found += view
-            if (view is ViewGroup) for (index in 0 until view.childCount) walk(view.getChildAt(index))
+            count++
+            if (matched == null && view is ImageView && view.width > 0 && view.height > 0 && view.javaClass.simpleName in ICONS) {
+                matched = view.width to view.height
+            }
+            if (view is ViewGroup) {
+                for (index in 0 until view.childCount) walk(view.getChildAt(index))
+            }
         }
-        walk(root)
+        walk(column)
+        return if (count > MIN_VIEWS) matched else null
+    }
+
+    private fun descriptions(view: View): List<String> {
+        val found = ArrayList<String>()
+        fun walk(node: View) {
+            node.contentDescription?.toString()?.let { found += it }
+            if (node is ViewGroup) {
+                for (index in 0 until node.childCount) walk(node.getChildAt(index))
+            }
+        }
+        walk(view)
         return found
     }
 
