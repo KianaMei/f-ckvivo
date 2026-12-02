@@ -14,9 +14,9 @@
 2. **24GB zram 是 vivo 的公式算出来的**，不是配置错误：`RAM×2 − 磁盘 swap，封顶 24GB`
    （旧版本公式是 `RAM×1`）。这台 16GB → 24 GiB。
 3. **写回（zram writeback）初版（Day 6）基本没用上，长续航（Day 16）已大幅写回**：Day 6 时 3GB 后端文件仅占 123 MB、`wb_limit = 0`；Day 16 时已写回 `eram_used = 1.59 GiB`（对应 `3.53 GiB` 原始冷页落在 UFS），叠加 `/data/vendor/swap/{z,h}swapfile` 362 MiB。
-4. **本次采样中，X 的后台退出记录指向 `single-cleaner`。**
-   SPS 的单任务清理有独立过滤规则。PD2545 原厂 SPS 也会读取系统电池设置的高耗电名单，供 `AppPinner` 筛选候选应用，详见 §5。
-   小红书在采集期间（21:44:43）又被一次性 force-stop 了 3 个进程。
+4. **X 的退出记录同时出现 `single-cleaner` 和 `low memory`。**
+   SPS 单任务清理有独立过滤规则。PD2545 原厂 SPS 也会读取高耗电名单，供 `AppPinner` 筛选候选应用。12 月 2 日的日志记录过 X 主进程以 `adj=515` 被回收，详见 §5。
+   11 月 21 日 21:44:43，小红书 3 个进程被同一次单任务清理强停。
 5. **代码里存在天然豁免**：前台、小窗/分屏（`isProcInVivoMultiTask`）、多窗口活动根
    （`isTopProcessInActiveRoot`）命中的进程，`forceStopPackageByRms` 直接跳过。
 6. `swappiness`、`mem_limit`、Doze/AppOps 白名单、cached_apps_freezer、phantom procs
@@ -204,6 +204,10 @@ PD2545 原厂 `SuperProcessSystem.apk` 2.5.39.0 中，`BgHighPowerNameList`（`j
 
 2026-12-01，QQ 主进程和 `:MSF` 在 23:43 被 `com.vivo.sps:rms` 强停。约 23:50 查询的 `userKill` 值为 QQ `0`、微信 `1`。截至 23:36 的 vivo 统计另有 11 次 QQ 主进程退出归为 `POWER-PEM`。这两次取样都缺少与单次退出同时记录的界面档位和 PEM 规则编号。模块 0.2.0 的名单下发故障见 [VivoBgGuard 台账](../../original-modules/vivo-bg-guard/README.md#6-启用与验证)。
 
+2026-12-02 07:21–09:17，设备记录 X 主进程 7 次 `LOW_MEMORY` 退出。其中 08:23、08:39、09:04、09:17 的 ActivityManager 日志均写有 `Killing … (adj 515): low memory`。同日上午的采样显示 X 的 `adj=515` 来源为 `upgrade-vivo_bg_guard`。常规护航提高了进程的保留优先级，系统仍可回收该进程。前一晚 23:30、23:31 的 `single-cleaner` 强停是另外两次事件。
+
+同日在 VivoBgGuard 0.2.2 接收 QQ 铁桶名单后，QQ 主进程和 `:MSF` 后台实测均为 `adj=445`，系统标为 `upgrade-vivo_bg_guard`。样本时段及退出记录见 [0.2.2 真机复核](../../original-modules/vivo-bg-guard/README.md#2026-12-02-真机复核)。
+
 ## 6. 已排除的假设（别重复踩）
 
 | 假设 | 实测 | 结论 |
@@ -341,21 +345,20 @@ jadx --single-class com.android.server.am.VivoAmsImpl vivo-services.jar
 
 ### 11.4 不可回收 Slab（`1.29 GiB`）四阶段完整溯源过程
 
-#### 阶段 1｜发现异常 Slab 与跨 16 天三点线性曲线
+#### 阶段 1｜发现异常 Slab 与同次开机增长
 
-`/proc/slabinfo` 排序立刻暴露两条体量畸形的通用不可回收缓存（`/sys/kernel/slab/kmalloc-{192,64}/aliases` 均为 `0`，确认**未被任何具名缓存合并**，全是纯 `kmalloc` 分配；`reclaim_account = 0`）：
+`/proc/slabinfo` 中，`kmalloc-192` 与 `kmalloc-64` 是两条体量较大的通用不可回收缓存。`aliases = 0`，`reclaim_account = 0`。
 
-- **`kmalloc-192`**：`5,545,809 ~ 5,550,804` 活跃对象，`1,015.5 ~ 1,016.4 MB`（`264,198` 个 4K slab 页）
-- **`kmalloc-64`**：`4,506,932 ~ 4,512,963` 活跃对象，`276.5 MB`（`70,774` 个 4K slab 页）
+同一次开机内，Day 6 至 Day 16 的 `SUnreclaim` 增加约 `802 MiB`，区间均值约 `80 MiB/天`。
 
-拉齐历史三次只读采样，呈**极度精确的线性持续泄漏（`~80 MiB/天`）**：
+| 时间点 | 数据来源 | `kmalloc-192` 活跃对象数 | `kmalloc-64` 活跃对象数 | `SUnreclaim` 总计 |
+|---|---|---:|---:|---:|
+| `11-15 12:33`，早于本轮开机 | [快照时间](../root/device-dump/pd2545-B-17.1.13.20/runtime/INVENTORY.md#L1)与 [`runtime-slabinfo.txt`](../root/device-dump/pd2545-B-17.1.13.20/runtime/runtime-slabinfo.txt#L341-L342) | `807,098` | `895,753` | — |
+| Day 6 (`11-21 21:08`) | [`logs/memory.txt`](logs/memory.txt#L29) | — | — | `1,263 MiB` |
+| Day 16 (`12-01 22:39`) | [`logs/slab-leak-20261201.txt`](logs/slab-leak-20261201.txt) | `5,545,809` | `4,506,932` | `2,065 MiB` |
+| `12-02 09:29` | §11.7 现场复查 | `5,724,516` | `4,621,811` | `2,099 MiB` |
 
-| 时间点 | 运行时长 | 数据来源 | `kmalloc-192` | `kmalloc-64` | `SUnreclaim` 总计 | 推算增速 |
-|---|---|---|---:|---:|---:|---|
-| Day 0.46 (`11-16 08:39`) | 开机 11.1 h | [`runtime-slabinfo.txt`](../root/device-dump/pd2545-B-17.1.13.20/runtime/runtime-slabinfo.txt#L341-L342) | `807,098` (`147.8 MB`) | `895,753` (`54.7 MB`) | — | 刚开机半天已漏 `202.5 MB` |
-| Day 6 (`11-21 21:08`) | 开机 ~6 天 | [`logs/memory.txt`](logs/memory.txt#L29) | — | — | `1,263 MiB` | 基线 `~780 MiB + 6×80` |
-| Day 16 (`12-01 22:39`) | 开机 16 天 1 h | [`logs/slab-leak-20261201.txt`](logs/slab-leak-20261201.txt) | `5,545,809` (`1,015.5 MB`) | `4,506,932` (`276.5 MB`) | **`2,065 MiB`** | **10 天精确 `+802 MiB` = `+80.2 MiB/天`** |
-| Day 16 实时 17 分钟观测 (`22:39→22:58`) | 实时斜率 | 连续采样差值 | `+3,559`（≈ `+52 MB/天`） | `+6,031`（≈ `+30 MB/天`） | — | **实时合计 `~82 MB/天`**，与 16 天均速完全吻合 |
+Day 16 当晚的分钟级采样也记录到两个缓存增长。日均值采用同次开机的长区间数据，11-15 中午的快照留作前一次开机的参考。
 
 #### 阶段 2｜系统性排除常见嫌疑与临时 Root 路径（全部实测否决）
 
@@ -436,3 +439,9 @@ adb shell "su -c 'DBG=\$(awk \"\\\$3==\\\"debugfs\\\" {print \\\$2; exit}\" /pro
 # 3. 查 CPU 锁频真正主导方（区分 powerhal_cpu_ctrl vs Scene vs 温控）与实时 PSI
 adb shell "su -c 'cat /proc/mtk_freq_qos/max_dominant; cat /proc/pressure/cpu /proc/pressure/memory'"
 ```
+
+### 11.7 2026-12-02 同次开机复查
+
+09:28–09:33 对同一固件做了无线 ADB 只读采样。内核开机时间仍是 11 月 15 日 21:30。3 次 `MemAvailable` 为 `2.35–2.74 GiB`，`SUnreclaim` 为 `2,098.6–2,099.9 MiB`，比前晚增加约 `33–34 MiB`。
+
+09:29 的 zram 逻辑容量仍为 `24 GiB`，压缩池占 `3.38 GiB` 物理内存。写回后端用了 `0.86 GiB` 空间，存放约 `1.82 GiB` 原始冷页。09:29:27–09:30:38 的 `/proc/vmstat` 差值按 `4 KiB` 页换算，平均换入 `19.5 MiB/s`、换出 `16.2 MiB/s`，主缺页约 `4,584 次/s`。这组数值反映采样时段，与上午 X、QQ 子进程退出的时间不同。
