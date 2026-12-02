@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="xposed_scope">
+        <item>com.android.packageinstaller</item>
+        <item>com.iqoo.secure</item>
+        <item>com.vivo.safecenter</item>
+    </string-array>
+</resources>

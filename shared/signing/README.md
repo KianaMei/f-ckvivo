@@ -22,6 +22,8 @@
 | `dev.ganvivo.twspopup`（vivo-tws-popup） | `vivotwspopup.keystore` | `vivotwspopup` | `vivotwspopup` | `17:3A:…:4F:57` |
 | `dev.ganvivo.powerinsight`（vivo-power-insight） | `vivopowerinsight.keystore` | `vivopowerinsight` | `vivopowerinsight` | `3F:88:…:70:F4` |
 | `dev.ganvivo.vivoworkbench`（vivo-workbench） | `vivoworkbench.keystore` | `vivoworkbench` | `vivoworkbench` | `11:C8:…:17:31` |
+| `dev.ganvivo.bgguard`（OriginOS性能救星 / vivo-bg-guard） | `vivobgguard.keystore` | `vivobgguard` | `vivobgguard` | `F6:77:…:35:F3` |
+| `dev.ganvivo.installerunlocker`（vivo-installer-unlocker） | `vivoinstallerunlocker.keystore` | `vivoinstallerunlocker` | `vivoinstallerunlocker` | `CE:D6:…:7D:84` |
 | `io.github.yylsping.coolapkpurifier`（酷安合并/导出） | `coolapk-inspect.keystore` | `coolapkinspect` | `coolapkinspect` | `BC:97:…:D5:DA` |
 | `io.github.yigenhuobah.quietbox`（静盒×小红书） | `quietbox-port.keystore` | `quietboxport` | `quietboxport` | `DA:E3:…:F9:7F` |
 | `io.github.comewhy.ding`（Ding × Vector 合体版） | `ding-vector.keystore` | `dingvector` | `dingvector` | `50:B9:…:70:D1` |
@@ -45,6 +47,8 @@ vivoime            7B:AB:02:AA:59:7C:9D:89:5D:D5:1B:21:71:A5:06:BE:2C:40:EF:66:0
 vivotwspopup       17:3A:21:A3:4A:86:2F:22:13:72:AA:68:C6:8C:A8:36:B8:1F:B6:28:50:54:0D:C8:40:3E:AE:60:55:24:4F:57
 vivopowerinsight   3F:88:13:F7:ED:3A:35:34:AE:CB:32:21:D2:F0:10:BB:EE:DA:66:A1:CD:02:8C:FB:54:61:8D:88:CE:E9:70:F4
 vivoworkbench      11:C8:C6:9E:C5:0A:BB:4C:AF:DB:CF:80:DA:B6:55:61:8A:B8:3F:D8:40:F4:DF:3A:8F:45:66:4A:C3:5F:17:31
+vivobgguard        F6:77:D6:80:BA:4F:A2:E3:A9:B1:93:73:AF:15:57:43:E0:F5:2B:76:26:59:1E:BE:13:CB:4C:AA:F1:4A:35:F3
+vivoinstallerunlocker CE:D6:9B:A7:D9:D2:8D:E0:EA:6E:C9:08:BE:84:01:AE:F8:21:6E:94:07:D9:6F:90:8D:A6:C7:F7:0E:91:7D:84
 coolapk           BC:97:CF:AA:35:93:22:EE:9C:9D:F8:19:5A:0E:07:7C:BD:B5:BF:3E:0A:7D:C2:9A:97:D3:42:9D:E6:9F:D5:DA
 quietbox          DA:E3:0A:0A:98:B6:ED:9E:91:5B:71:2E:6C:D1:ED:4C:EC:0E:2F:0D:D0:6C:57:E0:FC:0E:6B:49:FF:E5:F9:7F
 ding-vector       50:B9:4C:C7:92:36:F7:0C:6A:79:69:E7:A6:9A:9C:0E:FA:55:B7:48:62:CE:EA:AC:43:1F:82:06:C1:3C:70:D1
