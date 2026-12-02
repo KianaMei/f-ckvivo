@@ -14,8 +14,8 @@
 2. **24GB zram 是 vivo 的公式算出来的**，不是配置错误：`RAM×2 − 磁盘 swap，封顶 24GB`
    （旧版本公式是 `RAM×1`）。这台 16GB → 24 GiB。
 3. **写回（zram writeback）初版（Day 6）基本没用上，长续航（Day 16）已大幅写回**：Day 6 时 3GB 后端文件仅占 123 MB、`wb_limit = 0`；Day 16 时已写回 `eram_used = 1.59 GiB`（对应 `3.53 GiB` 原始冷页落在 UFS），叠加 `/data/vendor/swap/{z,h}swapfile` 362 MiB。
-4. **后台被杀的主因是 `single-cleaner`，不是 LMK，也不是任何用户设置。**
-   它由 `com.vivo.sps` 发起，读自己的一套 filter 名单，"允许后台高耗电"那张表它不读。
+4. **本次采样中，X 的后台退出记录指向 `single-cleaner`。**
+   SPS 的单任务清理有独立过滤规则。PD2545 原厂 SPS 也会读取系统电池设置的高耗电名单，供 `AppPinner` 筛选候选应用，详见 §5。
    小红书在采集期间（21:44:43）又被一次性 force-stop 了 3 个进程。
 5. **代码里存在天然豁免**：前台、小窗/分屏（`isProcInVivoMultiTask`）、多窗口活动根
    （`isTopProcessInActiveRoot`）命中的进程，`forceStopPackageByRms` 直接跳过。
@@ -177,7 +177,7 @@ doKillPackage() → SpServiceBinderMgr.getInstance().getAms().killPackage(caller
                   // reason 就是字符串 "single-cleaner"
 ```
 
-它读的 filter 表在 `w/l.java`（`DefaultFilters`），跟"允许后台高耗电"无关：
+单任务清理使用 `w/l.java`（`DefaultFilters`）定义的过滤规则，包括：
 
 ```java
 a(10, "not force stop")            a(11, "not kill")
@@ -198,7 +198,11 @@ content://com.vivo.permissionmanager.provider.permission/bg_start_up_apps → �
 ```
 
 实测 X 在名单里：`userKill=0 isUserChoice=1 level=4 maxPower=8.0`，
-但 12:00 / 13:58 照样被 single-cleaner 杀。**两张表不互通。**
+但 12:00 / 13:58 仍被 `single-cleaner` 杀。进入高耗电名单仍可能被单任务清理。
+
+PD2545 原厂 `SuperProcessSystem.apk` 2.5.39.0 中，`BgHighPowerNameList`（`j.d`）初始化时读取 `malicelist` 的 `package` 列，过滤条件为 `userKill=0`，并注册变更监听。名单管理器 `j.s` 将该表登记为 `high_power`（1024），`AppPinner`（`n1.a.D0/i0`）将其中符合条件的包纳入保活候选。此链路属于原厂实现，安装保活模块前也存在。`isUserChoice` 记录是否手选，`buttonStatus` 的档位编号需对照对应版本的电池界面。
+
+2026-12-01，QQ 主进程和 `:MSF` 在 23:43 被 `com.vivo.sps:rms` 强停。约 23:50 查询的 `userKill` 值为 QQ `0`、微信 `1`。截至 23:36 的 vivo 统计另有 11 次 QQ 主进程退出归为 `POWER-PEM`。这两次取样都缺少与单次退出同时记录的界面档位和 PEM 规则编号。模块 0.2.0 的名单下发故障见 [VivoBgGuard 台账](../../original-modules/vivo-bg-guard/README.md#6-启用与验证)。
 
 ## 6. 已排除的假设（别重复踩）
 
