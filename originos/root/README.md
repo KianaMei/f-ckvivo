@@ -293,6 +293,42 @@ tools/                  OTA API 查询、preflight、kallsyms dump、perf/kprobe
 3. **坚持单发与幂等性**：失败时切忌无脑并发重试，必须执行“探测 -> 验证 -> 失败清理 -> 退出”的清晰状态机，保持设备纯净（设备不是草稿纸）。
 4. **AI 辅助分析的上下文安全隔离（防网关误拦截）**：归档文档若包含高危历史命令序列或原始利用细节，被整篇拉入会话上下文时易触发上游云端网关（`daily-cloudcode-pa.googleapis.com`）的内容安全拦截；文档记录与工具分析应坚持纯架构、内存生命周期与防御排障视角，按需分段读取。
 
+## LSPosed (`0 system`) + HMA + Geto 银行环境检测实战与认知修正（2026-12-03）
+
+> 现场：vivo X Fold6（PD2545 / Android 17 SDK 37），KernelSU `v3.3.1`（`32681`）+ Zygisk Next `1.5.3` + **官方 LSPosed `2.2.2 (7954)`** + Hide My Applist `v3.8.3.r520`（`com.tsng.hidemyapplist`，服务版本 `104`）+ Geto；目标：ZA Bank `com.zhongan.ibank`（`v3.9.31`，`targetSdk=36`）。用户反馈按以下方案配置并完成同步后已成功进入（期间未影响机内原有 ~50 个已 Hook 应用）。
+
+### 1. 「这次 Hook `system_server` 居然没事」的原因与边界
+
+此前仓库模块普遍刻意保持「零 `system_server` 作用域」，一度容易误以为在临时 root 下 Hook `system_server` 必定崩溃或丢 root；本次实测给出更准确的边界：
+
+| 维度 | 为什么以前出事 / 避讳（高危） | 为什么这次 HMA 挂 `0 system` 稳如磐石 |
+|---|---|---|
+| **框架底座** | 早期（2026-11-15）使用 Vector `vectord`，遇到软重启重放/双 daemon 抢 binder 及就地热升级风暴 | 已切回**官方 LSPosed（`lspd` v2.2.2 / API 102）**，单次干净软重启注入，`system_server`（PID `11380`）、`lspd`（`11250`）、`zygote64`（`11235`）全程稳定 |
+| **触发路径** | 2026-11-15 实测崩溃根因是 `pm install` 绕过与 `PACKAGE_*` 广播踩中 vivo 备份 `TransportManager.onPackageChanged` NPE | HMA（`libhmahook.so` + `AppsFilterHookForTPlus` / `ComputerEngineHook` / `ActivityStarterHook` / `PlatformCompatHook` / `GetChangedPackagesHook`）仅在系统服务端做包查询/可见性过滤；启动期 `updateEntireShouldFilterCacheInner` 耗时约 `25.15s`（`dur=25145.781376ms`）后即稳定常驻，不发高危 `PACKAGE_*` 广播 |
+| **策略边界** | 并不代表从此随意往 `system_server` 塞自研补丁 | 结论应修正为：**官方 LSPosed 下挂 `0 system` 本身不会必崩**；自研 vivo 微调仍优先放 `systemui`/`launcher` 等外围进程（免软重启可热更新、最小影响面），只有像 HMA 这类必须做跨应用 `PackageManager` 全局隔离的场景才给 `0 system`，并通过白名单精确收敛作用对象 |
+
+### 2. ZA Bank（`com.zhongan.ibank`）绕过与「零连带影响」方案
+
+单一手段在本机均失效，必须把检测面拆开、逐层隔离：
+
+1. **为什么单靠 KSU 卸载模块 / Zygisk Next / Geto 仍闪退或弹窗**：
+   - 仅开 KernelSU 对 ZA Bank 的自定义「卸载模块」，App 仍持续提示关闭 USB 调试；
+   - 关闭全局默认卸载改走黑名单思路（配合 Geto 关闭开发者选项 / USB 调试、调整 Zygisk Next），ZA Bank 依然直接闪退——说明它同时在检查**已安装敏感应用包名列表**（Geto、KSU/LSPosed 管理器、Xposed 模块及 Root/代理工具等）。
+2. **最小影响面的 HMA 白名单配置（仅影响 ZA Bank，不影响其余 ~50 个已 Hook 应用）**：
+   - LSPosed 中仅对 User 0 启用 HMA，作用域严格只勾 **`0 system`**；
+   - 不开全局开关（全局 `forceMountData: false`、`aggressiveFilter: false`）；
+   - 新建白名单模板 **`ZABankWhitelist`**（`isWhitelist: true`，仅放行 `194` 个常规日常用户应用及 `com.zhongan.ibank` 自身，隐藏 `91` 个 Root/Xposed/调试/Geto/代理/模块包）；
+   - `scope` 字典**只放 `com.zhongan.ibank` 一项**（`useWhitelist: true`、`aggressiveFilter: true`、`excludeSystemApps: true`），这样系统应用和白名单之外的所有三方检测包对 ZA Bank 不可见，而机内其它 ~50 个常规 App 完全不进 HMA 过滤路径。
+
+### 3. OriginOS 7 踩坑：HMA 刚开提示「系统服务未运行」的根因与 10 秒解法
+
+- **目录变化（v3.8.3）**：HMA 系统端目录已不在 `/data/system/`，而在 `/data/misc/systemkeys/hide_my_applist_<16位随机串>/`（本机为 `hide_my_applist_qwktiqvurtjiszdo`，属主 `system:system`，SELinux `u:object_r:systemkeys_data_file:s0`），权威排障日志为 `<目录>/log/runtime.log`。
+- **与 `preStart_down` 的冷启动竞态（实机日志锤实）**：
+  1. 从 vivo 桌面冷启动 HMA 时，桌面会先以 `preStart_down` 预拉进程并立刻触发 `am_uid_active`（`15:52:07.838`），比进程完成 `attachApplication` 与发布 `com.tsng.hidemyapplist.ServiceProvider`（`15:52:07.961` `preStart app not async finishAttachApplication`）早了百余毫秒；
+  2. `HMAService` 的 `IUidObserver.onUidActive`（`Lb61.onUidActive`）此时去调 `getContentProviderExternal("com.tsng.hidemyapplist.ServiceProvider", 0, null, null)` 会扑空（`runtime.log` 记 `[ERROR] Failed to get provider`），客户端回退旧版 `package` binder 码 `0x484d4144`（`"HMAD"`）又因已废弃返回 `-74`，导致首页误报「系统服务未运行」，`MyApp.onCreate()` 的配置同步也没送出去；
+  3. **千万不要上滑强杀重试**（再次从桌面冷启仍会撞 `preStart_down`）。正确做法是**保持原进程存活**，切后台/息屏待系统发 `am_uid_idle` 冻结后再回到前台（`16:03:01` 实测再次触发 `onUidActive`，`runtime.log` 立刻记下 `Send binder to app`）；
+  4. **补齐 UI 刷新与配置落盘（无需重启）**：HMA 收到 Binder 后不会自动刷新首页或补发配置（`ServiceClient.syncConfig` 仅在 `MyApp.onCreate()` 与修改保存 `Lmj.d`/`Lmj.h` 时触发）。先点底部「设置」再切回「首页」即可看到状态变为「系统服务运行中，版本 104」；随后在「设置」里拨动一次「详细日志」开关（开再关），即可通过界面把 `/data/user/0/com.tsng.hidemyapplist/files/config.json` 正式同步写入 `/data/misc/systemkeys/hide_my_applist_<随机串>/config.json` 并实时生效。
+
 ## 上游致谢与链接
 
 - [CyberMeowfiaNS](https://github.com/XingChenRS/CyberMeowfiaNS) —— 6.12.58 参考源码与案例矩阵
