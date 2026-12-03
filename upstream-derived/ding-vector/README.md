@@ -63,6 +63,14 @@ LSPosed 管理器的 Store 按包名查 LSPosed 模块仓库的最新 tag（格�
 
 **adb 这次把一条良性警告报成了 `failed to install`**：输出是 `Warning: Error occurred during dexopt when processing external profiles: Failed to load profile '…/base.apk.prof': The profile does not match the APK … Completed with warning(s)`，实际已装成。成因是 `dist/` 里 apksigner 顺带生成的 `Ding-1.18-vector.apk.idsig` 让 adb 先走 `Performing Incremental Install`，被 vivo 的 `com.android.packageinstaller/.PackageInterceptActivity` 拦截后回退 `Performing Streamed Install`，回退路径会对旧 ART 外部 profile 做 dexopt，profile 与新 dex 校验不符就只给警告。按红线仍按「非 Success 即停」处理，向用户说明并逐项核对后才继续。以后装机前先把 `.idsig` 挪开，输出就是干净的 `Success`。
 
+## 上游 1.19（2026-12-02，待升级）
+
+上游已发 `19-1.19`（`versionCode=19`）：打赏许愿的自动回复增加 0–60 秒可配延迟，另修若干兼容性/性能问题。本轮巡检已把底座拉到本机 `cache/bases/ding/Ding-1.19.apk`（SHA-256 `16afd40f290219fec7f0e828a1b6648fc00f1f08f3b4360a8971214a1410e92e`，835 个 ZIP 条目）并做锚点复验：
+
+- 闸门仍是 `Lnc0;->A0(Ljava/lang/String;)Z`（`insns_size=45`，入口代码单元 `0x0012 0x0239 0x0003`），四个锚点 `lsposed` / `npatch` / `lspatch` / `fpa` 全在，全 APK 唯一命中 —— 补丁器无需改动，只是混淆名与 1.18 同名。
+- 升级步骤：更新 `upstream.json`（`1.19` / `19` / 新 URL / 新哈希）→ `FORCE=1 sh upstream-derived/ding-vector/build.sh` → 验包 → 按设备红线获授权后 `adb install -r`（装机前先把 `dist/*.idsig` 挪开）。
+- 另一条路：本机已切回官方 LSPosed（名称含 `lsposed`，天然过闸），可直接直装上游原包、不再维护补丁；但证书不同，须先卸载旧包（会触发 `PACKAGE_*` 广播并清模块数据），风险高于同签名覆盖，默认仍走补丁版。
+
 ## 签名与首次换签
 
 新固定私钥已入库：[`shared/signing/ding-vector.keystore`](../../shared/signing/ding-vector.keystore)。alias / storepass / keypass 均为 `dingvector`，完整指纹见[统一签名登记](../../shared/signing/README.md)。今后的合体版都用这把 key，可同签名 `adb install -r` 覆盖。
