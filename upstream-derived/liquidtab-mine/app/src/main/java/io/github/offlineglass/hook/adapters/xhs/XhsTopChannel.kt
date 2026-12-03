@@ -1,5 +1,6 @@
 package io.github.offlineglass.hook.adapters.xhs
 
+import android.os.SystemClock
 import android.view.View
 import java.lang.reflect.Method
 
@@ -10,14 +11,20 @@ internal class XhsTopChannel {
     private var item: Method? = null
     private var previous: Any? = null
     private var title: String? = null
+    private var lastIndex = Int.MIN_VALUE
+    private var lastModelCheckAt = Long.MIN_VALUE
     private var attempted = false
 
     fun bind(row: View?) {
         val next = row?.let { XhsTopBinding.find(it) { view ->
             view.javaClass.name == "com.xingin.matrix.widgets.NewTabLayout"
         } }
-        if (next === tabs && (attempted || !XhsNativeBindings.ready)) return
+        if (next === tabs && (attempted || !XhsNativeBindings.ready)) {
+            lastModelCheckAt = Long.MIN_VALUE
+            return
+        }
         tabs = next; selected = null; item = null; previous = null; title = null
+        lastIndex = Int.MIN_VALUE; lastModelCheckAt = Long.MIN_VALUE
         attempted = XhsNativeBindings.ready
         if (next == null || !attempted) return
         runCatching {
@@ -35,6 +42,13 @@ internal class XhsTopChannel {
         return runCatching {
             val index = selected?.invoke(view) as? Int ?: return null
             if (index < 0) return null
+            val now = SystemClock.uptimeMillis()
+            if (index == lastIndex && title != null && lastModelCheckAt != Long.MIN_VALUE &&
+                now - lastModelCheckAt < 250L) {
+                return title
+            }
+            lastIndex = index
+            lastModelCheckAt = now
             val model = item?.invoke(view, index) ?: return null
             if (model !== previous) {
                 title = (XhsNativeBindings.field("channelTitle")?.get(model) as? String)?.trim()?.takeIf(String::isNotEmpty)

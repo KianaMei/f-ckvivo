@@ -64,10 +64,15 @@ internal object XhsVideoViewport {
         private var listening = false
         private val visible = Rect()
         private val buttons = XhsVideoButtons()
-        private val constraints = mapOf("topToTop" to 0, "topToBottom" to -1,
-            "bottomToTop" to -1, "bottomToBottom" to 0,
-            "topMargin" to 0, "bottomMargin" to 0)
-        private data class Accessors(val constraints: Map<String, java.lang.reflect.Field>, val bias: java.lang.reflect.Field)
+        private class Accessors(
+            val topToTop: java.lang.reflect.Field,
+            val topToBottom: java.lang.reflect.Field,
+            val bottomToTop: java.lang.reflect.Field,
+            val bottomToBottom: java.lang.reflect.Field,
+            val topMargin: java.lang.reflect.Field,
+            val bottomMargin: java.lang.reflect.Field,
+            val bias: java.lang.reflect.Field,
+        )
         private val fields = HashMap<Class<*>, Accessors>()
         private val layoutListener = ViewTreeObserver.OnGlobalLayoutListener { structureDirty = true }
         fun start() {
@@ -151,23 +156,39 @@ internal object XhsVideoViewport {
             return runCatching {
                 val type = params.javaClass
                 val handles = fields.getOrPut(type) {
-                    Accessors(constraints.keys.associateWith(type::getField), type.getField("verticalBias"))
+                    Accessors(
+                        type.getField("topToTop"),
+                        type.getField("topToBottom"),
+                        type.getField("bottomToTop"),
+                        type.getField("bottomToBottom"),
+                        type.getField("topMargin"),
+                        type.getField("bottomMargin"),
+                        type.getField("verticalBias"),
+                    )
                 }
-                val accessors = handles.constraints
-                val verticalBias = handles.bias
-                if (params.height == height && constraints.all { (key, value) ->
-                        accessors.getValue(key).getInt(params) == value } &&
-                    verticalBias.getFloat(params) == 0f) return true
+                if (params.height == height &&
+                    handles.topToTop.getInt(params) == 0 &&
+                    handles.topToBottom.getInt(params) == -1 &&
+                    handles.bottomToTop.getInt(params) == -1 &&
+                    handles.bottomToBottom.getInt(params) == 0 &&
+                    handles.topMargin.getInt(params) == 0 &&
+                    handles.bottomMargin.getInt(params) == 0 &&
+                    handles.bias.getFloat(params) == 0f) return true
                 if (!originals.containsKey(view)) {
                     originals[view] = type.getConstructor(ViewGroup.LayoutParams::class.java)
                         .newInstance(params) as ViewGroup.LayoutParams
                 }
-                for ((key, value) in constraints) accessors.getValue(key).setInt(params, value)
+                handles.topToTop.setInt(params, 0)
+                handles.topToBottom.setInt(params, -1)
+                handles.bottomToTop.setInt(params, -1)
+                handles.bottomToBottom.setInt(params, 0)
+                handles.topMargin.setInt(params, 0)
+                handles.bottomMargin.setInt(params, 0)
                 // Native split-layer constraints can retain the old bottom
                 // boundary during layout. Fixed full-screen height plus the
                 // default .5 bias put this layer at -103..2553 on a 2656px
                 // screen. Anchor overflow to the top, never center it upward.
-                verticalBias.setFloat(params, 0f)
+                handles.bias.setFloat(params, 0f)
                 params.height = height
                 view.layoutParams = params
                 true

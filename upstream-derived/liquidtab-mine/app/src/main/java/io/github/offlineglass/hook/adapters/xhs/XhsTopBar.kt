@@ -182,10 +182,18 @@ internal object XhsTopBar {
         val excluded = LinkedHashSet<View>()
         private val backdrop = XhsBackdropScene(root, excluded) { scanDirty = true }
         private val selectedTab = runCatching { nativeTabs.javaClass.getMethod("getSelectedTabPosition") }.getOrNull()
+        private var tabBarClass: Class<*>? = null
+        private var tabBarHomeGetter: java.lang.reflect.Method? = null
         private var homeTab: View? = null
         private val headerChrome = XhsHeaderChrome(nativeTabs)
         private val marketBackdrop = XhsMarketBackdrop(nativeTabs)
         private var clearedChrome: View? = null
+        private val keepPanels = LinkedHashSet<View>()
+        private var cachedPanelCategory: View? = null
+        private var cachedPanelBody: ViewGroup? = null
+        private var cachedPanelRecycler: View? = null
+        private var cachedPanelSetMaxHeightClass: Class<*>? = null
+        private var cachedPanelSetMaxHeight: java.lang.reflect.Method? = null
         val position = IntArray(2)
         val rootPosition = IntArray(2)
         var config = GlassConfig()
@@ -230,6 +238,7 @@ internal object XhsTopBar {
             }.also { tabInk.addView(it, LinearLayout.LayoutParams(0, -1)) }
         }
         val controls = XhsTopBarRow(activity, left, tabInk, channel, right, labels)
+        private val topTargets = arrayOf<View>(left, tabInk, channel, right)
         val topHosts = ArrayList<GlassHostLayout>()
         val viewport = XhsTopViewport()
         private val refreshIndicator = XhsRefreshIndicator()
@@ -336,9 +345,16 @@ internal object XhsTopBar {
             val nativeBar = XhsTopBinding.find(root) {
                 it.javaClass.name == "com.xingin.xhs.homepage.tabbar.TabBarView"
             }
-            homeTab = nativeBar?.let { bar -> runCatching {
-                bar.javaClass.getDeclaredMethod("getIndexHome").apply { isAccessible = true }.invoke(bar) as? View
-            }.getOrNull() }
+            homeTab = nativeBar?.let { bar ->
+                val barType = bar.javaClass
+                if (tabBarClass !== barType) {
+                    tabBarClass = barType
+                    tabBarHomeGetter = runCatching {
+                        barType.getDeclaredMethod("getIndexHome").apply { isAccessible = true }
+                    }.getOrNull()
+                }
+                runCatching { tabBarHomeGetter?.invoke(bar) as? View }.getOrNull()
+            }
             clearedChrome = (channelRow?.parent as? View)?.takeIf {
                 it.javaClass.name == "com.google.android.material.appbar.AppBarLayout"
             }
@@ -456,7 +472,7 @@ internal object XhsTopBar {
             }
             overlay.translationY = -(top + barH + dp(16)) * sidebarProgress
             headerBottom = top + barH + dp(10)
-            XhsTopNotifications.update(root, headerBottom)
+            XhsTopNotifications.update(root, headerBottom, rootPosition[1])
             val lp = controls.layoutParams as FrameLayout.LayoutParams
             if (lp.topMargin != top) {
                 lp.topMargin = top
@@ -475,14 +491,16 @@ internal object XhsTopBar {
             controls.showSearch(!searchAtBottom)
             controls.update(channelWidth, selection, color, activity.hasWindowFocus())
             topHosts[1].updateAdapterSlotCount(3, selection)
-            listOf(left, tabInk, channel, right).forEachIndexed { index, target ->
-                if (target.width > 0) place(topHosts[if(index == 3) 3 else index], controls.left + target.left, top, target.width, barH)
+            val controlsLeft = controls.left
+            for (index in 0 until topTargets.size) {
+                val target = topTargets[index]
+                if (target.width > 0) place(topHosts[index], controlsLeft + target.left, top, target.width, barH)
             }
             hide(nativeTabs); hide(menuSource); hide(searchSource); hide(hotSearchSource)
-            headerChrome.suppress { view, decorative -> hide(view, decorative) }
+            headerChrome.suppress(forceRescan = scanned) { view, decorative -> hide(view, decorative) }
             clear(clearedChrome)
             viewport.update(headerBottom)
-            refreshIndicator.update(root, headerBottom)
+            refreshIndicator.update(root, headerBottom, rootPosition[1])
             // Native expand target remains attached and clickable; collapse only its channel row.
             channelRow?.let { row ->
                 heights.getOrPut(row) { row.layoutParams.height }
@@ -513,17 +531,29 @@ internal object XhsTopBar {
             }
         }
         fun updatePanels() {
-            val keep = LinkedHashSet<View>()
-            if (discovery) panel?.takeIf { it.isShown }?.let { category ->
-                val body = XhsTopBinding.find(category) {
-                    it is ViewGroup && it.javaClass.simpleName == "MaxHeightFrameLayout"
-                } as? ViewGroup ?: return@let
-                val recycler = XhsTopBinding.find(body) { view ->
-                    generateSequence(view.javaClass as Class<*>?) { it.superclass }
-                        .any { it.name == "androidx.recyclerview.widget.RecyclerView" }
-                } ?: return@let
+            val activeCategory = if (discovery) panel?.takeIf { it.isShown } else null
+            if (activeCategory == null) {
+                if (surfaces.isNotEmpty()) {
+                    for (host in surfaces.values) if (host.visibility != View.GONE) host.visibility = View.GONE
+                }
+                return
+            }
+            keepPanels.clear()
+            activeCategory.let { category ->
+                if (cachedPanelCategory !== category || cachedPanelBody?.isAttachedToWindow != true ||
+                    cachedPanelRecycler?.isAttachedToWindow != true) {
+                    cachedPanelCategory = category
+                    cachedPanelBody = XhsTopBinding.find(category) {
+                        it is ViewGroup && it.javaClass.simpleName == "MaxHeightFrameLayout"
+                    } as? ViewGroup
+                    cachedPanelRecycler = cachedPanelBody?.let { body ->
+                        XhsTopBinding.find(body) { view -> XhsTopBinding.isRecycler(view) }
+                    }
+                }
+                val body = cachedPanelBody ?: return@let
+                val recycler = cachedPanelRecycler ?: return@let
                 if (channelMotion.running && surfaces.containsKey(body)) {
-                    keep.add(body)
+                    keepPanels.add(body)
                     return@let
                 }
                 mountChannelContent(body, recycler)
@@ -566,8 +596,12 @@ internal object XhsTopBar {
                     val capDp = (capped / d).toInt()
                     val appliedPx = (capDp * d).toInt()
                     if (field.getInt(body) != appliedPx) {
-                        body.javaClass.getMethod("setMaxHeight", Int::class.javaPrimitiveType)
-                            .invoke(body, capDp)
+                        val bodyType = body.javaClass
+                        if (cachedPanelSetMaxHeightClass !== bodyType) {
+                            cachedPanelSetMaxHeightClass = bodyType
+                            cachedPanelSetMaxHeight = bodyType.getMethod("setMaxHeight", Int::class.javaPrimitiveType)
+                        }
+                        cachedPanelSetMaxHeight?.invoke(body, capDp)
                     }
                 }.onFailure { android.util.Log.w("LiquidTabXhsTop", "native panel height contract unavailable", it) }
                 clipping.getOrPut(body) { body.clipChildren to body.clipToPadding }
@@ -585,11 +619,14 @@ internal object XhsTopBar {
                     parent.getLocationInWindow(rootPosition); body.getLocationInWindow(position)
                     place(host, position[0] - rootPosition[0] + dp(10), position[1] - rootPosition[1],
                         (body.width - dp(20)).coerceAtLeast(1), minOf(body.height, maxHeight) + dp(8))
-                    keep.add(body)
+                    keepPanels.add(body)
                     channelMotion.bind(category, host)
                 }
             }
-            surfaces.forEach { (view, host) -> host.visibility = if (view in keep) View.VISIBLE else View.GONE }
+            surfaces.forEach { (view, host) ->
+                val wanted = if (view in keepPanels) View.VISIBLE else View.GONE
+                if (host.visibility != wanted) host.visibility = wanted
+            }
             root.getLocationInWindow(rootPosition)
         }
         fun restoreNative() {
@@ -624,6 +661,9 @@ internal object XhsTopBar {
             offsets.forEach { (v, y) -> v.translationY = y }; offsets.clear()
             clipping.forEach { (v, state) -> v.clipChildren = state.first; v.clipToPadding = state.second }; clipping.clear()
             surfaces.values.forEach { it.visibility = View.GONE }
+            cachedPanelCategory = null
+            cachedPanelBody = null
+            cachedPanelRecycler = null
             excluded.clear()
             backdrop.reset()
         }

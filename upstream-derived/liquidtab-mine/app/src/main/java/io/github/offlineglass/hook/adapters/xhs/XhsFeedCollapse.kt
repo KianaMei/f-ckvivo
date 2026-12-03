@@ -1,5 +1,7 @@
 package io.github.offlineglass.hook.adapters.xhs
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.ContextWrapper
@@ -26,21 +28,22 @@ internal class XhsFeedCollapse(private val renderer: XhsNavigationRenderer, init
         (context as? ContextWrapper)?.baseContext?.takeUnless { it === context }
     }.take(12).filterIsInstance<Activity>().firstOrNull()?.taskId?.takeIf { it >= 0 }
     private var host: GlassHostLayout? = initialHost
-    private var page = -1
     private var feed: View? = null
     private var trackingGesture = false
     private var downX = 0f
+    private var downLocalX = 0f
+    private var downLocalY = 0f
     private var touchSlop = ViewConfiguration.get(initialHost.context).scaledTouchSlop
     private var directionOrigin = 0f
     private var previousY = 0f
     private var vertical = false
-    private var target = initialHost.config.feedScrollCollapse && taskId?.let(collapsedTasks::get) == true
-    private var progress = if (target) 1f else 0f
+    private val state = XhsFeedCollapseState(
+        initialHost.config.feedScrollCollapse && taskId?.let(collapsedTasks::get) == true,
+    )
     private var animation: ValueAnimator? = null
-    private var compactTouch = false
-    private var compactDownX = 0f
-    private var compactDownY = 0f
+    private var animatingTarget = false
     private val bounds = Rect()
+    private val rootLocation = IntArray(2)
     private var cachedBase: AdapterBarLayout? = null
     private var cachedLayout: AdapterBarLayout? = null
     private var cachedWidth = 0
@@ -49,29 +52,46 @@ internal class XhsFeedCollapse(private val renderer: XhsNavigationRenderer, init
 
     fun update(view: View, enabled: Boolean, selected: Int) {
         val bar = view as? GlassHostLayout ?: return
-        if (!bar.config.feedScrollCollapse) {
-            detach()
-            return
-        }
-        if (!enabled) {
-            pauseInput()
-            return
-        }
         if (host !== bar) {
             host = bar
             touchSlop = ViewConfiguration.get(bar.context).scaledTouchSlop
         }
-        if (page != selected) {
-            pauseInput()
-            page = selected
+        val animationMatchesTarget = animation?.isRunning == true && animatingTarget == state.isTargetCollapsed
+        val result = state.onPreDraw(
+            bar.config.feedScrollCollapse,
+            enabled,
+            selected,
+            bar.hasWindowFocus(),
+            bar.isShown,
+            XhsSidebar.progress(bar) == 0f,
+            bar.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) != true,
+            bar.width > 0 && bar.height > 0,
+            animationMatchesTarget,
+        )
+        if (!bar.config.feedScrollCollapse) {
+            pauseScrollObservation()
+            cancelAnimation()
+            taskId?.let(collapsedTasks::remove)
+            cachedLayout = null
+            host = null
+            if (result.motion == XhsFeedCollapseState.MotionAction.SNAP_EXPAND) {
+                bar.refreshAnimatedBarGeometry()
+            }
+            return
         }
-        if (selected in 0..1 && view.hasWindowFocus() && view.isShown && XhsSidebar.progress(view) == 0f &&
-            view.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) != true) {
+        if (result.clearTaskCollapse) {
+            taskId?.let(collapsedTasks::remove)
+        }
+        if (result.observeScroll) {
             if (owners[bar.rootView]?.get() !== this) owners[bar.rootView] = WeakReference(this)
-        } else pauseInput()
+        } else {
+            pauseScrollObservation()
+        }
+        applyMotion(bar, result.motion)
     }
 
     fun layout(base: AdapterBarLayout?, width: Int, height: Int): AdapterBarLayout? {
+        val progress = state.progress()
         if (progress <= 0f || width <= height || height <= 0) return base
         val bar = host ?: return base
         val metrics = bar.resources.displayMetrics
@@ -107,31 +127,77 @@ internal class XhsFeedCollapse(private val renderer: XhsNavigationRenderer, init
             EdgeNavigationCollapse.selectedWidth(layout, innerWidth / width, inset)
     }
 
-    private fun move(collapsed: Boolean) {
-        val bar = host ?: return
-        if (target == collapsed) return
-        target = collapsed
-        taskId?.let { id ->
-            if (collapsed) collapsedTasks[id] = true else collapsedTasks.remove(id)
+    private fun applyMotion(bar: GlassHostLayout?, motion: XhsFeedCollapseState.MotionAction) {
+        when (motion) {
+            XhsFeedCollapseState.MotionAction.NONE -> return
+            XhsFeedCollapseState.MotionAction.ANIMATE_COLLAPSE -> {
+                taskId?.let { collapsedTasks[it] = true }
+                if (bar != null) animateTo(bar, collapsed = true)
+            }
+            XhsFeedCollapseState.MotionAction.ANIMATE_EXPAND -> {
+                taskId?.let(collapsedTasks::remove)
+                if (bar != null) animateTo(bar, collapsed = false)
+            }
+            XhsFeedCollapseState.MotionAction.SNAP_EXPAND -> {
+                taskId?.let(collapsedTasks::remove)
+                cancelAnimation()
+                cachedLayout = null
+                bar?.refreshAnimatedBarGeometry()
+            }
         }
-        animation?.cancel()
-        animation = EdgeNavigationCollapse.animatePanels(progress, if (collapsed) 1f else 0f) { next ->
-            if (progress != next) {
-                progress = next
+    }
+
+    private fun animateTo(bar: GlassHostLayout, collapsed: Boolean) {
+        if (animation?.isRunning == true && animatingTarget == collapsed) return
+        cancelAnimation()
+        animatingTarget = collapsed
+        val end = if (collapsed) 1f else 0f
+        val animator = EdgeNavigationCollapse.animatePanels(state.progress(), end) { next ->
+            if (state.setProgress(next)) {
                 bar.refreshAnimatedBarGeometry()
             }
-        }.also { it.start() }
+        }
+        animator.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(anim: Animator) {
+                if (animation === anim) animation = null
+            }
+
+            override fun onAnimationCancel(anim: Animator) {
+                if (animation === anim) animation = null
+            }
+        })
+        animation = animator
+        animator.start()
     }
+
+    private fun cancelAnimation() {
+        val current = animation
+        animation = null
+        current?.cancel()
+    }
+
+    private fun canAnimate(bar: GlassHostLayout?): Boolean =
+        bar != null && bar.isAttachedToWindow && bar.isShown && bar.hasWindowFocus() &&
+            bar.width > 0 && bar.height > 0
 
     private fun observe(event: MotionEvent) {
         val bar = host ?: return
+        if (!state.isScrollObserving || !XhsFeedCollapseState.isCollapsiblePage(state.page())) {
+            pauseScrollObservation()
+            return
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 feed = null
                 vertical = false
-                trackingGesture = !bar.getGlobalVisibleRect(bounds) || event.rawY < bounds.top
+                bar.rootView.getLocationOnScreen(rootLocation)
+                val localX = event.rawX - rootLocation[0]
+                val localY = event.rawY - rootLocation[1]
+                trackingGesture = !bar.getGlobalVisibleRect(bounds) || localY < bounds.top
                 if (!trackingGesture) return
                 downX = event.rawX
+                downLocalX = localX
+                downLocalY = localY
                 directionOrigin = event.rawY
                 previousY = event.rawY
             }
@@ -150,7 +216,7 @@ internal class XhsFeedCollapse(private val renderer: XhsNavigationRenderer, init
                 previousY = y
                 if (abs(y - directionOrigin) < slop * 2) return
                 if (!vertical) {
-                    feed = findFeed(bar.rootView, downX.toInt(), directionOrigin.toInt())
+                    feed = findFeed(bar.rootView, downLocalX.toInt(), downLocalY.toInt())
                     vertical = true
                 }
                 val source = feed?.takeIf { it.isAttachedToWindow && it.isShown }
@@ -158,8 +224,9 @@ internal class XhsFeedCollapse(private val renderer: XhsNavigationRenderer, init
                     trackingGesture = false
                     return
                 }
-                if (y > directionOrigin) move(false)
-                else if (!target && source.canScrollVertically(1)) move(true)
+                val scrollDown = y < directionOrigin
+                val action = state.onFeedScroll(scrollDown, source.canScrollVertically(1))
+                applyMotion(bar, action)
                 directionOrigin = y
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
@@ -188,47 +255,66 @@ internal class XhsFeedCollapse(private val renderer: XhsNavigationRenderer, init
     }
 
     fun intercept(view: View, event: MotionEvent): Boolean? {
+        val bar = view as? GlassHostLayout
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            val layout = (view as? GlassHostLayout)?.animatedNavigationLayout()
-            compactTouch = progress > 0f && layout != null &&
+            val layout = bar?.animatedNavigationLayout()
+            val insideCompact = layout != null &&
                 EdgeNavigationCollapse.containsMain(layout, view.height, event.x, event.y)
-            compactDownX = event.x
-            compactDownY = event.y
+            val active = state.onCompactTouchDown(event.x, event.y, insideCompact)
+            if (active && bar != null && host !== bar) {
+                host = bar
+                touchSlop = ViewConfiguration.get(bar.context).scaledTouchSlop
+            }
         }
-        if (!compactTouch) return null
+        if (!state.isCompactTouchActive) return null
         when (event.actionMasked) {
             MotionEvent.ACTION_UP -> {
-                compactTouch = false
-                if (abs(event.x - compactDownX) <= touchSlop &&
-                    abs(event.y - compactDownY) <= touchSlop) move(false)
+                val layout = bar?.animatedNavigationLayout()
+                val insideCompact = layout != null &&
+                    EdgeNavigationCollapse.containsMain(layout, view.height, event.x, event.y)
+                val targetBar = bar ?: host
+                val action = state.onCompactTouchUp(
+                    event.x, event.y, touchSlop.toFloat(), insideCompact, canAnimate(targetBar),
+                )
+                applyMotion(targetBar, action)
             }
-            MotionEvent.ACTION_CANCEL -> compactTouch = false
+            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> state.onCompactTouchCancel()
         }
         return true
     }
 
-    fun pauseInput() {
+    fun onTabSwitched(index: Int) {
+        pauseScrollObservation()
+        val bar = host
+        if (!XhsFeedCollapseState.isCollapsiblePage(index)) {
+            taskId?.let(collapsedTasks::remove)
+        }
+        val action = state.onTabSwitched(index, canAnimate(bar))
+        applyMotion(bar, action)
+    }
+
+    fun onWindowFocusLost() {
+        pauseScrollObservation()
+        state.onWindowFocusLost()
+    }
+
+    private fun pauseScrollObservation() {
         host?.rootView?.let { if (owners[it]?.get() === this) owners.remove(it) }
         feed = null
         trackingGesture = false
-        compactTouch = false
+        vertical = false
     }
 
     fun detach(reset: Boolean = true) {
         val oldHost = host
-        pauseInput()
-        animation?.cancel()
-        animation = null
+        pauseScrollObservation()
+        cancelAnimation()
         host = null
-        page = -1
         if (reset) {
             taskId?.let(collapsedTasks::remove)
-            target = false
         }
         cachedLayout = null
-        val settled = if (target) 1f else 0f
-        if (progress != settled) {
-            progress = settled
+        if (state.detach(reset)) {
             oldHost?.refreshAnimatedBarGeometry()
         }
     }

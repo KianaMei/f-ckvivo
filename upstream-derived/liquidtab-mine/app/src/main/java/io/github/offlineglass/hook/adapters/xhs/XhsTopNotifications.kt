@@ -44,9 +44,11 @@ internal object XhsTopNotifications {
             })
         }.onFailure { android.util.Log.w("LiquidTabXhsTop", "native notification positioning unavailable", it) }
     }
-    fun update(root: View, bottom: Int) {
-        root.getLocationInWindow(position)
-        boundaries[root] = bottom + position[1]
+    fun update(root: View, bottom: Int, knownRootTop: Int? = null) {
+        val rootTop = knownRootTop ?: run { root.getLocationInWindow(position); position[1] }
+        val boundary = bottom + rootTop
+        if (boundaries[root] != boundary) boundaries[root] = boundary
+        if (records.isEmpty()) return
         records.forEach { (view, record) -> apply(view, record) }
     }
     fun restore(root: View) {

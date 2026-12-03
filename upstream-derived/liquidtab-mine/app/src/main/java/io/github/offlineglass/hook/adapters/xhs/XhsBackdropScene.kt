@@ -15,18 +15,26 @@ internal class XhsBackdropScene(private val root: ViewGroup, private val exclude
     private var failed = false
     private var released = false
     private val graph = XhsSceneGraph(object : XhsSceneGraph.Access<View> {
-        override fun count(view: View) = (view as? ViewGroup)?.childCount ?: 0
+        // Feed RecyclerViews never host top-bar overlays or excluded header chrome.
+        // Treating them as opaque leaves avoids tracking hundreds of recycled card
+        // views and stops scroll-time attach/detach from dirtying the whole scene.
+        override fun count(view: View) =
+            if (view is ViewGroup && !XhsTopBinding.isRecycler(view)) view.childCount else 0
         override fun child(view: View, index: Int): View = (view as ViewGroup).getChildAt(index)
         override fun blocked(view: View) = view in excluded || view is GlassHostLayout || view is AdapterOwnedOverlay
         override fun visible(view: View) = view.visibility == View.VISIBLE && view.alpha > .001f
-        override fun watch(view: View) { if (view is ViewGroup) owners[view] = WeakReference(this@XhsBackdropScene) }
+        override fun watch(view: View) {
+            if (view is ViewGroup && !XhsTopBinding.isRecycler(view)) owners[view] = WeakReference(this@XhsBackdropScene)
+        }
     })
     fun changed(view: View) { graph.changed(view) }
     private fun structuralChange(view: View) { graph.changed(view); structureChanged() }
     fun reset() { content = null; failed = false; graph.reset(null) }
     fun views(): List<View> {
         if (released || failed || !observeStructure()) return emptyList()
-        val next = root.findViewById<ViewGroup>(android.R.id.content) ?: root
+        val cached = content
+        val next = if (cached != null && cached.isAttachedToWindow && cached.rootView === root) cached
+            else (root.findViewById<ViewGroup>(android.R.id.content) ?: root)
         if (next !== content) { content = next; graph.reset(next) }
         return runCatching { graph.scene() }.getOrElse {
             failed = true
@@ -39,6 +47,7 @@ internal class XhsBackdropScene(private val root: ViewGroup, private val exclude
         owners.entries.removeAll { it.value.get() == null || it.value.get() === this }
     }
     companion object {
+        private val mainLooper = android.os.Looper.getMainLooper()
         private val owners = WeakHashMap<ViewGroup, WeakReference<XhsBackdropScene>>()
         private var observed: Boolean? = null
         private fun observeStructure(): Boolean {
@@ -61,6 +70,7 @@ internal class XhsBackdropScene(private val root: ViewGroup, private val exclude
                     val method = ViewGroup::class.java.getDeclaredMethod(name, *parameters)
                     handles += XposedBridge.hookMethod(method, object : XC_MethodHook() {
                         override fun afterHookedMethod(param: MethodHookParam) {
+                            if (owners.isEmpty() || android.os.Looper.myLooper() !== mainLooper) return
                             val view = param.thisObject as? ViewGroup ?: return
                             owners[view]?.get()?.structuralChange(view)
                         }

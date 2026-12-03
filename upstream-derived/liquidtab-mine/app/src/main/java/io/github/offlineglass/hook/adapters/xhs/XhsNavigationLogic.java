@@ -41,6 +41,30 @@ public final class XhsNavigationLogic {
         return Math.max(0, Math.min(255, Math.round((1f - clamped) * 255f)));
     }
 
+    /** Zero-allocation match for trimmed badge counts such as "1", "42", "99+". */
+    public static boolean isBadgeCountText(CharSequence raw) {
+        if (raw == null) return false;
+        int len = raw.length();
+        int start = 0;
+        while (start < len && raw.charAt(start) <= ' ') start++;
+        int end = len;
+        while (end > start && raw.charAt(end - 1) <= ' ') end--;
+        int trimmed = end - start;
+        if (trimmed <= 0 || trimmed > 4) return false;
+        if (raw.charAt(end - 1) == '+') {
+            end--;
+            trimmed--;
+            if (trimmed <= 0 || trimmed > 3) return false;
+        } else if (trimmed > 3) {
+            return false;
+        }
+        for (int i = start; i < end; i++) {
+            char ch = raw.charAt(i);
+            if (ch < '0' || ch > '9') return false;
+        }
+        return true;
+    }
+
     /** Normalize native badge text; returns null when zero or blank. */
     public static String normalizeBadgeText(CharSequence raw) {
         if (raw == null) return null;

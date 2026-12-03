@@ -16,12 +16,17 @@ internal object XhsTopMaterial {
     fun create(context: Context, config: GlassConfig, scene: ViewGroup, backdrop: XhsBackdropScene,
                slots: Int = 1, panel: Boolean = false, panelCorners: Float = 14f,
                selected: () -> Int = { 0 }, onSelect: ((Int) -> Boolean)? = null): GlassHostLayout {
+        var cachedContent: View? = null
         val state = object : AppNavigationState {
             override val allowsSoftwareBackdropCapture = false
             override val backdropSceneViewsAreDescendants = true
             // DecorView.parent is ViewRootImpl, not ViewGroup. The shared renderer
             // requires a real parent container to record the explicit descendant scene.
-            override fun resolveBackdropScene(host: View): View = scene.findViewById<View>(android.R.id.content) ?: scene
+            override fun resolveBackdropScene(host: View): View {
+                val existing = cachedContent
+                if (existing != null && existing.isAttachedToWindow && existing.rootView === scene) return existing
+                return (scene.findViewById<View>(android.R.id.content) ?: scene).also { cachedContent = it }
+            }
             override fun backdropSceneViews(content: ViewGroup, hostIndex: Int): List<View> {
                 return backdrop.views()
             }

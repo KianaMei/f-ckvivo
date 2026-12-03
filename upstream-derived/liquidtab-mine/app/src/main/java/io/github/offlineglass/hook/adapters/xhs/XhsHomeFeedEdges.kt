@@ -61,7 +61,10 @@ internal object XhsHomeFeedEdges {
 
     private class Binding(recycler: Class<*>, private val staggered: Class<*>,
         private val params: Class<*>, config: GlassConfig?) {
-        private data class Scope(val root: WeakReference<View>, val insideHome: Boolean, val insideNearby: Boolean)
+        private class Scope(val root: WeakReference<View>, val insideHome: Boolean, val insideNearby: Boolean) {
+            var lastManager: WeakReference<Any>? = null
+            var twoColumnVertical: Boolean = false
+        }
         private val scopes = WeakHashMap<ViewGroup, Scope>()
         private val tracked = WeakHashMap<ViewGroup, Unit>()
         private val layoutManager = recycler.getMethod("getLayoutManager")
@@ -89,6 +92,7 @@ internal object XhsHomeFeedEdges {
         }
 
         fun trim(feed: ViewGroup, item: View, offsets: Rect, nearby: Boolean) {
+            if (!enabled && tracked.containsKey(feed)) return
             if (!nearby && feed.javaClass.name != DISCOVERY_FEED && feed.javaClass.name != FOLLOW_FEED) return
             val scope = scopeOf(feed)
             if (!scope.insideHome || (nearby && !scope.insideNearby)) return
@@ -97,7 +101,12 @@ internal object XhsHomeFeedEdges {
             val layout = item.layoutParams
             if (!params.isInstance(layout)) return
             val manager = layoutManager.invoke(feed) ?: return
-            if (!staggered.isInstance(manager) || orientation.invoke(manager) != 1 || spanCount.invoke(manager) != 2) return
+            if (scope.lastManager?.get() !== manager) {
+                scope.lastManager = WeakReference(manager)
+                scope.twoColumnVertical = staggered.isInstance(manager) &&
+                    orientation.invoke(manager) == 1 && spanCount.invoke(manager) == 2
+            }
+            if (!scope.twoColumnVertical) return
             if (fullSpan.invoke(layout) == true) {
                 offsets.left = offsets.left.coerceAtMost(0)
                 offsets.right = offsets.right.coerceAtMost(0)

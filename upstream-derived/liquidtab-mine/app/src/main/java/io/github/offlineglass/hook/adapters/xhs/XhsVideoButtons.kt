@@ -25,6 +25,7 @@ internal class XhsVideoButtons {
     private var boundPlayer: View? = null
     private var boundBars = emptyList<View>()
     private val backdrop = XhsVideoBackdrop()
+    private val singleSource = ArrayList<View>(1)
     private val foregrounds = LinkedHashMap<View, WhiteForeground>()
     private val dividers = LinkedHashMap<View, Float>()
     private var overlayRoot: View? = null
@@ -62,7 +63,13 @@ internal class XhsVideoButtons {
         val dark = XhsTopTheme.dark(root.context, config.themeMode)
         val fill = config.surfaceTintColor(dark)
         val sourceColor = underlay ?: (fill or Color.BLACK)
-        if (config.solidBarEnabled) backdrop.release() else backdrop.bind(listOf(source))
+        if (config.solidBarEnabled) backdrop.release() else {
+            if (singleSource.size != 1 || singleSource[0] !== source) {
+                singleSource.clear()
+                singleSource.add(source)
+            }
+            backdrop.bind(singleSource)
+        }
         material.bind(backdrop.prepare(root), config, true, backdrop.consumeContentUpdate(), fill, dark, sourceColor)
         if (button.background !== material) button.background = material
         updateShadow(config)
@@ -78,7 +85,10 @@ internal class XhsVideoButtons {
             root.overlay.add(shadowOverlay)
         }
         shadowOverlay.setBounds(0, 0, root.width, root.height)
-        if (boundPlayer !== player || boundBars != bars || scanAt == 0L || now - scanAt >= 500L) {
+        val needsRescan = boundPlayer !== player || boundBars != bars || scanAt == 0L ||
+            (skins.isNotEmpty() && skins.keys.any { !it.isAttachedToWindow }) ||
+            now - scanAt >= if (skins.isEmpty()) 500L else 1200L
+        if (needsRescan) {
             boundPlayer = player
             if (boundBars != bars) boundBars = bars.toList()
             scanAt = now
@@ -170,6 +180,7 @@ internal class XhsVideoButtons {
         dividers.forEach { (view, alpha) -> view.alpha = alpha }; dividers.clear()
         overlayRoot?.overlay?.remove(shadowOverlay); overlayRoot = null
         shadowState = Long.MIN_VALUE; shadowConfig = null
+        singleSource.clear()
         backdrop.release()
     }
     private class WhiteForeground(private val view: View) {
@@ -424,8 +435,17 @@ internal class XhsVideoButtons {
         @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
     }
     companion object {
+        private var cachedCommentLayoutRes: java.lang.ref.WeakReference<android.content.res.Resources>? = null
+        private var cachedCommentLayoutId = 0
+
         fun commentLayout(host: View): ViewGroup? {
-            val id = host.resources.getIdentifier("commentLayout", "id", host.context.packageName)
+            val res = host.resources
+            val id = if (cachedCommentLayoutRes?.get() === res) cachedCommentLayoutId else {
+                res.getIdentifier("commentLayout", "id", host.context.packageName).also {
+                    cachedCommentLayoutRes = java.lang.ref.WeakReference(res)
+                    cachedCommentLayoutId = it
+                }
+            }
             return if (id != 0) host.findViewById<View>(id) as? ViewGroup else null
         }
 

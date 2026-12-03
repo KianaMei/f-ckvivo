@@ -11,8 +11,13 @@ import java.util.WeakHashMap
 
 /** Native XYSkinManager theme, independent of system uiMode and top chrome layout. */
 internal object XhsTopTheme {
+    private class CachedDark(var uiMode: Int, var epoch: Int, var checkedAt: Long, var dark: Boolean)
+    private val mainLooper = android.os.Looper.getMainLooper()
     private var contextSkin: java.lang.reflect.Method? = null
     private val roots = WeakHashMap<View, Boolean>()
+    private val darkCache = WeakHashMap<Context, CachedDark>()
+    @Volatile private var skinEpoch = 0
+    private const val DARK_CACHE_TTL_MS = 500L
     fun install(loader: ClassLoader) {
         runCatching {
             // BaseActivity keeps this public contract across obfuscation. Derive
@@ -29,6 +34,7 @@ internal object XhsTopTheme {
                     it.parameterTypes.contentEquals(arrayOf(skin))
             }) XposedBridge.hookMethod(method, object : XC_MethodHook() {
                 override fun afterHookedMethod(param: MethodHookParam) {
+                    skinEpoch++
                     roots.keys.toList().forEach { root ->
                         root.post { if (root.isAttachedToWindow) root.postInvalidateOnAnimation() }
                     }
@@ -51,7 +57,32 @@ internal object XhsTopTheme {
     fun dark(context: Context, themeMode: Int = GlassConfig.THEME_SYSTEM): Boolean = when (themeMode) {
         GlassConfig.THEME_LIGHT -> false
         GlassConfig.THEME_DARK -> true
-        else -> runCatching { (contextSkin?.invoke(null, context) as? Enum<*>)?.name?.let { it != "SKIN_THEME_LIGHT" } }.getOrNull()
-            ?: (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
+        else -> {
+            val uiMode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+            val onMain = android.os.Looper.myLooper() === mainLooper
+            val epoch = skinEpoch
+            val now = if (onMain) android.os.SystemClock.uptimeMillis() else 0L
+            if (onMain) {
+                val cached = darkCache[context]
+                if (cached != null && cached.uiMode == uiMode && cached.epoch == epoch &&
+                    now - cached.checkedAt < DARK_CACHE_TTL_MS) {
+                    return cached.dark
+                }
+            }
+            val resolved = runCatching { (contextSkin?.invoke(null, context) as? Enum<*>)?.name?.let { it != "SKIN_THEME_LIGHT" } }.getOrNull()
+                ?: (uiMode == Configuration.UI_MODE_NIGHT_YES)
+            if (onMain) {
+                val existing = darkCache[context]
+                if (existing != null) {
+                    existing.uiMode = uiMode
+                    existing.epoch = epoch
+                    existing.checkedAt = now
+                    existing.dark = resolved
+                } else {
+                    darkCache[context] = CachedDark(uiMode, epoch, now, resolved)
+                }
+            }
+            resolved
+        }
     }
 }

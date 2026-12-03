@@ -133,7 +133,6 @@ internal object XhsDetailGlass {
     )
     private const val NOTE_DETAIL = "com.xingin.matrix.notedetail.NoteDetailActivity"
     private val sessions = WeakHashMap<Activity, Session>()
-    private val paddingOwners = WeakHashMap<View, WeakReference<Session>>()
     private val artworkOwners = WeakHashMap<View, WeakReference<VerticalButtonSkin>>()
     private val observerOwners = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Session, Boolean>())
     private val observers = ArrayList<XC_MethodHook.Unhook>()
@@ -150,13 +149,8 @@ internal object XhsDetailGlass {
         })
         observers += XposedBridge.hookAllMethods(View::class.java, "invalidateDrawable", object : XC_MethodHook() {
             override fun afterHookedMethod(param: MethodHookParam) {
+                if (artworkOwners.isEmpty()) return
                 artworkOwners[param.thisObject as? View]?.get()?.invalidateSelf()
-            }
-        })
-        observers += XposedBridge.hookAllMethods(View::class.java, "setPadding", object : XC_MethodHook() {
-            override fun beforeHookedMethod(param: MethodHookParam) {
-                val owner = paddingOwners[param.thisObject as? View]?.get() ?: return
-                if (owner.extending && param.args.size == 4) param.args[3] = 0
             }
         })
     }
@@ -226,6 +220,15 @@ internal object XhsDetailGlass {
         private val isFinishing: Boolean get() = activityRef.get()?.isFinishing == true
         private val original = WeakHashMap<View, Drawable?>()
         private val originalClipping = WeakHashMap<ViewGroup, Triple<Boolean, Boolean, Boolean>>()
+        private val unclippedAncestors = ArrayList<ViewGroup>(12)
+        private val toolbarPos = IntArray(2)
+        private val rootPos = IntArray(2)
+        private var lastPaddingCorrectionMs = -1L
+        private val parentPaddingGuard = View.OnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+            if (extending && !isFinishing && view.paddingBottom != 0) {
+                view.setPadding(view.paddingLeft, view.paddingTop, view.paddingRight, 0)
+            }
+        }
         private var row: ViewGroup? = null
         private var comment: TextView? = null
         private var skin: DetailBackground? = null
@@ -291,8 +294,8 @@ internal object XhsDetailGlass {
                 lastCheck = now
                 update()
             }
-            updateViewport()
-            row?.let { allowShadowOverflow(it) }
+            val paddingFixed = updateViewport()
+            enforceShadowOverflow()
             compactButtons()
             buttonSkins.forEach { it.refresh(now) }
             if (buttonSkins.size == 3 && buttonSkins.all { it.isBound && it.hasGlyph }) {
@@ -310,6 +313,9 @@ internal object XhsDetailGlass {
             // Do not present its old native geometry in that transitional frame.
             if (row != null && row !== previousRow) {
                 root.postInvalidateOnAnimation()
+                false
+            } else if (paddingFixed && now != lastPaddingCorrectionMs) {
+                lastPaddingCorrectionMs = now
                 false
             } else true
         }
@@ -406,17 +412,27 @@ internal object XhsDetailGlass {
         private fun allowShadowOverflow(toolbar: ViewGroup) {
             // The native 56dp toolbar only leaves 4dp around a 48dp capsule,
             // so its ancestors must not clip the 10dp ambient shadow.
+            unclippedAncestors.clear()
             var container: ViewGroup? = toolbar
             while (container != null) {
                 if (!originalClipping.containsKey(container)) {
                     originalClipping[container] = Triple(
                         container.clipChildren, container.clipToPadding, container.clipToOutline)
                 }
+                unclippedAncestors.add(container)
                 if (container.clipChildren) container.clipChildren = false
                 if (container.clipToPadding) container.clipToPadding = false
                 if (container.clipToOutline) container.clipToOutline = false
                 if (container === root) break
                 container = container.parent as? ViewGroup
+            }
+        }
+        private fun enforceShadowOverflow() {
+            for (i in 0 until unclippedAncestors.size) {
+                val container = unclippedAncestors[i]
+                if (container.clipChildren) container.clipChildren = false
+                if (container.clipToPadding) container.clipToPadding = false
+                if (container.clipToOutline) container.clipToOutline = false
             }
         }
         private fun discoverViewport(toolbar: ViewGroup) {
@@ -438,7 +454,7 @@ internal object XhsDetailGlass {
                         viewportParent = view.parent as ViewGroup
                         parentPadding = viewportParent!!.paddingBottom
                         parentClip = viewportParent!!.clipToPadding
-                        paddingOwners[viewportParent!!] = WeakReference(this@Session)
+                        viewportParent!!.addOnLayoutChangeListener(parentPaddingGuard)
                     }
                     return
                 }
@@ -446,14 +462,20 @@ internal object XhsDetailGlass {
             }
             visit(root)
         }
-        private fun updateViewport() {
-            val list = viewport ?: return
-            val toolbar = row ?: return
-            val parent = viewportParent ?: return
+        private fun updateViewport(): Boolean {
+            val list = viewport ?: return false
+            val toolbar = row ?: return false
+            val parent = viewportParent ?: return false
             val keyboard = root.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true
             val extend = !keyboard && toolbar.isShown && list.isShown
             extending = extend
-            if (previousExtending == extend) return
+            if (previousExtending == extend) {
+                if (extend && parent.paddingBottom != 0) {
+                    parent.setPadding(parent.paddingLeft, parent.paddingTop, parent.paddingRight, 0)
+                    return true
+                }
+                return false
+            }
             previousExtending = extend
             val wantedParentPadding = if (extend) 0 else parentPadding
             if (parent.paddingBottom != wantedParentPadding)
@@ -464,6 +486,7 @@ internal object XhsDetailGlass {
             if (list.paddingBottom != wantedPadding)
                 list.setPadding(list.paddingLeft, list.paddingTop, list.paddingRight, wantedPadding)
             list.clipToPadding = if (extend) false else viewportClip
+            return false
         }
         private fun findComment(view: View): TextView? {
             if (!view.isShown) return null
@@ -510,19 +533,18 @@ internal object XhsDetailGlass {
                 toolbar.translationY = originalRowTranslation
                 return
             }
-            val position = IntArray(2)
-            val rootPosition = IntArray(2)
-            toolbar.getLocationOnScreen(position)
-            root.getLocationOnScreen(rootPosition)
+            toolbar.getLocationOnScreen(toolbarPos)
+            root.getLocationOnScreen(rootPos)
             val gap = globalGlassBottomGapPx(toolbar) * if (latestConfig.classicNavigation) 2 else 1
-            val target = rootPosition[1] + root.height - gap
-            val translation = target - (position[1] - toolbar.translationY + capsuleBottom)
+            val target = rootPos[1] + root.height - gap
+            val translation = target - (toolbarPos[1] - toolbar.translationY + capsuleBottom)
             if (kotlin.math.abs(toolbar.translationY - translation) > 0.5f)
                 toolbar.translationY = translation
         }
         private fun restore() {
             pressFeedback?.reset()
             pressFeedback = null
+            unclippedAncestors.clear()
             for ((container, clipping) in originalClipping) {
                 container.clipChildren = clipping.first
                 container.clipToPadding = clipping.second
@@ -544,7 +566,7 @@ internal object XhsDetailGlass {
             actionCapsule.setEmpty()
             extending = false
             previousExtending = null
-            viewportParent?.let { paddingOwners.remove(it) }
+            viewportParent?.removeOnLayoutChangeListener(parentPaddingGuard)
             buttonSkins.forEach { it.restore() }
             buttonSkins.clear()
             viewport?.let { list ->
@@ -671,12 +693,13 @@ internal object XhsDetailGlass {
                     failedSource = source
                 }
             }
-            val text = count.text.toString()
-            if (lastText != text || lastColor != count.currentTextColor ||
+            val rawText = count.text
+            val textChanged = !android.text.TextUtils.equals(lastText, rawText)
+            if (textChanged || lastColor != count.currentTextColor ||
                 lastButtonWidth != button.width || lastButtonHeight != button.height ||
                 lastDrawable !== drawable || lastSelected != icon.isSelected ||
                 lastComposition !== composition || lastProgress != progress) {
-                lastText = text
+                if (textChanged) lastText = rawText?.toString().orEmpty()
                 lastColor = count.currentTextColor
                 lastButtonWidth = button.width
                 lastButtonHeight = button.height
@@ -799,6 +822,9 @@ internal object XhsDetailGlass {
         private val capsules = List(2) { XhsNoteCapsule(row, "detail-$it") }
         private val location = IntArray(2)
         private val rowLocation = IntArray(2)
+        private val leftRect = RectF()
+        private val backdropBranches = ArrayList<View>(16)
+        private val backdropParents = ArrayList<ViewGroup>(16)
         private var config = GlassConfig()
         private var trackingTilt = false
         fun update(value: GlassConfig) {
@@ -817,62 +843,73 @@ internal object XhsDetailGlass {
             val height = minOf(48f * density, row.height.toFloat())
             if (height <= 0) return
             val y = (row.height - height) / 2f
-            val left = RectF(label.left.toFloat(), y, label.right.toFloat(), y + height)
+            leftRect.set(label.left.toFloat(), y, label.right.toFloat(), y + height)
             val dark = isDarkPage()
-            for ((index, rect) in listOf(left, actionCapsule).withIndex()) {
-                if (rect.isEmpty) continue
-                val feedbackSave = canvas.save()
-                val scale = if (index == 0) feedback?.scale(0) ?: 1f
-                    else feedback?.actionScale() ?: 1f
-                canvas.scale(scale, scale, rect.centerX(), rect.centerY())
-                val page = pageTint(dark)
-                val alpha = if (config.solidBarEnabled) 255 else (config.lightAlpha * 255).toInt()
-                val tint = (page and 0x00ffffff) or (alpha shl 24)
-                capsules[index].draw(canvas, rect, config, dark, tint, page,
-                    recordBackdrop = ::recordBackdrop,
-                    drawPress = { feedback?.drawLight(it, rect, index) })
-                canvas.restoreToCount(feedbackSave)
-            }
+            val page = pageTint(dark)
+            val alpha = if (config.solidBarEnabled) 255 else (config.lightAlpha * 255).toInt()
+            val tint = (page and 0x00ffffff) or (alpha shl 24)
+            drawCapsule(canvas, 0, leftRect, dark, tint, page)
+            drawCapsule(canvas, 1, actionCapsule, dark, tint, page)
+        }
+        private fun drawCapsule(canvas: Canvas, index: Int, rect: RectF, dark: Boolean, tint: Int, page: Int) {
+            if (rect.isEmpty) return
+            val feedbackSave = canvas.save()
+            val scale = if (index == 0) feedback?.scale(0) ?: 1f
+                else feedback?.actionScale() ?: 1f
+            canvas.scale(scale, scale, rect.centerX(), rect.centerY())
+            capsules[index].draw(canvas, rect, config, dark, tint, page,
+                recordBackdrop = ::recordBackdrop,
+                drawPress = { feedback?.drawLight(it, rect, index) })
+            canvas.restoreToCount(feedbackSave)
         }
         private fun recordBackdrop(recording: Canvas) {
             row.getLocationInWindow(rowLocation)
             recording.translate(-rowLocation[0].toFloat(), -rowLocation[1].toFloat())
             // Replay disjoint sibling display lists only. Never capture an ancestor
             // containing this drawable: that would create recursive feedback.
-            val layers = ArrayList<Pair<View, ViewGroup>>()
+            backdropBranches.clear()
+            backdropParents.clear()
             var branch: View = row
             var parent = branch.parent as? ViewGroup
             while (parent != null) {
-                layers.add(branch to parent)
+                backdropBranches.add(branch)
+                backdropParents.add(parent)
                 branch = parent
                 parent = branch.parent as? ViewGroup
             }
-            // Composite far ancestors first. Only siblings behind the branch
-            // belong to the backdrop; later siblings are foreground overlays.
-            for ((currentBranch, currentParent) in layers.asReversed()) {
-                // A parent's background is not part of any sibling display
-                // list. Composite it first so uncovered areas retain the
-                // actual page color rather than a different fallback grey.
-                currentParent.background?.let { background ->
-                    currentParent.getLocationInWindow(location)
-                    val save = recording.save()
-                    recording.translate(location[0].toFloat(), location[1].toFloat())
-                    background.draw(recording)
-                    recording.restoreToCount(save)
+            try {
+                // Composite far ancestors first. Only siblings behind the branch
+                // belong to the backdrop; later siblings are foreground overlays.
+                for (layerIndex in backdropParents.size - 1 downTo 0) {
+                    val currentBranch = backdropBranches[layerIndex]
+                    val currentParent = backdropParents[layerIndex]
+                    // A parent's background is not part of any sibling display
+                    // list. Composite it first so uncovered areas retain the
+                    // actual page color rather than a different fallback grey.
+                    currentParent.background?.let { background ->
+                        currentParent.getLocationInWindow(location)
+                        val save = recording.save()
+                        recording.translate(location[0].toFloat(), location[1].toFloat())
+                        background.draw(recording)
+                        recording.restoreToCount(save)
+                    }
+                    for (i in 0 until currentParent.childCount) {
+                        val source = currentParent.getChildAt(i)
+                        if (source === currentBranch) break
+                        if (!source.isShown || source.alpha <= 0f) continue
+                        val sourceNode = XhsNoteCapsule.renderNode(source) ?: continue
+                        if (!sourceNode.hasDisplayList()) continue
+                        source.getLocationInWindow(location)
+                        val save = recording.save()
+                        recording.translate(location[0] - source.left - source.translationX,
+                            location[1] - source.top - source.translationY)
+                        recording.drawRenderNode(sourceNode)
+                        recording.restoreToCount(save)
+                    }
                 }
-                for (i in 0 until currentParent.childCount) {
-                    val source = currentParent.getChildAt(i)
-                    if (source === currentBranch) break
-                    if (!source.isShown || source.alpha <= 0f) continue
-                    val sourceNode = XhsNoteCapsule.renderNode(source) ?: continue
-                    if (!sourceNode.hasDisplayList()) continue
-                    source.getLocationInWindow(location)
-                    val save = recording.save()
-                    recording.translate(location[0] - source.left - source.translationX,
-                        location[1] - source.top - source.translationY)
-                    recording.drawRenderNode(sourceNode)
-                    recording.restoreToCount(save)
-                }
+            } finally {
+                backdropBranches.clear()
+                backdropParents.clear()
             }
         }
         fun isDarkPage(): Boolean = when (config.themeMode) {

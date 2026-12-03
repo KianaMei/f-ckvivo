@@ -9,12 +9,19 @@ import io.github.offlineglass.hook.adapters.AdapterOwnedOverlay
 
 /** Target-local semantic and structural lookup. */
 internal object XhsTopBinding {
-    private val recyclerTypes = java.util.WeakHashMap<Class<*>, Boolean>()
-    fun isRecycler(view: View): Boolean = recyclerTypes.getOrPut(view.javaClass) {
-        generateSequence(view.javaClass as Class<*>?) { it.superclass }.any {
-            it.name == "androidx.recyclerview.widget.RecyclerView" || it.name == "android.support.v7.widget.RecyclerView"
+    private val recyclerTypes = object : ClassValue<Boolean>() {
+        override fun computeValue(type: Class<*>): Boolean {
+            var current: Class<*>? = type
+            while (current != null) {
+                val name = current.name
+                if (name == "androidx.recyclerview.widget.RecyclerView" ||
+                    name == "android.support.v7.widget.RecyclerView") return true
+                current = current.superclass
+            }
+            return false
         }
     }
+    fun isRecycler(view: View): Boolean = recyclerTypes.get(view.javaClass)
     fun find(root: View, matches: (View) -> Boolean): View? {
         if (root is AdapterOwnedOverlay || root is GlassHostLayout) return null
         if (matches(root)) return root

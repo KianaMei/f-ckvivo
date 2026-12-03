@@ -32,7 +32,12 @@ public final class XhsNavigationLogicTest {
         expect(XhsNavigationLogic.effectiveOpticalMix(true, true, 1f) == 0f,
                 "Detached direct selection draws inside accent directly");
 
-        // 5. Message badge text normalization.
+        // 5. Message badge text matching & normalization.
+        expect(XhsNavigationLogic.isBadgeCountText("1"), "Single digit matches badge pattern");
+        expect(XhsNavigationLogic.isBadgeCountText(" 99+ "), "Trimmed 99+ matches badge pattern");
+        expect(!XhsNavigationLogic.isBadgeCountText("消息"), "Tab label does not match badge pattern");
+        expect(!XhsNavigationLogic.isBadgeCountText("1234"), "4-digit number does not match badge pattern");
+        expect(!XhsNavigationLogic.isBadgeCountText("+"), "Bare plus does not match badge pattern");
         expect(XhsNavigationLogic.normalizeBadgeText(null) == null, "Null badge yields null");
         expect(XhsNavigationLogic.normalizeBadgeText("") == null, "Empty badge yields null");
         expect(XhsNavigationLogic.normalizeBadgeText("0") == null, "Zero badge hidden");

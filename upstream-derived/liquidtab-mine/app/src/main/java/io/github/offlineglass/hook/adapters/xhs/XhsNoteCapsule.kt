@@ -29,16 +29,50 @@ internal class XhsNoteCapsule(private val owner: View, name: String) {
     private val bloom by lazy { runCatching { io.github.offlineglass.rendering.GlassEdgeHighlight.shader() }.getOrNull() }
     private val clip = Path()
     private val lightingPath = Path()
+    private val shadowPath = Path()
+    private val shadowBounds = RectF()
+    private val localBounds = RectF()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val lightingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private var shadowKey = ""
-    private var effectKey = ""
+    private var clipLeft = Float.NaN
+    private var clipTop = Float.NaN
+    private var clipRight = Float.NaN
+    private var clipBottom = Float.NaN
+    private var clipSmoothing = Float.NaN
+    private var lightWidth = Float.NaN
+    private var lightHeight = Float.NaN
+    private var lightSmoothing = Float.NaN
+    private var shadowWidth = -1
+    private var shadowHeight = -1
+    private var shadowRectW = Float.NaN
+    private var shadowRectH = Float.NaN
+    private var shadowDensity = Float.NaN
+    private var shadowSmoothing = Float.NaN
+    private var shadowColorCached = 0
+    private var effectWidth = -1
+    private var effectHeight = -1
+    private var effectPadding = -1
+    private var effectRectW = Float.NaN
+    private var effectRectH = Float.NaN
+    private var effectDensity = Float.NaN
+    private var effectBlur = Float.NaN
+    private var effectLiquid = false
+    private var effectRefraction = Float.NaN
 
     fun draw(canvas: Canvas, rect: RectF, config: GlassConfig, dark: Boolean, tint: Int, sceneBase: Int,
              shadowColor: Int = DEFAULT_SHADOW, highlightStrength: Float = 1f, reuseBackdrop: Boolean = false,
              recordBackdrop: (Canvas) -> Unit, drawPress: ((Canvas) -> Unit)? = null) {
         val density = owner.resources.displayMetrics.density
-        clip.setBottomBarSquircle(rect, rect.height() / 2f, config.cornerSmoothing)
+        if (clipLeft != rect.left || clipTop != rect.top || clipRight != rect.right ||
+            clipBottom != rect.bottom || clipSmoothing != config.cornerSmoothing) {
+            clip.setBottomBarSquircle(rect, rect.height() / 2f, config.cornerSmoothing)
+            clipLeft = rect.left
+            clipTop = rect.top
+            clipRight = rect.right
+            clipBottom = rect.bottom
+            clipSmoothing = config.cornerSmoothing
+        }
         if (config.solidBarEnabled) {
             io.github.offlineglass.rendering.FlatGlassSurface.draw(canvas, clip, paint,
                 if (tint ushr 24 == 255) tint else sceneBase, dark, density, config.outlineEnabled)
@@ -62,46 +96,68 @@ internal class XhsNoteCapsule(private val owner: View, name: String) {
 
     private fun drawShadow(canvas: Canvas, rect: RectF, config: GlassConfig, density: Float, color: Int) {
         val pad = (30f * density).toInt()
-        val width = ceil(rect.width()).toInt() + pad * 2
-        val height = ceil(rect.height()).toInt() + pad * 2
-        val bounds = RectF(pad.toFloat(), pad.toFloat(), pad + rect.width(), pad + rect.height())
-        val key = "$width:$height:$density:${config.cornerSmoothing}:$color"
-        if (shadowKey != key || !shadow.hasDisplayList()) {
-            shadowKey = key
+        val rectW = rect.width()
+        val rectH = rect.height()
+        val width = ceil(rectW).toInt() + pad * 2
+        val height = ceil(rectH).toInt() + pad * 2
+        shadowBounds.set(pad.toFloat(), pad.toFloat(), pad + rectW, pad + rectH)
+        if (shadowWidth != width || shadowHeight != height || shadowRectW != rectW || shadowRectH != rectH ||
+            shadowDensity != density || shadowSmoothing != config.cornerSmoothing ||
+            shadowColorCached != color || !shadow.hasDisplayList()) {
+            shadowWidth = width
+            shadowHeight = height
+            shadowRectW = rectW
+            shadowRectH = rectH
+            shadowDensity = density
+            shadowSmoothing = config.cornerSmoothing
+            shadowColorCached = color
             shadow.setPosition(0, 0, width, height)
             shadow.setRenderEffect(RenderEffect.createBlurEffect(10f * density, 10f * density, Shader.TileMode.DECAL))
             val recording = shadow.beginRecording(width, height)
             try {
-                val path = Path().apply { setBottomBarSquircle(bounds, rect.height() / 2f, config.cornerSmoothing) }
-                recording.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
+                shadowPath.setBottomBarSquircle(shadowBounds, rectH / 2f, config.cornerSmoothing)
+                shadowPaint.color = color
+                recording.drawPath(shadowPath, shadowPaint)
             } finally { shadow.endRecording() }
         }
         val save = canvas.save()
         canvas.clipOutPath(clip)
         canvas.translate(rect.left - pad, rect.top - pad)
-        PostureGlass.shadow(canvas, owner, bounds, 30f * density) { canvas.drawRenderNode(shadow) }
+        PostureGlass.shadow(canvas, owner, shadowBounds, 30f * density) { canvas.drawRenderNode(shadow) }
         canvas.restoreToCount(save)
     }
 
     private fun drawBackdrop(canvas: Canvas, rect: RectF, config: GlassConfig, density: Float, sceneBase: Int,
                              reuse: Boolean, record: (Canvas) -> Unit) {
         val padding = (24f * density * config.refractionPaddingScale).toInt()
-        val width = rect.width().toInt() + padding * 2
-        val height = rect.height().toInt() + padding * 2
+        val rectW = rect.width()
+        val rectH = rect.height()
+        val width = rectW.toInt() + padding * 2
+        val height = rectH.toInt() + padding * 2
         val dimensionsChanged = backdrop.setPosition(0, 0, width, height)
         lens?.let { PostureGlass.sync(it, owner, config.postureEffectsEnabled && config.liquidGlassEnabled,
             config.liquidViscosity, config.flowHorizontalStrength, config.flowVerticalStrength) }
-        val key = "$width:$height:$density:${config.blurRadius}:${config.liquidGlassEnabled}:${config.refractionStrength}"
         val postureChanged = lens?.let(PostureGlass::effectChanged) == true
-        if (effectKey != key || postureChanged) {
-            effectKey = key
+        if (effectWidth != width || effectHeight != height || effectPadding != padding ||
+            effectRectW != rectW || effectRectH != rectH || effectDensity != density ||
+            effectBlur != config.blurRadius || effectLiquid != config.liquidGlassEnabled ||
+            effectRefraction != config.refractionStrength || postureChanged) {
+            effectWidth = width
+            effectHeight = height
+            effectPadding = padding
+            effectRectW = rectW
+            effectRectH = rectH
+            effectDensity = density
+            effectBlur = config.blurRadius
+            effectLiquid = config.liquidGlassEnabled
+            effectRefraction = config.refractionStrength
             // Near-clear sampling keeps letters legible as they enter the lens.
             val radius = minOf(config.blurRadius, 0.5f) * density
             val blur = if (radius > 0f) RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP) else null
             val refraction = if (config.liquidGlassEnabled) lens?.let {
-                it.setFloatUniform("size", rect.width(), rect.height())
+                it.setFloatUniform("size", rectW, rectH)
                 it.setFloatUniform("offset", -padding.toFloat(), -padding.toFloat())
-                val corner = rect.height() / 2f
+                val corner = rectH / 2f
                 it.setFloatUniform("cornerRadii", corner, corner, corner, corner)
                 it.setFloatUniform("refractionHeight", 12f * density)
                 it.setFloatUniform("refractionAmount", -24f * density * config.refractionScale)
@@ -138,7 +194,9 @@ internal class XhsNoteCapsule(private val owner: View, name: String) {
         val length = sqrt(gx * gx + gy * gy)
         if (length > 0.1f) { gx /= length; gy /= length } else { gx = 0f; gy = -1f }
         val c = 0.70710677f
-        shader.setFloatUniform("halfView", rect.width() / 2f, rect.height() / 2f)
+        val rectW = rect.width()
+        val rectH = rect.height()
+        shader.setFloatUniform("halfView", rectW / 2f, rectH / 2f)
         shader.setFloatUniform("highlightAlpha", 0.50f * strength * config.darkBarHighlightStrength)
         shader.setColorUniform("strokeColor", Color.WHITE)
         shader.setFloatUniform("strokeAlphaMul", 0.12f)
@@ -151,7 +209,13 @@ internal class XhsNoteCapsule(private val owner: View, name: String) {
         lightingPaint.shader = shader
         lightingPaint.blendMode = BlendMode.SCREEN
         lightingPaint.strokeWidth = density
-        lightingPath.setBottomBarSquircle(RectF(0f, 0f, rect.width(), rect.height()), rect.height() / 2f, config.cornerSmoothing)
+        if (lightWidth != rectW || lightHeight != rectH || lightSmoothing != config.cornerSmoothing) {
+            localBounds.set(0f, 0f, rectW, rectH)
+            lightingPath.setBottomBarSquircle(localBounds, rectH / 2f, config.cornerSmoothing)
+            lightWidth = rectW
+            lightHeight = rectH
+            lightSmoothing = config.cornerSmoothing
+        }
         val save = canvas.save()
         canvas.translate(rect.left, rect.top)
         io.github.offlineglass.rendering.GlassEdgeHighlight.draw(canvas, lightingPath, lightingPaint, shader, density, dark, config.darkBarHighlightStrength > 0f)

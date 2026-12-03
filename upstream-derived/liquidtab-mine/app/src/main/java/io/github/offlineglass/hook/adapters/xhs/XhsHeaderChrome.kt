@@ -9,16 +9,36 @@ import android.widget.ImageView
  */
 internal class XhsHeaderChrome(private val tabs: ViewGroup) {
     private var reported = 0
-    fun suppress(hide: (View, Boolean) -> Unit) {
+    private var cachedOwner: ViewGroup? = null
+    private var cachedChildCount = -1
+    private var cachedTabIndex = -1
+    private var cachedOwnerWidth = -1
+    private var cachedSignature = 0
+    private var cachedValid = false
+    private var cachedDecoration: View? = null
+    private var cachedSeparator: View? = null
+
+    fun suppress(forceRescan: Boolean = false, hide: (View, Boolean) -> Unit) {
         val owner = tabs.parent as? ViewGroup ?: return
+        val count = owner.childCount
+        val tabIndex = owner.indexOfChild(tabs)
+        var signature = 1
+        for (i in 0 until count) {
+            signature = signature * 31 + System.identityHashCode(owner.getChildAt(i))
+        }
+        if (!forceRescan && cachedValid && owner === cachedOwner && count == cachedChildCount &&
+            tabIndex == cachedTabIndex && owner.width == cachedOwnerWidth && signature == cachedSignature) {
+            cachedDecoration?.let { if (it.parent === owner) hide(it, true) }
+            cachedSeparator?.let { if (it.parent === owner) hide(it, true) }
+            return
+        }
         var pagers = 0
         var decoration: View? = null
         var separator: View? = null
         var decorations = 0
         var separators = 0
-        val tabIndex = owner.indexOfChild(tabs)
         val density = tabs.resources.displayMetrics.density
-        for (i in 0 until owner.childCount) {
+        for (i in 0 until count) {
             val view = owner.getChildAt(i)
             if (view.javaClass.name == "com.xingin.xhs.homepage.container.viewpager.HomeViewPager") pagers++
             if (view is ViewGroup && view !== tabs) for (child in 0 until view.childCount) {
@@ -48,9 +68,17 @@ internal class XhsHeaderChrome(private val tabs: ViewGroup) {
             if (failure != 0) android.util.Log.w("LiquidTabXhsTop",
                 "header chrome contract rejected: pagers=$pagers images=$decorations separators=$separators")
         }
-        if (pagers != 1 || tabIndex < 0) return
+        cachedOwner = owner
+        cachedChildCount = count
+        cachedTabIndex = tabIndex
+        cachedOwnerWidth = owner.width
+        cachedSignature = signature
+        cachedValid = pagers == 1 && tabIndex >= 0 && owner.width > 0
+        cachedDecoration = if (cachedValid && decorations == 1) decoration else null
+        cachedSeparator = if (cachedValid && separators == 1) separator else null
+        if (!cachedValid) return
         // Ambiguous siblings are rejected rather than guessing an ID or class.
-        if (decorations == 1) decoration?.let { hide(it, true) }
-        if (separators == 1) separator?.let { hide(it, true) }
+        cachedDecoration?.let { hide(it, true) }
+        cachedSeparator?.let { hide(it, true) }
     }
 }
