@@ -37,7 +37,8 @@
 ### 版本与内容
 
 - 最新 Release：`v4.0.2`（2026-10-28），产物 `TCQT-4.0.2.r700.0fbcae1-release.apk`
-- 仓库最近提交：2026-11-22（活跃维护），GPL-3.0，Kotlin，约 317★ / 36 fork（采集当日）
+- 最新 CI 构建（2026-12-01）：`TCQT-zygisk-d63bcf865d`，在 `r754` 之后含两处修复——防撤回 Native 模式在 **TIM 4.1.0** 不生效、Native 模式漏装「后台消息投递保护」。本机在装 `4.0.2.r754.4270fc3`（11-28 构建），未升级；仅在使用 Native 防撤回模式时需要，装机须按设备红线另行授权。
+- 仓库最近提交：2026-12-01（活跃维护），GPL-3.0，Kotlin
 - 设备侧能力：97 个注册 Action / **90 个可见功能**，覆盖消息、净化、通知、外观、系统级（WebView、QUIC、通知渠道、A/B 实验等）
 - 注入方式：libxposed API 102（modern）+ legacy + Zygisk 三套 loader
 - 文档：`docs/zygisk-art-compatibility.md`（Android 13–17 兼容记录）、`DEXKIT.md`（DexKit 缓存规则）
