@@ -15,6 +15,8 @@
 | 本地签名 | [`shared/signing/tiebaquiet-port.keystore`](../../shared/signing/README.md)（alias/pass `tiebaquietport`，SHA-256 `32dba87b883078ab4a7381a456ff14864daffca9956d69221a903f68299bc9eb`，同步写入 `release-trust.properties` 避免非官方签名弹窗） |
 | 竞品参考 | `zhujiu1207/TiebaTS`（`v5.3.4`）：README 明确注明 Android 16+ 存在宿主闪退问题（含 native 反检测），因此不直装，仅参考其帖子页去广思路并独立以纯 Java 补齐新版 `PageBrowser` / `PbList` / `AdBid` / `insertPostPbData` 通道 |
 
+> **竞品跟进（2026-12-03 巡检）**：`TiebaTS v5.3.4` 只新增首页「投票帖 / 抽奖帖」两条信息流卡片过滤，与本地 `AD-11` 的帖子页 5 层链路无重叠（本地底座 `main@71f30d3a` 未动，告警纯由竞品触发）。属卡片类型级的小过滤，暂不移植；真机上若首页仍有此类卡片再评估。
+
 ## 2. 为什么原版 `0.3.12` 会漏出「帖子主贴下方广告」
 
 对本机贴吧 `22.14.1.0`（`370016512`）DEX 反编译实证发现，贴吧帖子详情页存在旧版 `PbPage` 与新版 `PageBrowser / PbList` 双架构，且原版 `TiebaQuiet 0.3.12` 仅覆盖了信息流 `TemplateAdapter.setList`（并在 `FeedCardSweeper` 中显式排除了 `CommentTemplateAdapter`）与 `PbAdFloat` 悬浮球，以下 5 条帖子详情页广告通路全部未拦：
