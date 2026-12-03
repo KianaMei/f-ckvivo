@@ -4,6 +4,12 @@
 
 当前源码是上游正式版 **`v1.2.3`（`55a98d2b8418`，2026-11-29）** 与全部本地能力的 **r11 综合升级版**（`../../forks/innocent` 分支 `local/r11-v1.2.3`，提交 `2e5bbf7c`，APK 内版本对齐上游 `versionCode=24` / `versionName=1.2.3`），叠加 `sharefix` 的 **B 站 9.18.0 (`Cn1.c`) / 9.20.0 (`bag2`) 分享补丁双版本源码**；历史分支 `local/r8-main`（r9/r10）与 `local/r7-v1.2.2` 均完整保留。设备上当前在装版本仍为 r10（2026-11-27 09:25，`versionCode=23 / versionName=1.2.3-alpha.1`，r11 尚未装机）。B 站 9.18.0 / 9.20.0 分享补丁覆盖**净化分享链接**、**分享小程序转链接分享**，面向全部分享渠道（微信 / QQ / 复制链接 / 系统分享等）。
 
+## 上游 main 未发版（2026-12-03 巡检）
+
+- `origin/main` 已到 `3a4da47c`（`v1.2.3` tag 之后 17 个提交，仍未发版）：主体是 `refactor(plugin-ui)` 插件管理三级页 / 手风琴 / 拖拽排序 / 分组弹窗 / 家族化控件（389 个文件、约 4 MB diff）；另含动态页直播过滤两处收口（首屏回执 + 头像栏追加页）、番剧双列单卡 Compose 参数布局识别、Story 画质按偏好类型识别、动态刷新去重与分段计时，以及大量 compat/契约测试补强。
+- **处置：不追 main**。等上游开 `v1.2.4` 后一次性重定基 `r12`：需重移植本地四项能力（折叠不刷新 / 直播间广告拦截 / 弹幕刷屏标记+跳转 / sharefix 双入口）并顺延 `SettingsCatalog` 与 `DiagnosticCapabilityCatalog` 版本。
+- diff 缓存 `$LAB_CACHE/upstream-radar/diffs/bili-innocent.patch`；雷达基线已按 `3a4da47c` 回写备忘。
+
 ## r11：升级上游正式版 v1.2.3（`55a98d2b`，2026-11-29）
 
 上游发布正式版 `v1.2.3`（`55a98d2b8418`，`versionCode=24` / `versionName=1.2.3`，相对 `3418e18ed1c8` 新增 55 个提交：9.21.0 适配与规则 v100、模块化 `SettingsCatalog` 拆分、`AdaptRetryableInstaller` 统一重适配、插件系统与 `plugin-api`、Lumen 1.6.2 与宿主美化修复、纯 Wire 层、43 套件契约测试收口等）。本轮基于 `55a98d2b` 新建分支 `local/r11-v1.2.3`（提交 `2e5bbf7c`），完整移植并适配全部本地能力，保持历史分支 `local/r8-main` 与 `local/r7-v1.2.2` 不动。
