@@ -59,7 +59,7 @@ fuckmyphone/
 | [`original-modules/vivo-smartshot-clean/`](original-modules/vivo-smartshot-clean/README.md) | 纯净三指截屏：跳过 3dp 引导条直接区域截屏（纯 `com.vivo.smartshot`，`build.sh`，API 102） | 活跃 |
 | [`original-modules/vivo-tws-popup/`](original-modules/vivo-tws-popup/README.md) | 原生蓝牙全系弹窗（`0.2.0`）：纯 `vivotws` 进程内四层分体电量栈与 14 款预览（`build.sh`，API 102） | 活跃 |
 | [`original-modules/vivoportal/`](original-modules/vivoportal/README.md) | vivo 文件库动作栏扩展 VPortal Plus（`build.sh`） | 活跃 |
-| [`original-modules/vivo-workbench/`](original-modules/vivo-workbench/README.md) | OriginOS 交互工具箱六合一套件（`0.4.4`）：外屏工作台/四分屏/扇形与内屏堆叠 + 跨页自动回图标/深层文件夹展开 + 小窗/截屏/文件库/输入法 + 精确 PID Root 重启（6 作用域零 `system_server`，`build.sh`，API 102） | 活跃 |
+| [`original-modules/vivo-workbench/`](original-modules/vivo-workbench/README.md) | OriginOS 交互工具箱六合一套件（`0.4.5`）：外屏工作台/四分屏/扇形与内屏堆叠 + 跨页自动回图标/深层文件夹同步展开 + 小窗/截屏/文件库/输入法 + 精确 PID Root 重启（6 作用域零 `system_server`，`build.sh`，API 102） | 活跃 |
 | [`original-modules/xhook/`](original-modules/xhook/README.md) | X/Twitter 增强（`0.5.3`，适配 12.46.1）：去广告、抓视频、大屏/玻璃与永久浏览历史（Gradle，API 102） | 活跃 |
 | [`upstream-derived/xhs-quietbox/`](upstream-derived/xhs-quietbox/README.md) | 静盒×小红书源码补丁（`0.9.36`，基于上游 `v0.9.16`/`3a148a44` 适配国服 9.56.0） | 活跃 |
 | [`upstream-derived/bili-innocent/`](upstream-derived/bili-innocent/README.md) | Bilibili-Innocent `v1.2.3` (`55a98d2b`) r11 源码底座与双入口合包 | 活跃 |
@@ -68,7 +68,7 @@ fuckmyphone/
 | [`upstream-derived/zhihu-zhiliao/`](upstream-derived/zhihu-zhiliao/README.md) | 知了×知乎 11.14.0 源码补丁（`26.02.03-adapt3`，20 项修复：5 路禁全屏 + 分享去追踪 + 全文复制 + 盐选过滤 + 浮窗/弹窗去广） | 活跃 |
 | [`upstream-derived/tieba-quiet/`](upstream-derived/tieba-quiet/README.md) | 贴吧静净×贴吧源码补丁（`0.3.12-local1`，基于 `v0.3.12`/`71f30d3a` 新增 `AD-11` 帖子页主贴下方/评论区/竞价 5 层全链路去广） | 活跃 |
 | [`upstream-derived/qqmod/`](upstream-derived/qqmod/README.md) | QQ/TIM 增强模块登记（TCQT / FunBox 仓库、指纹与版本门槛） | 参考 |
-| [`upstream-derived/liquidtab-mine/`](upstream-derived/liquidtab-mine/README-MINE.md) | LiquidTab 本地整树维护（`2.2.0-mine6` / `299`，基于 `v2.2.0`，含 OriginOS 7 原子岛光学修复、桌面小组件暗底与抖音链路性能优化） | 活跃 |
+| [`upstream-derived/liquidtab-mine/`](upstream-derived/liquidtab-mine/README-MINE.md) | LiquidTab 本地整树维护（`2.2.0-mine7` / `300`，基于 `v2.2.0`，含 OriginOS 7 原子岛光学修复、桌面小组件暗底、抖音/小红书零退化性能优化与小红书底栏折叠卡死修复） | 活跃 |
 | [`upstream-derived/nuke/`](upstream-derived/nuke/UPSTREAM.md) | NukeApp 本地整树维护（`0.1.25`，构建仅限 `:apps:module`） | 活跃 |
 
 ## 0.1 上游 Fork 与换机找回清单

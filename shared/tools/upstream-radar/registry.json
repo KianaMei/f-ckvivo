@@ -204,9 +204,9 @@
         "version": "v2.2.0",
         "version_code": 226,
         "commit": "82982c17",
-        "local_version": "2.2.0-mine6 (299)",
+        "local_version": "2.2.0-mine7 (300)",
         "reviewed_at": "2026-12-02",
-        "notes": "上游基线 v2.2.0。299 含原子岛光学修复与抖音链路零退化性能优化（去全局 requestLayout Hook、动静自适应帧率、视图巡检节流），Release 同签名验签通过。Fold6 已核验装机 SHA-256 6fbd5e63。"
+        "notes": "上游基线 v2.2.0。300 修复小红书切入非信息流页/通知栏跳消息页底栏折叠卡死问题并完成小红书全链路零退化性能优化（抽离 XhsFeedCollapseState、RecyclerView 不透明叶子、移除详情全局 View.setPadding Hook），含 299 原子岛光学与抖音链路优化；20/20 JUnit + 12/12 tools 单测通过，Release 同签名验签通过。Fold6 已核验装机 SHA-256 ea4f5c88。"
       },
       "sources": [
         {
