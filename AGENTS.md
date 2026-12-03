@@ -139,7 +139,7 @@ fuckmyphone/
 
 ## 3. 框架 / KernelSU 运维铁律
 
-当前现场（2026-11-27 实测）：**KernelSU `me.weishu.kernelsu` v3.3.1 + kernelsu.ko(LKM) + Zygisk Next 1.5.3 + LSPosed v2.2.1 (7912)**。
+当前现场（2026-12-03 实测）：**KernelSU `me.weishu.kernelsu` v3.3.1 + kernelsu.ko(LKM) + Zygisk Next 1.5.3 + LSPosed v2.2.2 (7954)**。
 
 - **守护进程叫 `lspd`，不叫 `vectord`**。`/data/adb/modules/` 下只有 `zygisk_lsposed` 与 `zygisksu`；之前的 Vector（2.2 / 3080-88f8e1fa）已不在机，2026-11-26 20:31 起换回官方 LSPosed。查框架在不在用 `pidof lspd`；只有旧日志/旧 runbook 里还会出现 `vectord`。
 - **只读自检**：`source shared/adb-lib.sh && framework_health_check`（旧名 `vector_health_check` 仍可用）。它会先试 `lspd` 再回退 `vectord`，打印实际命中的进程名与 PID；两者都空才是真没起来。

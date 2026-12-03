@@ -20,7 +20,7 @@ adb_pull_su_bin() {
 
 # 日常只读健康自检：框架守护进程必须恰 1 个。
 # 进程名随框架变：官方 LSPosed 为 `lspd`，Vector（JingMatrix 分支）为 `vectord`；
-# 本机 2026-11-26 起为 LSPosed v2.2.1，只有 `lspd`，所以两个名字都试，并打印命中的那一个。
+# 本机 2026-11-26 起为官方 LSPosed（2026-12-03 实测 v2.2.2 / 7954），只有 `lspd`，所以两个名字都试，并打印命中的那一个。
 # 输出里 `daemon=none` 才是真没起来；只看到其中一个空不代表框架挂了。
 framework_health_check() {
   # 先分开“没连上设备”与“框架挂了”，否则拔线/睡眠会被误报成 daemon=none
