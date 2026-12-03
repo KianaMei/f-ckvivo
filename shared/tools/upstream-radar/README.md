@@ -47,11 +47,9 @@ python shared/tools/upstream-radar/radar.py mark-reviewed liquidtab-mine --versi
 ## 最近一次巡检结论（2026-12-03）
 
 - 设备侧只读快照 `45` 个模块，全部已纳入注册表（零未跟踪包）；全量 `79` 项、0 异常、6 条手动渠道。
-- 待决策 4 条（保持告警，未回写基线）：
-  - `ding-vector` 上游 `19-1.19`：底座已落 `cache/bases/ding/Ding-1.19.apk`（SHA-256 `16afd40f290219fec7f0e828a1b6648fc00f1f08f3b4360a8971214a1410e92e`），闸门 `Lnc0;->A0(Ljava/lang/String;)Z` 四锚点唯一命中、`insns_size=45`，补丁器零改动；升级步骤见 [`upstream-derived/ding-vector/README.md`](../../../upstream-derived/ding-vector/README.md)。
+- 待决策 1 条（保持告警，未回写基线）：
   - `tcqt` main `d63bcf86`：CI 已产出 `TCQT-zygisk-d63bcf865d` 构建（TIM 4.1.0 防撤回 Native 模式 + 后台消息投递保护补装），设备仍在 `4.0.2.r754.4270fc3`；见 [`upstream-derived/qqmod/README.md`](../../../upstream-derived/qqmod/README.md)。
-  - `bili-innocent` main 比 `v1.2.3` 多 17 提交（插件管理 UI 重构为主 + 动态页直播过滤收口 + 番剧双列单卡 + Story 画质）：按「等 `v1.2.4` tag 一次性重定基 r12」处理。
-  - `tieba-quiet` 告警来自竞品 `TiebaTS v5.3.4`（首页投票帖/抽奖帖过滤），本地 `AD-11` 已更深，暂不移植。
+  - `ding-vector`（1.19）与 `tieba-quiet`（0.3.12-local2）已于 2026-12-03 构建并同签名装机、对账一致；`bili-innocent` r12 已构建验包但**未装机**，待另行授权。详见对应战线台账。
 - 融合候选（已回写基线备忘）：抖音不裁剪 `1.3.0`（nuke 尚无原始比例不裁剪能力；五锚点结构探测 + `VideoAspect` 反射缓存范式可借鉴）、FucSuperX `3.9.1`（原子岛「锚定中轴」+ 垂直微调）、x-video-save `4aa7ecd6`（GIF 转换思路；仓库无 LICENSE，只借鉴不复用代码）。
 - 回写基线 `20` 条：设备版本本就领先的 `mapadkiller 2.3.8`、standby 系列（`eta` / `index-record` / `qwish` / `tgautosign` / `wxentry` / `fplus` / `panes`）、参考仓与两个框架底座（仅监控）。
 - 完整报告与补丁：`$LAB_CACHE/upstream-radar/latest-report.md`、`$LAB_CACHE/upstream-radar/diffs/`。

@@ -86,10 +86,10 @@
       "baseline": {
         "version": "v1.2.3",
         "version_code": 24,
-        "commit": "55a98d2b8418",
-        "local_version": "1.2.3-local-r11 (24)",
-        "reviewed_at": "2026-11-29",
-        "notes": "r11 含折叠不刷新 + 直播间广告拦截 + 弹幕刷屏标记跳转 + sharefix 双版本分享补丁"
+        "commit": "88d47503cfa97ff918052e0b882516f03c0b1178",
+        "local_version": "1.2.3-local-r12 (24)",
+        "reviewed_at": "2026-12-03",
+        "notes": "2026-12-03 追 main 88d47503 重定基 r12，四项本地能力+sharefix 双入口保留，665 单测通过，构建验包完成，待装机"
       },
       "sources": [
         {
@@ -140,11 +140,11 @@
       ],
       "fusion_role": "base",
       "baseline": {
-        "version": "1.18",
-        "version_code": 18,
-        "local_version": "1.18 (18) vector 补丁版",
-        "reviewed_at": "2026-11-27",
-        "notes": "闭源底座 + 框架闸门补丁（注：当前已切回官方 LSPosed，可评估直装或继续合包）"
+        "version": "1.19",
+        "version_code": 19,
+        "local_version": "1.19 (19) vector 补丁版",
+        "reviewed_at": "2026-12-03",
+        "notes": "2026-12-03 已构建同签名补丁包并通过验包，四锚点复验通过，待装机"
       },
       "sources": [
         {
@@ -1371,12 +1371,12 @@
       "fusion_role": "base",
       "local_fork": "forks/tiebaquiet",
       "baseline": {
-        "version": "v0.3.12",
+        "version": "0.3.12",
         "version_code": 18,
-        "commit": "71f30d3a32",
-        "local_version": "0.3.12-local1 (19)",
-        "reviewed_at": "2026-12-01",
-        "notes": "本地新增 AD-11 帖子页主贴下方/评论区/竞价 5 层全链路去广（兼容 22.14.1.0 & 22.15.1.1）；竞品 zhujiu1207/TiebaTS v5.3.4 已参考其纯 Java 思路（原包 Android 16+ 闪退不直装）"
+        "commit": "71f30d3a32909fbdc0b0edf110f27c0daad621ca",
+        "local_version": "0.3.12-local2 (20)",
+        "reviewed_at": "2026-12-03",
+        "notes": "2026-12-03 融合 TiebaTS v5.3.4 首页投票/抽奖过滤，AD-11 保留，462 单测通过，构建验包完成"
       },
       "sources": [
         {

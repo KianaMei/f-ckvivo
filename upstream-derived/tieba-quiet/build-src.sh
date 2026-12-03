@@ -52,19 +52,39 @@ win_sdk=$(w "$android_sdk" | sed 's/\\/\\\\/g; s/:/\\:/g')
 printf 'sdk.dir=%s\n' "$win_sdk" > "$src/local.properties"
 cp "$src/local.properties" "$core/local.properties"
 
-# Overlay 4: 幂等应用本地帖子页去广告补丁
-patch_file="$project_dir/patches/pb-ad-filter.patch"
-if [ -f "$patch_file" ]; then
-  cd "$src"
-  if git apply --check --ignore-whitespace "$patch_file" 2>/dev/null; then
-    git apply --ignore-whitespace "$patch_file"
-    echo "Applied local TiebaQuiet pb-ad-filter patch"
-  elif git apply --reverse --check --ignore-whitespace "$patch_file" 2>/dev/null; then
-    echo "Local TiebaQuiet pb-ad-filter patch already applied"
-  else
-    echo "FAIL: local TiebaQuiet patch conflicts with the source at $src" >&2
+# Overlay 4: 幂等应用本地补丁（pb-ad-filter 是 local1 基线，feed patch 是 local2 增量）。
+# marker 按 patch 内容的固定锚点判定，避免 CRLF / 后续叠加改动让 git apply --reverse 误判冲突。
+cd "$src"
+pb_applied=0
+if rg -q 'f_pb_ad_filter_title' app/src/main/res/values/strings.xml     && [ -f app/src/main/java/io/github/yigenhuobah/tiebaquiet/feature/PbAdFilter.java ]; then
+  pb_applied=1
+fi
+if [ "$pb_applied" -eq 0 ]; then
+  patch_file="$project_dir/patches/pb-ad-filter.patch"
+  [ -f "$patch_file" ] || { echo "FAIL: missing $patch_file" >&2; exit 1; }
+  git apply --ignore-whitespace "$patch_file" || {
+    echo "FAIL: local TiebaQuiet pb-ad-filter patch conflicts with the source at $src" >&2
     exit 1
-  fi
+  }
+  echo "Applied local TiebaQuiet pb-ad-filter patch"
+else
+  echo "Local TiebaQuiet pb-ad-filter patch already applied"
+fi
+
+feed_applied=0
+if rg -q 'f_vote_post_filter_title' app/src/main/res/values/strings.xml     && [ -f app/src/main/java/io/github/yigenhuobah/tiebaquiet/feature/FeedPostFilter.java ]; then
+  feed_applied=1
+fi
+if [ "$feed_applied" -eq 0 ]; then
+  feed_patch="$project_dir/patches/feed-vote-lottery-filter.patch"
+  [ -f "$feed_patch" ] || { echo "FAIL: missing $feed_patch" >&2; exit 1; }
+  git apply --ignore-whitespace "$feed_patch" || {
+    echo "FAIL: local TiebaQuiet feed patch conflicts with the source at $src" >&2
+    exit 1
+  }
+  echo "Applied local TiebaQuiet feed vote/lottery patch"
+else
+  echo "Local TiebaQuiet feed vote/lottery patch already applied"
 fi
 
 # 构建 Release APK（遵守 AGENTS.md §2：Windows 原生原地构建并开启 Gradle Daemon）

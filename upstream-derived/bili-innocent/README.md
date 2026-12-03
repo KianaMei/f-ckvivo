@@ -7,8 +7,19 @@
 ## 上游 main 未发版（2026-12-03 巡检）
 
 - `origin/main` 已到 `3a4da47c`（`v1.2.3` tag 之后 17 个提交，仍未发版）：主体是 `refactor(plugin-ui)` 插件管理三级页 / 手风琴 / 拖拽排序 / 分组弹窗 / 家族化控件（389 个文件、约 4 MB diff）；另含动态页直播过滤两处收口（首屏回执 + 头像栏追加页）、番剧双列单卡 Compose 参数布局识别、Story 画质按偏好类型识别、动态刷新去重与分段计时，以及大量 compat/契约测试补强。
-- **处置：不追 main**。等上游开 `v1.2.4` 后一次性重定基 `r12`：需重移植本地四项能力（折叠不刷新 / 直播间广告拦截 / 弹幕刷屏标记+跳转 / sharefix 双入口）并顺延 `SettingsCatalog` 与 `DiagnosticCapabilityCatalog` 版本。
+- **处置（2026-12-03 更新）**：已追 `main@88d47503` 完成 `r12` 重定基并构建验包，详见下方 r12 章节；上游正式 `v1.2.4` 发布后再评估是否二次重定基。
 - diff 缓存 `$LAB_CACHE/upstream-radar/diffs/bili-innocent.patch`；雷达基线已按 `3a4da47c` 回写备忘。
+
+
+## r12：追上游 main `88d47503`（2026-12-03，已构建待装机）
+
+上游未发 `v1.2.4`，但 `origin/main` 已到 `88d47503cfa97ff918052e0b882516f03c0b1178`（比 `v1.2.3` 多 73 提交，插件系统与设置 UI 大改）。本轮不等待 tag，直接从该固定提交新建 `local/r12-main`（提交 `fa915d27`），完整重移植本地能力，`r11` 分支保留不动。
+
+- **保留的四项特色**：折叠变化不刷新（含 `WindowPaneStyleComponent` 回退）、直播间广告图主文档/子资源拦截与 WebView 显隐恢复、弹幕刷屏标记/刻线/点击跳转（含独立启用时的适配重试）、9.18 `Cn1.c` + 9.20 `bag2` 双入口分享补丁。
+- **目录适配**：沿用上游 `CATALOG_VERSION=93` / `DiagnosticCapabilityCatalog.VERSION=49` 的全部新条目，本地三张卡顺延到 settings `94/95/96`、diagnostics `50`；`docs/npatch-feature-matrix.tsv`（两份）同步为 `settings=96; capabilities=50`，`catalog-history.tsv` 不写入超前快照。
+- **验证**：`:app:testDebugUnitTest` **665 tests，0 failed，1 skipped**（日志 `cache/scratch/bili-r12-test.log`）；`:app:assembleRelease` 成功（3m25s，日志 `cache/scratch/bili-r12-release.log`）；`verifyReleaseAudioApk` 通过（4 arm64 + 4 armv7 .so 对齐）。`sharefix` 的 `PurifierTest` **13/13 PASS**。
+- **产物**：底座 SHA-256 `36421e319a04d71b0641167895ceb702351efbc2879094e16885364fd4549003`；双入口合包 `sharefix/dist/BilibiliInnocent-1.2.3-local-r12.apk` SHA-256 **`402978f88772b17340310a5efdacc29ac585a909eb1322194da94bf3714723e5`**，主入口 `hf1` + `ShareFixEntry`，底座 DEX 逐字节不变，v1+v2/v3 验签通过。APK 内版本仍 `versionCode=24 / versionName=1.2.3`，`r12` 只用于文件名。
+- **恢复补丁**：`source-main-88d47503-local-r12.patch` 与 `source-main-88d47503-r12-new-files/`（13 个新增文件）。本轮零设备操作，r12 尚未装机；装机需另行获得授权。
 
 ## r11：升级上游正式版 v1.2.3（`55a98d2b`，2026-11-29）
 

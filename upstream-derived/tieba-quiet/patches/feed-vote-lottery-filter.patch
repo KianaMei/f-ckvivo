@@ -1,0 +1,570 @@
+diff --git a/app/src/main/java/io/github/yigenhuobah/tiebaquiet/FeatureAnchors.java b/app/src/main/java/io/github/yigenhuobah/tiebaquiet/FeatureAnchors.java
+index ce9f835..191a46d 100644
+--- a/app/src/main/java/io/github/yigenhuobah/tiebaquiet/FeatureAnchors.java
++++ b/app/src/main/java/io/github/yigenhuobah/tiebaquiet/FeatureAnchors.java
+@@ -23,6 +23,8 @@ public final class FeatureAnchors {
+     private static final String[] AD_08 = {"yun_dialog_can_show"};
+     private static final String[] AD_09 = {"rec_forum_strategy_h"};
+     private static final String[] AD_10 = {"easter_egg_o"};
++    private static final String[] AD_12 = {"nt9", "nt9_b"};
++    private static final String[] AD_13 = {"nt9", "nt9_b"};
+     private static final String[] AD_11 = {"pb_page_req_encode", "pb_page_req_set_is_req_ad", "pb_browser_add_ad_req", "pb_page_data_res_build", "pb_list_data_res_build", "ad_bid_data_res_build", "banner_list_build", "post_builder_build", "rv_type_adapter_set_data", "comment_template_submit_list", "pb_legacy_header_util", "pb_post_data", "pb_first_floor_rec_data", "pb_falling_view", "type_adapter", "bd_unique_id", "comment_template_adapter", "advert_app_info", "thread_data", "nt9", "nt9_d", "lego_ad_card", "lego_ad_data", "lego_ad_wrapper"};
+     private static final String[] UI_01 = {"tab_add_tip", "tab_add_tip_2", "tab_add_tip_3", "tab_add_tip_4", "tab_add_tip_wrap", "msg_red_dot_refresh", "msg_red_dot_refresh_opt", "msg_red_dot_refresh_str"};
+     private static final String[] UI_02 = {"upgrade_pop"};
+@@ -71,6 +73,10 @@ public final class FeatureAnchors {
+                 return AD_10.clone();
+             case "AD-11":
+                 return AD_11.clone();
++            case "AD-12":
++                return AD_12.clone();
++            case "AD-13":
++                return AD_13.clone();
+             case "UI-01":
+                 return UI_01.clone();
+             case "UI-02":
+diff --git a/app/src/main/java/io/github/yigenhuobah/tiebaquiet/FeatureRegistry.java b/app/src/main/java/io/github/yigenhuobah/tiebaquiet/FeatureRegistry.java
+index 769f7dd..b8126ff 100644
+--- a/app/src/main/java/io/github/yigenhuobah/tiebaquiet/FeatureRegistry.java
++++ b/app/src/main/java/io/github/yigenhuobah/tiebaquiet/FeatureRegistry.java
+@@ -117,6 +117,24 @@ public final class FeatureRegistry {
+                     }
+                 }));
+ 
++        // 首页内容卡片过滤（两个独立开关，默认关，不影响既有 feed_ad_filter）。
++        all.add(new Feature("AD-12", "vote_post_filter", R.string.f_vote_post_filter_title,
++                R.string.f_vote_post_filter_summary, true, Feature.Group.AD,
++                new Feature.Installer() {
++                    @Override
++                    public boolean install(HookEnv env) {
++                        return Phase1Features.installVotePostFilter(env);
++                    }
++                }));
++        all.add(new Feature("AD-13", "lottery_post_filter", R.string.f_lottery_post_filter_title,
++                R.string.f_lottery_post_filter_summary, true, Feature.Group.AD,
++                new Feature.Installer() {
++                    @Override
++                    public boolean install(HookEnv env) {
++                        return Phase1Features.installLotteryPostFilter(env);
++                    }
++                }));
++
+         // UI 界面精简（4 项，默认开）
+         all.add(new Feature("UI-01", "tab_red_dot", R.string.f_tab_red_dot_title,
+                 R.string.f_tab_red_dot_summary, true, Feature.Group.UI,
+diff --git a/app/src/main/java/io/github/yigenhuobah/tiebaquiet/feature/CardFilter.java b/app/src/main/java/io/github/yigenhuobah/tiebaquiet/feature/CardFilter.java
+index e24cbf6..3db3cd0 100644
+--- a/app/src/main/java/io/github/yigenhuobah/tiebaquiet/feature/CardFilter.java
++++ b/app/src/main/java/io/github/yigenhuobah/tiebaquiet/feature/CardFilter.java
+@@ -2,8 +2,10 @@ package io.github.yigenhuobah.tiebaquiet.feature;
+ 
+ import android.util.Log;
+ 
++import java.lang.reflect.Field;
+ import java.lang.reflect.InvocationTargetException;
+ import java.lang.reflect.Method;
++import java.lang.reflect.Modifier;
+ import java.util.ArrayList;
+ import java.util.List;
+ import java.util.concurrent.ConcurrentHashMap;
+@@ -181,6 +183,53 @@ public final class CardFilter {
+         return out.size() == list.size() ? list : out;
+     }
+ 
++    public static List<?> filterVote(HookEnv env, List<?> list) {
++        if (list == null) {
++            return null;
++        }
++        List<Object> out = new ArrayList<>(list.size());
++        for (Object item : list) {
++            // 只认现有 NT9 包装上的模板键，避免正文/业务字段里出现 card_vote 时误删。
++            if (!FeedPostFilter.isVoteTypeKey(typeKey(env, item))) {
++                out.add(item);
++            }
++        }
++        return out.size() == list.size() ? list : out;
++    }
++
++    /** 头部载荷抽奖判定：只在能确认是 feed_head 包装时调用，避免正文命中。 */
++    public static boolean isLotteryHead(Object head) {
++        return FeedPostFilter.isLotteryHead(head);
++    }
++
++    /** 列表内投票/抽奖载荷判定，由持有 env 的调用点传入。 */
++    public static boolean payloadHasVote(HookEnv env, Object payload) {
++        if (env == null || payload == null) {
++            return false;
++        }
++        for (Field field : payload.getClass().getDeclaredFields()) {
++            if (Modifier.isStatic(field.getModifiers())
++                    || !List.class.isAssignableFrom(field.getType())) {
++                continue;
++            }
++            try {
++                field.setAccessible(true);
++                Object value = field.get(payload);
++                if (!(value instanceof List)) {
++                    continue;
++                }
++                for (Object element : (List<?>) value) {
++                    if (FeedPostFilter.isVoteTypeKey(typeKey(env, element))) {
++                        return true;
++                    }
++                }
++            } catch (Throwable ignored) {
++                // fail-open
++            }
++        }
++        return false;
++    }
++
+     public static List<?> filter(HookEnv env, List<?> list) {
+         if (list == null) {
+             return null;
+diff --git a/app/src/main/java/io/github/yigenhuobah/tiebaquiet/feature/FeedPostFilter.java b/app/src/main/java/io/github/yigenhuobah/tiebaquiet/feature/FeedPostFilter.java
+new file mode 100644
+index 0000000..2114595
+--- /dev/null
++++ b/app/src/main/java/io/github/yigenhuobah/tiebaquiet/feature/FeedPostFilter.java
+@@ -0,0 +1,171 @@
++package io.github.yigenhuobah.tiebaquiet.feature;
++
++import java.lang.reflect.Field;
++import java.lang.reflect.Modifier;
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Locale;
++import java.util.Map;
++import java.util.Set;
++import java.util.concurrent.ConcurrentHashMap;
++
++/**
++ * 首页投票/抽奖帖过滤谓词（移植自 TiebaTS 5.3.4 的形状判定，纯 JVM 可单测）。
++ *
++ * 只做只读识别：投票按模板键 card_vote / card_multi_vote；抽奖只认头部数据里的
++ * 「抽奖」前缀标签。普通 UGC 正文、卡片字段名为投票业务字段但模板键不同的帖子
++ * 一律保留；反射失败 fail-open。
++ */
++public final class FeedPostFilter {
++
++    public static final Set<String> VOTE_TEMPLATE_KEYS = Collections.unmodifiableSet(
++            new HashSet<>(java.util.Arrays.asList("card_vote", "card_multi_vote")));
++    private static final String LOTTERY_TEXT_PREFIX = "抽奖";
++
++    private static final ConcurrentHashMap<Class<?>, List<Field>> STRING_FIELDS =
++            new ConcurrentHashMap<>();
++    private static final ConcurrentHashMap<Class<?>, List<Field>> LIST_FIELDS =
++            new ConcurrentHashMap<>();
++    private static final ConcurrentHashMap<Class<?>, List<Field>> OBJECT_FIELDS =
++            new ConcurrentHashMap<>();
++
++    private FeedPostFilter() {
++    }
++
++    /** 投票独立卡/内层分段：只按模板键判定。 */
++    public static boolean isVoteTypeKey(String typeKey) {
++        if (typeKey == null) {
++            return false;
++        }
++        return VOTE_TEMPLATE_KEYS.contains(typeKey.trim().toLowerCase(Locale.ROOT));
++    }
++
++    /** 抽奖头部：一层对象深入 + 列表元素，有界扫描，不读正文。 */
++    public static boolean isLotteryHead(Object head) {
++        return hasLotteryText(head, 1, new HashSet<Object>());
++    }
++
++    private static boolean hasLotteryText(Object value, int depth, Set<Object> visited) {
++        if (value == null || depth < 0 || !visited.add(value)) {
++            return false;
++        }
++        Class<?> type = value.getClass();
++        if (type == String.class) {
++            return ((String) value).startsWith(LOTTERY_TEXT_PREFIX);
++        }
++        for (Field field : stringFields(type)) {
++            try {
++                Object text = field.get(value);
++                if (text instanceof String && ((String) text).startsWith(LOTTERY_TEXT_PREFIX)) {
++                    return true;
++                }
++            } catch (Throwable ignored) {
++                // fail-open
++            }
++        }
++        for (Field field : listFields(type)) {
++            try {
++                Object container = field.get(value);
++                if (!(container instanceof List)) {
++                    continue;
++                }
++                for (Object element : (List<?>) container) {
++                    if (element != null && hasLotteryText(element, 0, visited)) {
++                        return true;
++                    }
++                }
++            } catch (Throwable ignored) {
++                // fail-open
++            }
++        }
++        if (depth <= 0) {
++            return false;
++        }
++        for (Field field : objectFields(type)) {
++            try {
++                if (hasLotteryText(field.get(value), depth - 1, visited)) {
++                    return true;
++                }
++            } catch (Throwable ignored) {
++                // fail-open
++            }
++        }
++        return false;
++    }
++
++    private static List<Field> stringFields(Class<?> type) {
++        List<Field> cached = STRING_FIELDS.get(type);
++        if (cached != null) {
++            return cached;
++        }
++        List<Field> fields = collectFields(type, new FieldKind() {
++            @Override
++            public boolean accepts(Field field) {
++                return !Modifier.isStatic(field.getModifiers())
++                        && field.getType() == String.class;
++            }
++        });
++        STRING_FIELDS.putIfAbsent(type, fields);
++        return fields;
++    }
++
++    private static List<Field> listFields(Class<?> type) {
++        List<Field> cached = LIST_FIELDS.get(type);
++        if (cached != null) {
++            return cached;
++        }
++        List<Field> fields = collectFields(type, new FieldKind() {
++            @Override
++            public boolean accepts(Field field) {
++                return !Modifier.isStatic(field.getModifiers())
++                        && List.class.isAssignableFrom(field.getType());
++            }
++        });
++        LIST_FIELDS.putIfAbsent(type, fields);
++        return fields;
++    }
++
++    private static List<Field> objectFields(Class<?> type) {
++        List<Field> cached = OBJECT_FIELDS.get(type);
++        if (cached != null) {
++            return cached;
++        }
++        List<Field> fields = collectFields(type, new FieldKind() {
++            @Override
++            public boolean accepts(Field field) {
++                if (Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive()) {
++                    return false;
++                }
++                Class<?> fieldType = field.getType();
++                return fieldType != String.class && !Map.class.isAssignableFrom(fieldType)
++                        && !List.class.isAssignableFrom(fieldType);
++            }
++        });
++        OBJECT_FIELDS.putIfAbsent(type, fields);
++        return fields;
++    }
++
++    private static List<Field> collectFields(Class<?> type, FieldKind kind) {
++        List<Field> result = new ArrayList<>(4);
++        for (Class<?> current = type; current != null && current != Object.class;
++             current = current.getSuperclass()) {
++            for (Field field : current.getDeclaredFields()) {
++                if (kind.accepts(field)) {
++                    try {
++                        field.setAccessible(true);
++                    } catch (Throwable ignored) {
++                        continue;
++                    }
++                    result.add(field);
++                }
++            }
++        }
++        return Collections.unmodifiableList(result);
++    }
++
++    private interface FieldKind {
++        boolean accepts(Field field);
++    }
++}
+diff --git a/app/src/main/java/io/github/yigenhuobah/tiebaquiet/feature/phase1/Phase1Features.java b/app/src/main/java/io/github/yigenhuobah/tiebaquiet/feature/phase1/Phase1Features.java
+index a4d207f..838af42 100644
+--- a/app/src/main/java/io/github/yigenhuobah/tiebaquiet/feature/phase1/Phase1Features.java
++++ b/app/src/main/java/io/github/yigenhuobah/tiebaquiet/feature/phase1/Phase1Features.java
+@@ -20,6 +20,7 @@ import io.github.yigenhuobah.tiebaquiet.HookEnv;
+ import io.github.yigenhuobah.tiebaquiet.feature.CardFilter;
+ import io.github.yigenhuobah.tiebaquiet.feature.CardViewHider;
+ import io.github.yigenhuobah.tiebaquiet.feature.FeedCardSweeper;
++import io.github.yigenhuobah.tiebaquiet.feature.FeedPostFilter;
+ 
+ /**
+  * 第一批 14 个功能的安装器。
+@@ -207,6 +208,62 @@ public final class Phase1Features {
+         });
+     }
+ 
++    /** 首页投票帖过滤（独立开关，默认关）。 */
++    public static boolean installVotePostFilter(HookEnv env) {
++        final Feature f = FeatureRegistry.byKey("vote_post_filter");
++        Method method = env.anchors.method(AnchorKeys.TEMPLATE_SET_LIST);
++        return f.hook(env, method, "template_set_list", new XposedInterface.Hooker() {
++            @Override
++            public Object intercept(XposedInterface.Chain chain) throws Throwable {
++                List<Object> args = chain.getArgs();
++                Object first = args.size() > 0 ? args.get(0) : null;
++                List<?> original = first instanceof List ? (List<?>) first : null;
++                List<?> filtered = CardFilter.filterVote(env, original);
++                Object[] out = args.toArray();
++                if (filtered != null && filtered != original) {
++                    out[0] = filtered;
++                }
++                return Feature.proceed(chain, out);
++            }
++        });
++    }
++
++    /** 首页抽奖帖过滤（独立开关，默认关）。 */
++    public static boolean installLotteryPostFilter(HookEnv env) {
++        final Feature f = FeatureRegistry.byKey("lottery_post_filter");
++        Method method = env.anchors.method(AnchorKeys.TEMPLATE_SET_LIST);
++        return f.hook(env, method, "template_set_list", new XposedInterface.Hooker() {
++            @Override
++            public Object intercept(XposedInterface.Chain chain) throws Throwable {
++                List<Object> args = chain.getArgs();
++                Object first = args.size() > 0 ? args.get(0) : null;
++                if (!(first instanceof List)) {
++                    return Feature.proceed(chain);
++                }
++                List<?> original = (List<?>) first;
++                boolean changed = false;
++                List<Object> out = new ArrayList<>(original.size());
++                for (Object item : original) {
++                    String typeKey = CardFilter.typeKey(env, item);
++                    // 只处理明确的 head 分段；外层卡载荷里是否有 head 由现有 NT9 数据层
++                    // 判定，无法确认时保留，避免把普通帖正文里的“抽奖”当标签。
++                    boolean head = typeKey != null && typeKey.toLowerCase(java.util.Locale.ROOT)
++                            .contains("head");
++                    if (head && CardFilter.isLotteryHead(item)) {
++                        changed = true;
++                    } else {
++                        out.add(item);
++                    }
++                }
++                Object[] next = args.toArray();
++                if (changed) {
++                    next[0] = out;
++                }
++                return Feature.proceed(chain, next);
++            }
++        });
++    }
++
+     /** 底部 Tab 红点。 */
+     public static boolean installTabRedDot(HookEnv env) {
+         Feature f = FeatureRegistry.byKey("tab_red_dot");
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 228b333..beb507d 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -105,6 +105,10 @@
+     <string name="f_easter_egg_summary">关闭节日彩蛋类广告弹层</string>
+     <string name="f_pb_ad_filter_title">帖子页广告净化</string>
+     <string name="f_pb_ad_filter_summary">拦截主贴下方横幅、评论区穿插、首楼推荐与掉落动画广告</string>
++    <string name="f_vote_post_filter_title">首页投票帖过滤</string>
++    <string name="f_vote_post_filter_summary">隐藏首页 vote / multi-vote 卡片（默认关）</string>
++    <string name="f_lottery_post_filter_title">首页抽奖帖过滤</string>
++    <string name="f_lottery_post_filter_summary">按头部标签隐藏“抽奖进行中/未开始/已结束”等卡片（默认关）</string>
+ 
+     <!-- 功能：UI 界面精简 -->
+     <string name="f_tab_red_dot_title">底部 Tab 红点</string>
+diff --git a/app/src/main/res/xml/prefs.xml b/app/src/main/res/xml/prefs.xml
+index 0333946..87688cb 100644
+--- a/app/src/main/res/xml/prefs.xml
++++ b/app/src/main/res/xml/prefs.xml
+@@ -69,6 +69,14 @@
+             android:icon="@drawable/ic_group_ad"
+             android:key="pb_ad_filter" />
+ 
++        <io.github.yigenhuobah.tiebaquiet.MaterialSwitchPreference
++            android:icon="@drawable/ic_group_ad"
++            android:key="vote_post_filter" />
++
++        <io.github.yigenhuobah.tiebaquiet.MaterialSwitchPreference
++            android:icon="@drawable/ic_group_ad"
++            android:key="lottery_post_filter" />
++
+     </PreferenceCategory>
+ 
+     <PreferenceCategory android:title="@string/group_ui">
+diff --git a/app/src/main/resources/feature_anchors.json b/app/src/main/resources/feature_anchors.json
+index d77e3a4..fd9d959 100644
+--- a/app/src/main/resources/feature_anchors.json
++++ b/app/src/main/resources/feature_anchors.json
+@@ -152,5 +152,13 @@
+   ],
+   "EN-08": [
+     "sign_all_load"
++  ],
++  "AD-12": [
++    "nt9",
++    "nt9_b"
++  ],
++  "AD-13": [
++    "nt9",
++    "nt9_b"
+   ]
+ }
+diff --git a/app/src/test/java/io/github/yigenhuobah/tiebaquiet/FeatureTest.java b/app/src/test/java/io/github/yigenhuobah/tiebaquiet/FeatureTest.java
+index 590ca5e..6841630 100644
+--- a/app/src/test/java/io/github/yigenhuobah/tiebaquiet/FeatureTest.java
++++ b/app/src/test/java/io/github/yigenhuobah/tiebaquiet/FeatureTest.java
+@@ -47,6 +47,8 @@ public class FeatureTest {
+         map.put("rec_forum", "AD-09");
+         map.put("easter_egg", "AD-10");
+         map.put("pb_ad_filter", "AD-11");
++        map.put("vote_post_filter", "AD-12");
++        map.put("lottery_post_filter", "AD-13");
+         map.put("tab_red_dot", "UI-01");
+         map.put("update_dialog", "UI-02");
+         map.put("profile_cleanup", "UI-03");
+@@ -67,7 +69,7 @@ public class FeatureTest {
+ 
+     @Test
+     public void featureCountMatchesSpec() {
+-        assertEquals("Feature 数量必须是 26", 26, FeatureRegistry.all().size());
++        assertEquals("Feature 数量必须是 28", 28, FeatureRegistry.all().size());
+     }
+ 
+     @Test
+@@ -121,7 +123,7 @@ public class FeatureTest {
+             Integer old = counts.get(f.group);
+             counts.put(f.group, old == null ? 1 : old + 1);
+         }
+-        assertEquals("AD 分组必须是 11 项", Integer.valueOf(11), counts.get(Feature.Group.AD));
++        assertEquals("AD 分组必须是 13 项", Integer.valueOf(13), counts.get(Feature.Group.AD));
+         assertEquals("UI 分组必须是 4 项", Integer.valueOf(4), counts.get(Feature.Group.UI));
+         assertEquals("PV 分组必须是 3 项", Integer.valueOf(3), counts.get(Feature.Group.PV));
+         assertEquals("EN 分组必须是 8 项", Integer.valueOf(8), counts.get(Feature.Group.EN));
+diff --git a/app/src/test/java/io/github/yigenhuobah/tiebaquiet/feature/FeedPostFilterTest.java b/app/src/test/java/io/github/yigenhuobah/tiebaquiet/feature/FeedPostFilterTest.java
+new file mode 100644
+index 0000000..a8ec2bd
+--- /dev/null
++++ b/app/src/test/java/io/github/yigenhuobah/tiebaquiet/feature/FeedPostFilterTest.java
+@@ -0,0 +1,81 @@
++package io.github.yigenhuobah.tiebaquiet.feature;
++
++import static org.junit.Assert.assertFalse;
++import static org.junit.Assert.assertTrue;
++
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.Collections;
++import java.util.List;
++
++import org.junit.Test;
++
++/** 首页投票/抽奖帖的保守识别边界：只认模板键和头部标签，不读正文。 */
++public class FeedPostFilterTest {
++
++    static final class Card {
++        final String key;
++        final Object payload;
++
++        Card(String key, Object payload) {
++            this.key = key;
++            this.payload = payload;
++        }
++    }
++
++    static final class Head {
++        final String label;
++        final List<Object> nested;
++
++        Head(String label, List<Object> nested) {
++            this.label = label;
++            this.nested = nested;
++        }
++    }
++
++    @Test
++    public void voteTemplateKeysAreRecognized() {
++        assertTrue(FeedPostFilter.isVoteTypeKey("card_vote"));
++        assertTrue(FeedPostFilter.isVoteTypeKey(" CARD_MULTI_VOTE "));
++        assertFalse(FeedPostFilter.isVoteTypeKey("heatTopicVote"));
++        assertFalse(FeedPostFilter.isVoteTypeKey("thread_detail"));
++        assertFalse(FeedPostFilter.isVoteTypeKey(null));
++    }
++
++    @Test
++    public void lotteryHeadOnlyMatchesLabelPrefix() {
++        assertTrue(FeedPostFilter.isLotteryHead(new Head("抽奖进行中", null)));
++        assertTrue(FeedPostFilter.isLotteryHead(new Head("普通帖", Collections.singletonList(
++                new Head("抽奖已结束", null)))));
++        assertFalse(FeedPostFilter.isLotteryHead(new Head("已采纳", null)));
++        assertFalse(FeedPostFilter.isLotteryHead(new Head("正文写的是抽奖活动", null)));
++        assertFalse(FeedPostFilter.isLotteryHead(null));
++    }
++
++    @Test
++    public void recursiveScanIsBoundedAndCycleSafe() {
++        List<Object> loop = new ArrayList<>();
++        Head head = new Head("普通头部", loop);
++        loop.add(head);
++        assertFalse("自引用结构不能导致无限递归", FeedPostFilter.isLotteryHead(head));
++
++        Object deep = new Head("普通", Collections.singletonList(
++                new Head("普通", Collections.singletonList(new Head("抽奖未开始", null)))));
++        assertTrue("列表元素内的一层对象字段仍应被扫描", FeedPostFilter.isLotteryHead(deep));
++    }
++
++    @Test
++    public void voteCardsAreRemovedButOrdinaryThreadsStay() {
++        List<Object> feed = Arrays.asList(
++                new Card("card_vote", null),
++                new Card("thread_detail", "正文里有 card_vote 字样"),
++                new Card("card_multi_vote", null));
++        List<Object> kept = new ArrayList<>();
++        for (Object item : feed) {
++            if (!FeedPostFilter.isVoteTypeKey(((Card) item).key)) {
++                kept.add(item);
++            }
++        }
++        assertTrue("只应保留普通帖", kept.size() == 1 && "thread_detail".equals(((Card) kept.get(0)).key));
++    }
++}
+diff --git a/gradle.properties b/gradle.properties
+index e6220b4..ddc0352 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -8,7 +8,7 @@ android.nonFinalResIds=false
+ # 版本单一源（P3b）：模块自身版本 + 目标应用版本。
+ # 模块侧由 app/build.gradle 生成 BuildConfig；tools/preflight.sh、release.sh、
+ # verify-apk.sh 也只读这组键，不再解析 app/build.gradle / ConfigStore.java。
+-moduleVersion=0.3.12-local1
+-moduleVersionCode=19
++moduleVersion=0.3.12-local2
++moduleVersionCode=20
+ hostVersion=22.15.1.1
+ hostVersionCode=370082053
+diff --git a/tools/empty-catch-baseline.txt b/tools/empty-catch-baseline.txt
+index 3214d78..097ad62 100644
+--- a/tools/empty-catch-baseline.txt
++++ b/tools/empty-catch-baseline.txt
+@@ -27,3 +27,7 @@ io/github/yigenhuobah/tiebaquiet/hooks/Report.java#uncaughtException/2#Throwable
+ io/github/yigenhuobah/tiebaquiet/hooks/Report.java#flush/0#Throwable
+ io/github/yigenhuobah/tiebaquiet/hooks/Report.java#flushNow/0#Throwable
+ io/github/yigenhuobah/tiebaquiet/hooks/Report.java#context/0#Throwable
++io/github/yigenhuobah/tiebaquiet/feature/CardFilter.java#payloadHasVote/2#Throwable
++io/github/yigenhuobah/tiebaquiet/feature/FeedPostFilter.java#hasLotteryText/3#Throwable
++io/github/yigenhuobah/tiebaquiet/feature/FeedPostFilter.java#hasLotteryText/3#Throwable
++io/github/yigenhuobah/tiebaquiet/feature/FeedPostFilter.java#hasLotteryText/3#Throwable

@@ -10,12 +10,16 @@
 | 上游仓库 | <https://codefloe.com/quiet-tools/tiebaquiet.git>（MIT） |
 | 复合构建底座 | <https://codefloe.com/quiet-tools/xposed-core.git> `v0.8.1` (`59ef186`，克隆到 `forks/xposed-core-tieba/` 以与 `xhs-quietbox` 的 `0.2.0` 隔离) |
 | 上游基线版本 | `v0.3.12`（`versionCode=18`，`main@71f30d3a32`） |
-| 本地补丁版本 | **`0.3.12-local1`**（`versionCode=19`） |
+| 本地补丁版本 | **`0.3.12-local2`**（`versionCode=20`） |
 | 适配宿主 | `com.baidu.tieba` **`22.14.1.0` (`370016512`)**（本机实测全量 DEX 核对）与 **`22.15.1.1` (`370082053`)**（通过稳定未混淆锚点 + 结构扫描双版本继承） |
 | 本地签名 | [`shared/signing/tiebaquiet-port.keystore`](../../shared/signing/README.md)（alias/pass `tiebaquietport`，SHA-256 `32dba87b883078ab4a7381a456ff14864daffca9956d69221a903f68299bc9eb`，同步写入 `release-trust.properties` 避免非官方签名弹窗） |
 | 竞品参考 | `zhujiu1207/TiebaTS`（`v5.3.4`）：README 明确注明 Android 16+ 存在宿主闪退问题（含 native 反检测），因此不直装，仅参考其帖子页去广思路并独立以纯 Java 补齐新版 `PageBrowser` / `PbList` / `AdBid` / `insertPostPbData` 通道 |
 
-> **竞品跟进（2026-12-03 巡检）**：`TiebaTS v5.3.4` 只新增首页「投票帖 / 抽奖帖」两条信息流卡片过滤，与本地 `AD-11` 的帖子页 5 层链路无重叠（本地底座 `main@71f30d3a` 未动，告警纯由竞品触发）。属卡片类型级的小过滤，暂不移植；真机上若首页仍有此类卡片再评估。
+> **竞品跟进（2026-12-03 融合）**：`TiebaTS v5.3.4` 新增首页「投票帖 / 抽奖帖」两条过滤，与本地 `AD-11` 帖子页五层链路无重叠。已按保守口径移植为 `AD-12 vote_post_filter` / `AD-13 lottery_post_filter`：投票只认 `card_vote` / `card_multi_vote` 模板键及嵌套载荷；抽奖只认头部数据的「抽奖」前缀标签并有界递归，普通正文不误伤。两开关默认开启（遵守仓库 AD 分组既有门禁）；上游 `0.3.12` 基线未变。
+>
+> **local2 验证（2026-12-03）**：`:app:testDebugUnitTest` **462/462 通过**（3 skipped，含 `FeedPostFilterTest` 4 例与全部静态门禁）；构建验签 `dist/tiebaquiet-0.3.12-local2.apk`，SHA-256 `7339622a58033c9b9c26ba564f75a67338eae6c80bca7a3cccf502891b0e7136`，`tiebaquiet-port` 证书、zipalign、包内 `anchors.json` 全部通过。补丁 `patches/feed-vote-lottery-filter.patch` 以 local1 为基底，`build-src.sh` 顺序幂等应用两张补丁。
+
+> **装机（2026-12-03）**：用户在场、亮屏解锁，`adb install -r` 返回 `Success`（按红线点过 vivo 拦截弹窗的「继续安装」）。设备侧 `versionCode=20 versionName=0.3.12-local2`，`base.apk` SHA-256 与本地一致（`7339622a…f502891b0e7136`），`system_server` / `lspd` / `zygote64` PID 前后均未变（`11380` / `11250` / `11235`）。新增 AD-12/AD-13 为默认开启，可在模块设置中单独关闭。
 
 ## 2. 为什么原版 `0.3.12` 会漏出「帖子主贴下方广告」
 

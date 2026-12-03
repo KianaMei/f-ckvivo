@@ -1,8 +1,8 @@
 {
   "package": "io.github.comewhy.ding",
-  "versionName": "1.18",
-  "versionCode": 18,
-  "release": "https://github.com/Xposed-Modules-Repo/io.github.comewhy.ding/releases/tag/18-1.18",
-  "download": "https://github.com/Xposed-Modules-Repo/io.github.comewhy.ding/releases/download/18-1.18/Ding-1.18.apk",
-  "sha256": "a1996a4b9a2722fb6c2bb9e1a5ffc171254ab020ccb989f0f56a67c8e2efafe4"
+  "versionName": "1.19",
+  "versionCode": 19,
+  "release": "https://github.com/Xposed-Modules-Repo/io.github.comewhy.ding/releases/tag/19-1.19",
+  "download": "https://github.com/Xposed-Modules-Repo/io.github.comewhy.ding/releases/download/19-1.19/Ding-1.19.apk",
+  "sha256": "16afd40f290219fec7f0e828a1b6648fc00f1f08f3b4360a8971214a1410e92e"
 }
