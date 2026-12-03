@@ -341,9 +341,9 @@
       "fusion_role": "fuse",
       "baseline": {
         "version": "v3.12.0-dev.7",
-        "commit": "dea238216d",
-        "reviewed_at": "2026-11-30",
-        "notes": "已审查 ServerLoggingPatch（属 Piko 自身报错导出工具，按需跳过）"
+        "commit": "3e733beee3",
+        "reviewed_at": "2026-12-03",
+        "notes": "新增 15 提交全部面向 Instagram（推荐 flags/字体删除确认等），与 xhook 的 X 侧无关，跳过"
       },
       "sources": [
         {
@@ -367,9 +367,9 @@
       "fusion_role": "fuse",
       "baseline": {
         "version": "v0.4",
-        "commit": "3f3759c216",
-        "reviewed_at": "2026-11-29",
-        "notes": "已融合 12.46.1 ExoPlayerImpl 探测逻辑"
+        "commit": "4aa7ecd6c2",
+        "reviewed_at": "2026-12-03",
+        "notes": "4aa7ecd6 新增 GIF 动图保存（读 tweet_video MP4 + 纯 Java GifEncoder，≤60s/长边 480px/12.5fps/≤360 帧）与 tweet_video 直连播放器绑定；仓库无 LICENSE(0 star)，仅借鉴思路不复用代码"
       },
       "sources": [
         {
@@ -1054,9 +1054,11 @@
       ],
       "fusion_role": "fuse",
       "baseline": {
-        "version": "0.0.0",
-        "reviewed_at": "2026-11-30",
-        "notes": "新纳入抖音全生态雷达：视频/图文按原始比例完整显示不裁剪 + API 102 autoHotReload 参考，待评估融合进 nuke"
+        "version": "1.3.0",
+        "reviewed_at": "2026-12-03",
+        "notes": "1.3.0：五锚点改结构探测（语义名→结构匹配→降级，无版本号分支）、CleanModeViewModel 按签名探测、VideoAspect 反射+比例缓存、绑定早退 99.84%；nuke 当前无不裁剪/原始比例能力，列为 B 级融合候选（先评估信息流渲染钩子成本）",
+        "version_code": 16,
+        "commit": "cd2d039a3a"
       },
       "sources": [
         {
@@ -1082,9 +1084,11 @@
       ],
       "fusion_role": "fuse",
       "baseline": {
-        "version": "0.0.0",
-        "reviewed_at": "2026-11-30",
-        "notes": "新纳入抖音全生态雷达：定时唤醒、运行静音、待燃补发与进度看板，供 nuke AutoStreak 参考融合"
+        "version": "3.4.8",
+        "reviewed_at": "2026-12-03",
+        "notes": "3.4.8 修 ScheduleGuardService 自触发死循环取消闹钟 + 待燃补发/运行静音；nuke AutoStreak 不用 AlarmManager/JobScheduler（全进程内），无同类缺陷，仅作调度参考",
+        "version_code": 34800,
+        "commit": "3607576f66"
       },
       "sources": [
         {
@@ -1111,9 +1115,11 @@
       ],
       "fusion_role": "fuse",
       "baseline": {
-        "version": "0.0.0",
-        "reviewed_at": "2026-11-30",
-        "notes": "新纳入抖音全生态雷达：自动续火花与日志降噪/拉起策略参考"
+        "version": "v1.6.4",
+        "reviewed_at": "2026-12-03",
+        "notes": "1.7.0(11114) 未发版：保守/激进双策略自启+控制中心Tile+后台引导、日志JSON化与筛选、拖拽多选；均属独立续火器的自启/日志能力，nuke 全在抖音进程内运行无对应需求，仅登记",
+        "version_code": 11113,
+        "commit": "a0a9c604"
       },
       "sources": [
         {
@@ -1140,10 +1146,11 @@
       ],
       "fusion_role": "reference",
       "baseline": {
-        "version": "v3.9",
-        "commit": "f4c04d54d9c47ae46cd9e61b04762c5a599190a0",
-        "reviewed_at": "2026-12-02",
-        "notes": "保留 v3.6 原生玻璃基线。LiquidTab 298 借鉴 v3.9 PanelDarkGlass 的空闲遮罩槽和活动材质回放。"
+        "version": "v3.9.1",
+        "commit": "684873e9",
+        "reviewed_at": "2026-12-03",
+        "notes": "3.9.1 仅状态栏「锚定中轴」(原子岛中心与原生电池中心取平均) + -16~16dp 垂直微调；作者当日 amend 过提交(8fd2f69→684873e9)。LiquidTab 299 已按 v3.9 配方做折射/边缘光学，此对齐思路可作原子岛样式微调参考",
+        "version_code": 26
       },
       "sources": [
         {
@@ -1246,9 +1253,10 @@
       ],
       "fusion_role": "fuse",
       "baseline": {
-        "version": "2.8.0",
-        "commit": "df2d061cff",
-        "reviewed_at": "2026-11-23"
+        "version": "2.9.6",
+        "commit": "20c8258201",
+        "reviewed_at": "2026-12-03",
+        "notes": "2.9.6 为三方客户端功能（树状评论/大会员签到/ARM64 更新），与 drag-all 无交集，登记参考"
       },
       "sources": [
         {
@@ -1293,9 +1301,9 @@
       "baseline": {
         "version": "v13.3.1",
         "version_code": 1261,
-        "reviewed_at": "2026-11-30",
-        "notes": "已完成 13.3.1 源码级兼容性审查：沙箱不阻断 InMemoryDexClassLoader，全部核心类/字段与本地 5 个插件 100% 匹配",
-        "commit": "996db78c7b"
+        "reviewed_at": "2026-12-03",
+        "notes": "2 提交仅为图标授权/第三方设计署名文档重建，无插件 API 变更，13.3.1 兼容性结论不变",
+        "commit": "f3a62ee83e"
       },
       "sources": [
         {
@@ -1401,8 +1409,9 @@
       "baseline": {
         "version": "v0.9.0",
         "version_code": 9000,
-        "reviewed_at": "2026-11-27",
-        "notes": "设备已启用；注意其 Kotlin 重写分支 Kt"
+        "reviewed_at": "2026-12-03",
+        "notes": "设备已启用 v0.9.0(9000)=最新发行版；Kt 分支 3 提交未发版，观察",
+        "commit": "4f0eefdbe4"
       },
       "sources": [
         {
@@ -1431,9 +1440,9 @@
       "baseline": {
         "version": "3.5.1",
         "version_code": 61,
-        "commit": "2396bcff",
-        "reviewed_at": "2026-11-27",
-        "notes": "设备已启用"
+        "commit": "9ba537f22f",
+        "reviewed_at": "2026-12-03",
+        "notes": "设备已启用 3.5.1(61)=最新发行版；main 5 提交均为 misc/合并，无功能变更"
       },
       "sources": [
         {
@@ -1494,11 +1503,12 @@
       ],
       "fusion_role": "native",
       "baseline": {
-        "version": "v2.3.7",
-        "version_code": 23070,
-        "commit": "877b84f8e5",
-        "reviewed_at": "2026-11-29",
-        "notes": "2.3.7 起包名改为 org.navkit.geoassist；设备已升级启用"
+        "version": "2.3.8",
+        "version_code": 23080,
+        "commit": "597f32411e",
+        "reviewed_at": "2026-12-03",
+        "notes": "设备已启用 2.3.8(23080)=上游最新（高德 17.05.0.2005 适配 + 右上角原生入口）；本轮仅回写基线",
+        "local_version": "2.3.8 (23080) org.navkit.geoassist"
       },
       "sources": [
         {
@@ -1569,10 +1579,10 @@
       "scope": [],
       "fusion_role": "fuse",
       "baseline": {
-        "version": "4.0.8",
-        "version_code": 309,
-        "reviewed_at": "2026-11-27",
-        "notes": "手机未启用但已安装；关注多窗/工作台交互思路"
+        "version": "4.1.4",
+        "version_code": 334,
+        "reviewed_at": "2026-12-03",
+        "notes": "竞品参考：4.1.4 新增重装自动找回解锁/场景图标/小窗操作振动；仅作 vivo-workbench 交互参考，设备 standby 未启用"
       },
       "sources": [
         {
@@ -1590,9 +1600,12 @@
       "scope": [],
       "fusion_role": "native",
       "baseline": {
-        "version": "0.4.0",
-        "version_code": 1,
-        "reviewed_at": "2026-11-27"
+        "version": "0.10.0",
+        "version_code": 118,
+        "reviewed_at": "2026-12-03",
+        "commit": "1adb21b045",
+        "local_version": "0.10.0 (118)",
+        "notes": "设备 standby 已是 0.10.0(118)=上游最新；B站/知乎/Tieba Lite/网易云抓取，暂不启用"
       },
       "sources": [
         {
@@ -1640,9 +1653,11 @@
       "scope": [],
       "fusion_role": "native",
       "baseline": {
-        "version": "2.36",
-        "version_code": 136,
-        "reviewed_at": "2026-11-27"
+        "version": "2.38",
+        "version_code": 138,
+        "reviewed_at": "2026-12-03",
+        "local_version": "2.37 (137)",
+        "notes": "上游 2.38(138)：消息时间显示/长按表情包存 GIF/平板模式保活修复；设备 standby 2.37，未启用故不升级"
       },
       "sources": [
         {
@@ -1660,9 +1675,11 @@
       "scope": [],
       "fusion_role": "native",
       "baseline": {
-        "version": "1.7.2",
-        "version_code": 172,
-        "reviewed_at": "2026-11-27"
+        "version": "1.7.4",
+        "version_code": 174,
+        "reviewed_at": "2026-12-03",
+        "local_version": "1.7.4 (174)",
+        "notes": "设备 standby 已是 1.7.4(174)=上游最新（宿主符号识别重构/多账号统计修正）；不启用"
       },
       "sources": [
         {
@@ -1747,9 +1764,11 @@
       ],
       "fusion_role": "native",
       "baseline": {
-        "version": "3.0.7",
-        "version_code": 307,
-        "reviewed_at": "2026-11-27"
+        "version": "3.0.8",
+        "version_code": 308,
+        "reviewed_at": "2026-12-03",
+        "local_version": "3.0.8 (308)",
+        "notes": "设备 standby 已是 3.0.8(308)=上游最新（聊天分组 TG 样式/输入删除动效/AI 客服）；不启用"
       },
       "sources": [
         {
@@ -1796,9 +1815,12 @@
       "scope": [],
       "fusion_role": "native",
       "baseline": {
-        "version": "3.4.4",
+        "version": "v4.0.0",
         "version_code": 2026111302,
-        "reviewed_at": "2026-11-27"
+        "reviewed_at": "2026-12-03",
+        "commit": "33be0314b1",
+        "local_version": "4.0.0 (2026112501) standby",
+        "notes": "设备 standby 已是 4.0.0；上游要求 Android 14+、移除 COUI/小布接管，不启用"
       },
       "sources": [
         {
@@ -1844,10 +1866,12 @@
       ],
       "fusion_role": "fuse",
       "baseline": {
-        "version": "1.3.6",
-        "version_code": 142,
-        "reviewed_at": "2026-11-27",
-        "notes": "已由 nuke 替代，开源活跃维护分支 hsien926/FreedomPlus 纳入融合监控（最新 v1.4.0，含沉浸防误触 PR 等）"
+        "version": "1.4.0",
+        "version_code": 150,
+        "reviewed_at": "2026-12-03",
+        "notes": "已由 nuke 0.1.25 替代；1.4.0(150) 仅修评论长按误开设置（LongPressLayout 仅限视频 ViewHolder 父链）+ 评论 onViewCreated 声明类定位，nuke 侧无对等缺陷，暂不融合",
+        "commit": "480a8ab47c",
+        "local_version": "1.3.6 (142) standby"
       },
       "sources": [
         {
@@ -1936,10 +1960,11 @@
       "scope": [],
       "fusion_role": "infra",
       "baseline": {
-        "version": "canary-3119",
-        "commit": "6f6b976e33",
-        "reviewed_at": "2026-11-27",
-        "notes": "本机已换回官方 LSPosed v2.2.1 (7912)，此处仅作 API/源码参考"
+        "version": "canary-3120",
+        "commit": "7afa2b83a3",
+        "reviewed_at": "2026-12-03",
+        "notes": "框架仅监控不就地升级；本机框架为官方 LSPosed v2.2.2 (7954)（zygisk_lsposed 2.2.2），Vector 源码仓仅作参考",
+        "version_code": 3120
       },
       "sources": [
         {
@@ -1983,8 +2008,9 @@
       "fusion_role": "infra",
       "baseline": {
         "version": "v3.3.1",
-        "reviewed_at": "2026-11-27",
-        "notes": "严禁运行中就地升级 LKM，仅监控上游修复与安全动态"
+        "reviewed_at": "2026-12-03",
+        "notes": "框架仅监控不就地升级；本机 KernelSU 3.3.1 + kiroot LKM，main 10 提交不做移植评估",
+        "commit": "4fa3fc726a"
       },
       "sources": [
         {
