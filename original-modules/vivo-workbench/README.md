@@ -8,6 +8,10 @@
 
 ## 定位与版本演进
 
+- **`0.4.5`（2026-12-02 深层文件夹静默展开同步化与视觉/翻页修复：`LauncherHomeReturnHooks`）**：
+  1. **同步切换 `USER_FOLDER` 状态与并发态复位**：改用 `LauncherMain#e9(..., z13=true)` 走 `g2.a#m` 同步切态，根治原先 `LauncherMain#u0` 硬编码 `z13=false` 把 `vc.h1#U1 → OriginFolderMain#X6` 推迟到下一帧导致本帧 `isOpen()==false`、目标图标查找失败且下帧在 `SILENT_OP_DEPTH` 外播放展开动画的问题；进入前主动检测残留 `USER_FOLDER` 态（同一文件夹直接复用并定位子页，异文件夹先静默关闭或复位回 `WORKSPACE`），若同步切态后仍未打开则回退动态模糊与 `WORKSPACE` 状态；
+  2. **补齐动画类静音与延迟移除守卫**：补充 Hook `b3.t2#n1(boolean)` 与 `b3.l0#Z0(boolean)` 强制 `animated=false`，新增 `b3.t2#x1(DragLayer, String)` 拦截 `P0(false)` 延迟投递的 `"close"` 防止下一手势重开同一文件夹后被误剥离视图，并补齐 `apptransition.b3#A0()` 与 `apptransition.b3#z1()` 防打断回桌面动画（总 Hook 数由 `20` 增至 `25`）；
+  3. **完整补齐静默展开视觉与子页定位**：在 `restoreOpenedFolderVisuals` 补调 `OriginFolderMain#R6()`、`OriginFolderPagedView#P9()`，遍历重置每页与子图标 transform/alpha，恢复标题/指示器/`getSwitchInLiveFolder` 可点击态并同步 `OriginFolderIcon` 隐藏态（`setItemIconDrawableAlpha(0)` / `s3(false)` / `z3(false)`）；在 `Workspace` 与 `FolderPagedView` 切页前先调用 `PagedView#setNextPage(-1)` 清除 `X6#S(0)` 遗留的 `mNextPage=0` 防止下帧弹回第 0 页；新增 `logOpenedFolderDiag` / `logCommitFolderIconDiag` 限频内存日志便于验收排障。产物 `dist/VivoWorkbench-0.4.5.apk`（`127,893 B`，SHA-256 `436FC2D1310C8E08E04ED9388382E54044AC5B20FF80D679CBA5C3EEB268F2E5`）。
 - **`0.4.4`（2026-11-30 鸿蒙式跨页自动回图标 + 深层文件夹自动展开定位：`LauncherHomeReturnHooks`）**：
   1. **原生优先 + 跨页第 1 帧静默翻页**：适配 `com.bbk.launcher2 17.0.0.405`（纯 `com.bbk.launcher2` 主进程，零 `system_server`）。返回桌面时先调用原生 `d1.a.p().s(...)` 检查当前可见页（含折叠屏内屏双页 `Cd()`）、Hotseat 底栏、内屏 Taskbar 推荐位与小组件；若命中直接图标/大文件夹前排可直点图标（`P4==true`）/底栏/Taskbar/小组件则保持原生直回，若当前完全未命中则跨页扫描其余 `Workspace` 页面（`launchCookieItemId` 精确匹配优先，其次包名 + 分身 `itemType==31`，同优先级直显图标优于深层文件夹），在手势第 1 帧调用 `Workspace#w9(targetPage, false)` + `C8()` 静默翻页直回图标；
   2. **深层文件夹 & 1×1 小文件夹自动静默展开定位**：无论目标位于当前页/Hotseat 还是跨页，只要命中的是闭合文件夹（大文件夹深层槽位 `P4==false` 或任意 1×1 / 经典文件夹），即在同步 `SILENT_OP_DEPTH` 作用域内调用 `LauncherMain#u0(USER_FOLDER, ...)` 静默展开（强制 `OriginFolderMain#X6(false)` / `FolderMain#p7(false)`，拦截 `SwipeSharedState#isGoingToLauncher`、`apptransition.b3#C0/H0`、`apptransition.i/f#f` 防止打断回桌面动画），补挂 `NewVivoDynamicBlurView` 满半径模糊并同步 `measure+layout` 后切至目标应用所在子页，落地后保持打开态；若从已打开的目标文件夹启动再返回，跳过 `recoverToNormalState` 关文件夹直接原地对准子页；同步通过 `j.k#F` 放行第 0 帧由本模块同步排布触发的 `isLayoutRequested`（200ms 自动解除）；
@@ -59,7 +63,7 @@
 | 字段 | 值 |
 |---|---|
 | 包名 | `dev.ganvivo.vivoworkbench` |
-| 当前版本 | `0.4.4`（`versionCode=16`） |
+| 当前版本 | `0.4.5`（`versionCode=17`） |
 | 模块格式 | 纯 modern libxposed API 102（`minApiVersion=102`、`targetApiVersion=102`、`staticScope=true`，**无 `assets/xposed_init`**） |
 | 入口 | `dev.ganvivo.vivoworkbench.LibXposedEntry`（`META-INF/xposed/java_init.list`） |
 | 作用域 | `com.android.systemui`、`com.vivo.recents`、`com.bbk.launcher2`、`com.vivo.smartshot`、`com.vivo.vportal`、`com.vivo.ai.ime.nex`（**不含 `system`**） |
@@ -143,14 +147,14 @@
 | 27 | 同上 | `SeparateRecentsBottomActions#updateLayoutModeImage()` + `onLayoutModeChanged()` | `128` 态对齐原 `0` 态图标（显示宫格图标）、150ms 淡入淡出动画与 TalkBack 描述 |
 | 28 | 同上 | `RecentsView#isGestureChangeLayoutModeSupport()` + `TaskStackViewTouchHandler#onScale()` | 内屏堆叠态开放双指捏合切宫格（`128 → 4`），忽略已堆叠时继续张开（`factor >= 1.0`）；宫格双指张开切回堆叠（`4 → 128`） |
 
-### D. 跨页自动回图标与深层文件夹定位（`LauncherHomeReturnHooks`，`0.4.4`）
+### D. 跨页自动回图标与深层文件夹定位（`LauncherHomeReturnHooks`，`0.4.4–0.4.5`）
 
 | # | 进程 / 目标包 | 类与精确签名 | 作用与安全边界 |
 |---|---|---|---|
-| 29 | `com.bbk.launcher2` | `VivoOtherActivityGestureProcessor#prepareLauncherUI(boolean)` + `VivoLauncherHelper$3#recoverToNormalState(boolean, boolean)` | 识别返回应用与已打开目标文件夹保留条件；在 `recoverToNormalState` 之后、`setLauncherScale` 之前完成原生优先查询、跨页静默翻页与深层文件夹静默展开 |
+| 29 | `com.bbk.launcher2` | `VivoOtherActivityGestureProcessor#prepareLauncherUI(boolean)` + `VivoLauncherHelper$3#recoverToNormalState(boolean, boolean)` | 识别返回应用与已打开目标文件夹保留条件；在 `recoverToNormalState` 之后、`setLauncherScale` 之前完成原生优先查询、跨页静默翻页与深层文件夹同步静默展开（`LauncherMain#e9(..., z13=true)`） |
 | 30 | `com.bbk.launcher2` | `j.k#q0(String, String, int, boolean, long, String)` + `apptransition.b#p(...)`（9 参） | 补齐底栏横滑快切再上滑（`switchTaskToHandle`）与侧滑返回/三键 Home 两条非标准入口 |
-| 31 | `com.bbk.launcher2` | `OriginFolderMain#X6(boolean)` / `close(boolean)` + `FolderMain#p7(boolean)` + `b3.t2#P0(boolean, Runnable)` | 仅在同步 `SILENT_OP_DEPTH` 作用域内强制 `animated=false`，其余所有用户手动点击保持原生弹簧动画 |
-| 32 | `com.bbk.launcher2` | `SwipeSharedState#isGoingToLauncher()` + `apptransition.b3#C0()` / `H0(String)` + `apptransition.i#f()` / `apptransition.f#f()` | 仅在同步 `SILENT_OP_DEPTH` 作用域内阻止静默开关文件夹误杀正在进行的回桌面动画 |
+| 31 | `com.bbk.launcher2` | `OriginFolderMain#X6(boolean)` / `close(boolean)` + `b3.t2#n1(boolean)` / `P0(boolean, Runnable)` / `x1(DragLayer, String)` + `FolderMain#p7(boolean)` + `b3.l0#Z0(boolean)` | 仅在同步 `SILENT_OP_DEPTH` 作用域内强制 `animated=false`，其余所有用户手动点击保持原生弹簧动画；`b3.t2#x1` 拦截异步延迟 `"close"` 防止已重开文件夹被误剥离 |
+| 32 | `com.bbk.launcher2` | `SwipeSharedState#isGoingToLauncher()` + `apptransition.b3#A0()` / `C0()` / `H0(String)` / `z1()` + `apptransition.i#f()` / `apptransition.f#f()` | 仅在同步 `SILENT_OP_DEPTH` 作用域内阻止静默开关文件夹误杀正在进行的回桌面动画 |
 | 33 | `com.bbk.launcher2` | `j.k#F(boolean, j.a)` | 仅在同步 `measure+layout` 且 `DragLayer` 宽高未变（200ms 过期）时放行第 0 帧 `isLayoutRequested` 拦截，确保原图标正确隐藏 |
 | 34 | `com.bbk.launcher2` | `VivoOtherActivityGestureProcessor#handleNormalGestureEnd`（8 参）+ `onGestureEndToHome`（7 参） | 内屏横屏快甩经 `DragLayer` `OnDrawListener` 等待重绘（160ms 硬上限）；落回桌面提交会话，旋转后重排展开文件夹并调用 `c1.e#N()` 刷新坐标 |
 | 35 | `com.bbk.launcher2` | `VivoOtherActivityGestureProcessor#recoverLauncherUI(boolean)` / `onGestureEndToRecents` / `onGestureEndToSmallWindowReal` / `onGestureEndToSplitScreen` | 非回桌面结束时静默关闭本手势展开的文件夹并恢复 `Workspace` 原页码 |
@@ -172,14 +176,14 @@
 ```sh
 cd original-modules/vivo-workbench
 sh build.sh
-# 产物: original-modules/vivo-workbench/dist/VivoWorkbench-0.4.4.apk
+# 产物: original-modules/vivo-workbench/dist/VivoWorkbench-0.4.5.apk
 ```
 
 ## 真机验证链（需用户解锁亮屏在场操作）
 
 > 遵循根 `AGENTS.md` §1 红线：安装 APK 必须亮屏解锁、用户在场、仅用 `adb install`；不主动触发软重启或 kill 系统进程。
 
-1. 安装 `VivoWorkbench-0.4.4.apk`；
+1. 安装 `VivoWorkbench-0.4.5.apk`；
 2. 在 LSPosed 中启用模块，确认勾选 `com.android.systemui`、`com.vivo.recents`、`com.bbk.launcher2`、`com.vivo.smartshot`、`com.vivo.vportal`、`com.vivo.ai.ime.nex`（**不勾 `system`**）；
 3. 打开「OriginOS 交互工具箱」App，按需开启功能卡片，并可点顶部按钮一键添加「打开工作台」磁贴（或在控制中心编辑页手动拖出）；
 4. 待目标进程重启生效后，通过只读 logcat 核验（注意普通 `adb logcat` 看不到 launcher 进程，需 `su -c logcat`）：
@@ -187,8 +191,8 @@ sh build.sh
    adb exec-out su -c 'logcat -d -v time | grep -a VivoWorkbench'
    ```
    期望看到：
-   - `VivoWorkbench 0.4.4 loaded process=com.android.systemui ...`
-   - `HomeReturn hooks installed count=20`
+   - `VivoWorkbench 0.4.5 loaded process=com.android.systemui ...`
+   - `HomeReturn hooks installed count=25`
    - `SystemUI workbench hooks installed count=13`
    - `SystemUI split-4 hooks installed count=9`
    - `SystemUI: captured VivoMultiTaskController for QS tile` / `SystemUI: registered QS tile receiver`

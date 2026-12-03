@@ -67,6 +67,10 @@ final class LauncherHomeReturnHooks {
             "com.bbk.launcher2.ui.PagedView";
     private static final String CLS_ORIGIN_FOLDER_MAIN =
             "com.bbk.launcher2.folder.OriginFolderMain";
+    private static final String CLS_ORIGIN_FOLDER_PAGED_VIEW =
+            "com.bbk.launcher2.folder.OriginFolderPagedView";
+    private static final String CLS_ORIGIN_FOLDER_ICON =
+            "com.bbk.launcher2.folder.OriginFolderIcon";
     private static final String CLS_FOLDER_MAIN =
             "com.bbk.launcher2.folder.FolderMain";
     private static final String CLS_FOLDER_INFO = "w3.h";
@@ -80,6 +84,7 @@ final class LauncherHomeReturnHooks {
     private static final String CLS_ENV_MAIN =
             "com.bbk.launcher2.environment.LauncherEnvironmentManagerMain";
     private static final String CLS_ORIGIN_FOLDER_ANIM = "b3.t2";
+    private static final String CLS_CLASSIC_FOLDER_ANIM = "b3.l0";
     private static final String CLS_REMOTE_UTILS = "x.c";
     private static final String CLS_CLONE_UTILS = "q4.c";
     private static final String CLS_LAUNCHER_STATE = "m8.o$d";
@@ -224,7 +229,7 @@ final class LauncherHomeReturnHooks {
             }
         });
 
-        // 6. OriginFolderMain#X6(boolean) — 静默展开强制 animated=false
+        // 6. OriginFolderMain#X6(boolean) & b3.t2#n1(boolean) — 静默展开强制 animated=false
         installed += safeHook(module, a.mOriginFolderOpenX6, "OriginFolderMain#X6", chain -> {
             if (isInSilentOp()) {
                 Object[] args = chain.getArgs().toArray();
@@ -235,9 +240,7 @@ final class LauncherHomeReturnHooks {
             }
             return chain.proceed();
         });
-
-        // 7. FolderMain#p7(boolean) — 经典文件夹静默展开强制 animated=false
-        installed += safeHook(module, a.mClassicFolderOpenP7, "FolderMain#p7", chain -> {
+        installed += safeHook(module, a.mOriginFolderAnimOpenN1, "b3.t2#n1", chain -> {
             if (isInSilentOp()) {
                 Object[] args = chain.getArgs().toArray();
                 if (args.length >= 1) {
@@ -248,7 +251,29 @@ final class LauncherHomeReturnHooks {
             return chain.proceed();
         });
 
-        // 8. OriginFolderMain#close(boolean) & b3.t2#P0(boolean, Runnable) — 静默关闭强制 animated=false
+        // 7. FolderMain#p7(boolean) & b3.l0#Z0(boolean) — 经典文件夹静默展开强制 animated=false
+        installed += safeHook(module, a.mClassicFolderOpenP7, "FolderMain#p7", chain -> {
+            if (isInSilentOp()) {
+                Object[] args = chain.getArgs().toArray();
+                if (args.length >= 1) {
+                    args[0] = Boolean.FALSE;
+                    return chain.proceed(args);
+                }
+            }
+            return chain.proceed();
+        });
+        installed += safeHook(module, a.mClassicFolderAnimOpenZ0, "b3.l0#Z0", chain -> {
+            if (isInSilentOp()) {
+                Object[] args = chain.getArgs().toArray();
+                if (args.length >= 1) {
+                    args[0] = Boolean.FALSE;
+                    return chain.proceed(args);
+                }
+            }
+            return chain.proceed();
+        });
+
+        // 8. OriginFolderMain#close(boolean)、b3.t2#P0(boolean, Runnable) & b3.t2#x1(DragLayer, String)
         installed += safeHook(module, a.mOriginFolderClose, "OriginFolderMain#close", chain -> {
             if (isInSilentOp()) {
                 Object[] args = chain.getArgs().toArray();
@@ -269,11 +294,29 @@ final class LauncherHomeReturnHooks {
             }
             return chain.proceed();
         });
+        installed += safeHook(module, a.mOriginFolderAnimRemoveX1, "b3.t2#x1", chain -> {
+            // 防止 P0(false) 延迟投递的 K->x1(dragLayer, "close") 在下一手势重开同一文件夹后误剥离视图
+            java.util.List<Object> args = chain.getArgs();
+            if (args.size() >= 2 && "close".equals(args.get(1))) {
+                Object t2 = chain.getThisObject();
+                Object folder = t2 != null ? Hooks.getFieldOrNull(t2, "i") : null;
+                if (folder != null && Boolean.TRUE.equals(invokeOrNull(a.mFolderIsOpen, folder))) {
+                    return null;
+                }
+            }
+            return chain.proceed();
+        });
 
         // 9. 静默开关文件夹期间防打断正在进行的回桌面动画
         installed += safeHook(module, a.mSwipeIsGoingToLauncher, "SwipeSharedState#isGoingToLauncher", chain -> {
             if (isInSilentOp()) {
                 return Boolean.FALSE;
+            }
+            return chain.proceed();
+        });
+        installed += safeHook(module, a.mAppTransitionB3A0, "apptransition.b3#A0", chain -> {
+            if (isInSilentOp()) {
+                return null;
             }
             return chain.proceed();
         });
@@ -286,6 +329,12 @@ final class LauncherHomeReturnHooks {
         installed += safeHook(module, a.mAppTransitionB3H0, "apptransition.b3#H0", chain -> {
             if (isInSilentOp()) {
                 return null;
+            }
+            return chain.proceed();
+        });
+        installed += safeHook(module, a.mAppTransitionB3Z1, "apptransition.b3#z1", chain -> {
+            if (isInSilentOp()) {
+                return Boolean.FALSE;
             }
             return chain.proceed();
         });
@@ -759,6 +808,9 @@ final class LauncherHomeReturnHooks {
             return;
         }
         int clamped = Math.max(0, Math.min(targetPage, count - 1));
+        if (a.mPagedViewSetNextPage != null) {
+            invokeOrNull(a.mPagedViewSetNextPage, workspace, Integer.valueOf(-1));
+        }
         if (a.mPagedViewSnapImmediateW9 != null) {
             invokeOrNull(a.mPagedViewSnapImmediateW9, workspace, Integer.valueOf(clamped), Boolean.FALSE);
         } else if (a.mPagedViewSetCurrentPage != null) {
@@ -772,7 +824,8 @@ final class LauncherHomeReturnHooks {
 
     private static boolean openFolderSilently(
             Object launcher, Object folderInfo, Object targetItem, Anchors a) {
-        if (launcher == null || folderInfo == null || a.mLauncherOpenStateU0 == null) {
+        if (launcher == null || folderInfo == null
+                || (a.mLauncherStateE9 == null && a.mLauncherOpenStateU0 == null)) {
             return false;
         }
         Object folderObj = resolveFolderViewObj(folderInfo, a);
@@ -785,6 +838,35 @@ final class LauncherHomeReturnHooks {
             return false;
         }
 
+        // 若 Launcher 仍处于 USER_FOLDER 状态，先确认是否就是目标文件夹或先静默复位到 WORKSPACE，
+        // 避免 LauncherMain#e9 因 dVar3 == dVar2 直接 return。
+        if (isInUserFolder(launcher, a)) {
+            Object curFolder = invokeOrNull(a.mLauncherGetCurFolder, launcher);
+            if (curFolder == folderObj
+                    && Boolean.TRUE.equals(invokeOrNull(a.mFolderIsOpen, curFolder))) {
+                ensureOpenFolderOnItemPage(launcher, folderObj, targetItem, a);
+                sSession.openedFolder = new WeakReference<Object>(folderObj);
+                sSession.didOpenFolder = false;
+                sSession.reusedExistingOpenFolder = true;
+                return true;
+            }
+            if (curFolder != null && Boolean.TRUE.equals(invokeOrNull(a.mFolderIsOpen, curFolder))) {
+                closeFolderSilently(launcher, curFolder, a);
+            } else if (a.mLauncherStateE9 != null && a.enumWorkspace != null) {
+                enterSilentOp();
+                try {
+                    invokeOrNull(a.mLauncherStateE9, launcher,
+                            a.enumWorkspace, null,
+                            Boolean.FALSE, Boolean.FALSE,
+                            Integer.valueOf(0), Integer.valueOf(-1),
+                            Boolean.FALSE, Boolean.TRUE,
+                            Integer.valueOf(0), Boolean.TRUE, Boolean.TRUE);
+                } finally {
+                    exitSilentOp();
+                }
+            }
+        }
+
         enterSilentOp();
         try {
             // 1. 清除可能残留的异步 close 未剥离父节点，防止 addView 抛 IllegalStateException
@@ -793,36 +875,84 @@ final class LauncherHomeReturnHooks {
             // 2. 预先挂载动态模糊层（位于 folderView 下方 Z 序）
             View blurView = prepareDynamicBlurForOpen(launcher, dragLayer, a);
 
-            // 3. 切状态到 USER_FOLDER（SILENT_OP_DEPTH 内 X6/p7 强制 animated=false，且不杀回桌面动画）
-            invokeOrNull(a.mLauncherOpenStateU0, launcher,
-                    a.enumUserFolder, folderObj,
-                    Boolean.FALSE, Boolean.FALSE, Integer.valueOf(0), Boolean.FALSE);
+            // 3. 同步切状态到 USER_FOLDER：必须传 z13=true（immediately=true）走 g2.a#m 同步分发，
+            //    否则 LauncherMain#u0 硬编码 z13=false 会把 vc.h1#U1->OriginFolder#X6 post 到下一帧，
+            //    导致本帧 isOpen()=false、图标查找失败且下一帧在 SILENT_OP_DEPTH 外播放展开动画。
+            if (a.mLauncherStateE9 != null) {
+                invokeOrNull(a.mLauncherStateE9, launcher,
+                        a.enumUserFolder, folderObj,
+                        Boolean.FALSE, Boolean.FALSE,
+                        Integer.valueOf(0), Integer.valueOf(-1),
+                        Boolean.FALSE, Boolean.TRUE,
+                        Integer.valueOf(0), Boolean.FALSE, Boolean.FALSE);
+            } else {
+                invokeOrNull(a.mLauncherOpenStateU0, launcher,
+                        a.enumUserFolder, folderObj,
+                        Boolean.FALSE, Boolean.FALSE, Integer.valueOf(0), Boolean.FALSE);
+            }
 
             if (!Boolean.TRUE.equals(invokeOrNull(a.mFolderIsOpen, folderObj))) {
-                // 若因 Launcher 处于加载等状态拒绝打开，及时收起模糊层
+                // 若因 Launcher 处于加载/折叠动画等状态拒绝打开，及时收起模糊层并回退状态
+                Logx.iLimited("homereturn.open.fail", 5,
+                        "HomeReturn: openFolderSilently isOpen=false after sync e9, reverting blur/state");
                 hideDynamicBlur(blurView, a);
+                if (isInUserFolder(launcher, a)
+                        && a.mLauncherStateE9 != null && a.enumWorkspace != null) {
+                    invokeOrNull(a.mLauncherStateE9, launcher,
+                            a.enumWorkspace, null,
+                            Boolean.FALSE, Boolean.FALSE,
+                            Integer.valueOf(0), Integer.valueOf(-1),
+                            Boolean.FALSE, Boolean.TRUE,
+                            Integer.valueOf(0), Boolean.TRUE, Boolean.TRUE);
+                }
                 return false;
             }
 
-            // 4. 补齐 b3.t2#n1(false) / b3.l0#Z0(false) 跳过的可见性、透明度与标题/指示器
+            // 4. 补齐 b3.t2#n1(false) / b3.l0#Z0(false) 跳过的 R6 状态、可见性、透明度、子图标重置与标题/指示器
             restoreOpenedFolderVisuals(folderObj, folderView, a);
 
             // 5. 确保模糊层严格在 folderView 下方且已显示满半径
             ensureBlurBelowFolder(dragLayer, blurView, folderView, a);
 
-            // 6. 同步测量排布 + 定位目标图标所在子页
+            // 6. 同步测量排布 + 清除 X6#S(0) 残留 mNextPage 并精准定位目标图标所在子页
             int targetFolderPage = layoutAndSelectFolderPage(
                     dragLayer, blurView, folderObj, folderView, targetItem, a);
 
             sSession.openedFolder = new WeakReference<Object>(folderObj);
             sSession.didOpenFolder = true;
             sSession.targetFolderPage = targetFolderPage;
+
+            logOpenedFolderDiag(folderObj, targetItem, targetFolderPage, a);
             return true;
         } catch (Throwable t) {
             Logx.w("HomeReturn: openFolderSilently failed", t);
             return false;
         } finally {
             exitSilentOp();
+        }
+    }
+
+    private static void logOpenedFolderDiag(
+            Object folderObj, Object targetItem, int targetPage, Anchors a) {
+        try {
+            View pv = (View) invokeOrNull(a.mFolderGetPagedView, folderObj);
+            int scrollX = pv != null ? pv.getScrollX() : -1;
+            int pvW = pv != null ? pv.getWidth() : -1;
+            Object iconObj = (targetItem != null && a.mItemGetIcon != null)
+                    ? invokeOrNull(a.mItemGetIcon, targetItem) : null;
+            String iconDiag = "icon=null";
+            if (iconObj instanceof View) {
+                View iv = (View) iconObj;
+                iconDiag = "attached=" + iv.isAttachedToWindow()
+                        + " rect=[" + iv.getLeft() + "," + iv.getTop()
+                        + "," + iv.getRight() + "," + iv.getBottom() + "]";
+            }
+            String pkg = (targetItem != null && a.mItemGetPkg != null)
+                    ? String.valueOf(invokeOrNull(a.mItemGetPkg, targetItem)) : "?";
+            Logx.iLimited("homereturn.open.diag." + pkg, 5,
+                    "HomeReturn: openDiag pkg=" + pkg + " page=" + targetPage
+                            + " pvScrollX=" + scrollX + " pvW=" + pvW + " " + iconDiag);
+        } catch (Throwable ignored) {
         }
     }
 
@@ -840,6 +970,20 @@ final class LauncherHomeReturnHooks {
         int targetPage = layoutAndSelectFolderPage(
                 dragLayer, blurView, folderObj, folderView, targetItem, a);
         sSession.targetFolderPage = targetPage;
+    }
+
+    private static void selectFolderPagedViewPage(ViewGroup pvGroup, int targetPage, Anchors a) {
+        if (pvGroup == null || pvGroup.getChildCount() <= 0) {
+            return;
+        }
+        int clamped = Math.max(0, Math.min(targetPage, pvGroup.getChildCount() - 1));
+        // 先清空 mNextPage（防止 OriginFolderMain#X6 调用 S(0) 后遗留 mNextPage=0 导致下帧 computeScroll/onLayout 弹回第 0 页）
+        if (a.mPagedViewSetNextPage != null) {
+            invokeOrNull(a.mPagedViewSetNextPage, pvGroup, Integer.valueOf(-1));
+        }
+        if (a.mPagedViewSetCurrentPage != null) {
+            invokeOrNull(a.mPagedViewSetCurrentPage, pvGroup, Integer.valueOf(clamped));
+        }
     }
 
     private static int layoutAndSelectFolderPage(
@@ -862,15 +1006,11 @@ final class LauncherHomeReturnHooks {
             if (targetPage < 0 || targetPage >= pvGroup.getChildCount()) {
                 targetPage = 0;
             }
-            if (a.mPagedViewSetCurrentPage != null) {
-                invokeOrNull(a.mPagedViewSetCurrentPage, pvGroup, Integer.valueOf(targetPage));
-            }
+            selectFolderPagedViewPage(pvGroup, targetPage, a);
             // 首次排布若 scroll 偏移表刚生成，补一次排布+翻页确保 scrollX 与子坐标绝对精准
             if (targetPage > 0 && pvGroup.getScrollX() == 0 && dlW > 0 && dlH > 0) {
                 syncMeasureAndLayout(folderView, dragLayer, dlW, dlH);
-                if (a.mPagedViewSetCurrentPage != null) {
-                    invokeOrNull(a.mPagedViewSetCurrentPage, pvGroup, Integer.valueOf(targetPage));
-                }
+                selectFolderPagedViewPage(pvGroup, targetPage, a);
             }
         }
 
@@ -967,6 +1107,12 @@ final class LauncherHomeReturnHooks {
     }
 
     private static void restoreOpenedFolderVisuals(Object folderObj, View folderView, Anchors a) {
+        if (a.clsOriginFolderMain != null && a.clsOriginFolderMain.isInstance(folderObj)) {
+            // 补齐 b3.t2#n1(false) 跳过的 OriginFolderMain#R6()（设置 H=true、VISIBLE、p8/u8/mFolderRect 等）
+            if (a.mOriginFolderR6 != null) {
+                invokeOrNull(a.mOriginFolderR6, folderObj);
+            }
+        }
         folderView.setVisibility(View.VISIBLE);
         folderView.setAlpha(1.0f);
         folderView.setScaleX(1.0f);
@@ -974,31 +1120,98 @@ final class LauncherHomeReturnHooks {
         folderView.setTranslationX(0.0f);
         folderView.setTranslationY(0.0f);
 
+        View pagedView = (View) invokeOrNull(a.mFolderGetPagedView, folderObj);
+        if (pagedView != null) {
+            pagedView.setVisibility(View.VISIBLE);
+            pagedView.setAlpha(1.0f);
+            pagedView.setScaleX(1.0f);
+            pagedView.setScaleY(1.0f);
+            pagedView.setTranslationX(0.0f);
+            pagedView.setTranslationY(0.0f);
+            if (a.mOriginFolderPagedViewP9 != null
+                    && a.mOriginFolderPagedViewP9.getDeclaringClass().isInstance(pagedView)) {
+                invokeOrNull(a.mOriginFolderPagedViewP9, pagedView);
+            }
+            if (pagedView instanceof ViewGroup) {
+                resetFolderPagedViewChildren((ViewGroup) pagedView, a);
+            }
+        }
+
         if (a.clsOriginFolderMain != null && a.clsOriginFolderMain.isInstance(folderObj)) {
             View title = (View) invokeOrNull(a.mOriginFolderGetTitle, folderObj);
             if (title != null) {
                 title.setAlpha(1.0f);
+                title.setEnabled(true);
             }
             View indicator = (View) invokeOrNull(a.mOriginFolderGetIndicator, folderObj);
             if (indicator != null) {
                 indicator.setAlpha(1.0f);
+                indicator.setEnabled(true);
             }
-            // 对齐 b3.t2 动画展开后的图标隐藏与壁纸状态（b3.t2#P0 关闭时对称恢复）
+            View liveSwitch = (View) invokeOrNull(a.mOriginFolderGetLiveSwitch, folderObj);
+            if (liveSwitch != null) {
+                liveSwitch.setAlpha(1.0f);
+                liveSwitch.setEnabled(true);
+            }
+            // 对齐 b3.t2 / b3.h2#Q0 动画展开后的图标隐藏与壁纸状态（b3.t2#P0 与 OriginFolderMain#P6 关闭时对称恢复）
             Object animHelper = Hooks.getFieldOrNull(folderObj, "B");
             if (animHelper != null) {
                 if (a.mOriginFolderAnimG1 != null) {
                     invokeOrNull(a.mOriginFolderAnimG1, animHelper, Boolean.TRUE);
                 }
                 Object folderIcon = invokeOrNull(a.mOriginFolderGetIcon, folderObj);
-                if (folderIcon != null && a.mOriginFolderAnimH1 != null) {
-                    invokeOrNull(a.mOriginFolderAnimH1, animHelper,
-                            Boolean.TRUE, folderIcon, Float.valueOf(0.0f));
+                if (folderIcon != null) {
+                    if (a.mOriginFolderAnimH1 != null) {
+                        invokeOrNull(a.mOriginFolderAnimH1, animHelper,
+                                Boolean.TRUE, folderIcon, Float.valueOf(0.0f));
+                    }
+                    if (a.mOriginFolderIconSetDrawableAlpha != null) {
+                        invokeOrNull(a.mOriginFolderIconSetDrawableAlpha, folderIcon, Integer.valueOf(0));
+                    }
+                    if (a.mOriginFolderIconS3 != null) {
+                        invokeOrNull(a.mOriginFolderIconS3, folderIcon, Boolean.FALSE);
+                    }
+                    if (a.mOriginFolderIconZ3 != null) {
+                        invokeOrNull(a.mOriginFolderIconZ3, folderIcon, Boolean.FALSE);
+                    }
                 }
             }
         } else if (a.clsFolderMain != null && a.clsFolderMain.isInstance(folderObj)) {
             View title = (View) invokeOrNull(a.mClassicFolderGetTitle, folderObj);
             if (title != null) {
                 title.setAlpha(1.0f);
+                title.setEnabled(true);
+            }
+        }
+    }
+
+    private static void resetFolderPagedViewChildren(ViewGroup pvGroup, Anchors a) {
+        int pageCount = pvGroup.getChildCount();
+        for (int p = 0; p < pageCount; p++) {
+            View page = pvGroup.getChildAt(p);
+            if (page == null) {
+                continue;
+            }
+            page.setAlpha(1.0f);
+            page.setScaleX(1.0f);
+            page.setScaleY(1.0f);
+            page.setTranslationX(0.0f);
+            page.setTranslationY(0.0f);
+            ViewGroup container = getCellContainer(page, a);
+            if (container == null) {
+                continue;
+            }
+            int childCount = container.getChildCount();
+            for (int c = 0; c < childCount; c++) {
+                View child = container.getChildAt(c);
+                if (child == null) {
+                    continue;
+                }
+                child.setAlpha(1.0f);
+                child.setScaleX(1.0f);
+                child.setScaleY(1.0f);
+                child.setTranslationX(0.0f);
+                child.setTranslationY(0.0f);
             }
         }
     }
@@ -1154,9 +1367,8 @@ final class LauncherHomeReturnHooks {
                 syncMeasureAndLayout(blurView, dragLayer, dlW, dlH);
                 syncMeasureAndLayout((View) openedFolder, dragLayer, dlW, dlH);
                 View pv = (View) invokeOrNull(a.mFolderGetPagedView, openedFolder);
-                if (pv instanceof ViewGroup && a.mPagedViewSetCurrentPage != null) {
-                    int page = Math.max(0, Math.min(sSession.targetFolderPage, ((ViewGroup) pv).getChildCount() - 1));
-                    invokeOrNull(a.mPagedViewSetCurrentPage, pv, Integer.valueOf(page));
+                if (pv instanceof ViewGroup) {
+                    selectFolderPagedViewPage((ViewGroup) pv, sSession.targetFolderPage, a);
                 }
                 sSession.syncedDlW = dlW;
                 sSession.syncedDlH = dlH;
@@ -1166,6 +1378,30 @@ final class LauncherHomeReturnHooks {
 
         if (rotationDiff || sizeChanged) {
             refreshIconBounds(processor, a);
+        }
+
+        if (sSession.didOpenFolder || sSession.reusedExistingOpenFolder) {
+            logCommitFolderIconDiag(processor, openedFolder, a);
+        }
+    }
+
+    private static void logCommitFolderIconDiag(Object processor, Object openedFolder, Anchors a) {
+        try {
+            Object iconCtrl = processor != null ? Hooks.getFieldOrNull(processor, "mIconController") : null;
+            Object helper = (iconCtrl != null && a.mIconCtrlGetY != null)
+                    ? invokeOrNull(a.mIconCtrlGetY, iconCtrl) : null;
+            Object iconInfo = (helper != null && a.mIconHelperGetInfoX != null)
+                    ? invokeOrNull(a.mIconHelperGetInfoX, helper) : null;
+            Object rectObj = iconInfo != null ? Hooks.getFieldOrNull(iconInfo, "c") : null;
+            boolean hasBmp = iconInfo != null && Hooks.getFieldOrNull(iconInfo, "b") != null;
+            boolean isOpen = openedFolder != null
+                    && Boolean.TRUE.equals(invokeOrNull(a.mFolderIsOpen, openedFolder));
+            String pkg = sSession.spec != null ? sSession.spec.pkg : "?";
+            Logx.iLimited("homereturn.commit." + pkg, 5,
+                    "HomeReturn: commitHome pkg=" + pkg + " folderOpen=" + isOpen
+                            + " helper=" + (helper != null ? helper.getClass().getSimpleName() : "null")
+                            + " bounds=" + rectObj + " hasBmp=" + hasBmp);
+        } catch (Throwable ignored) {
         }
     }
 
@@ -1748,12 +1984,17 @@ final class LauncherHomeReturnHooks {
         Method mIconCtrlF;
         Method mAppTransitionBP;
         Method mOriginFolderOpenX6;
+        Method mOriginFolderAnimOpenN1;
         Method mClassicFolderOpenP7;
+        Method mClassicFolderAnimOpenZ0;
         Method mOriginFolderClose;
         Method mOriginFolderAnimCloseP0;
+        Method mOriginFolderAnimRemoveX1;
         Method mSwipeIsGoingToLauncher;
+        Method mAppTransitionB3A0;
         Method mAppTransitionB3C0;
         Method mAppTransitionB3H0;
+        Method mAppTransitionB3Z1;
         Method mAppTransitionIF;
         Method mAppTransitionFF;
         Method mHandleNormalGestureEnd;
@@ -1797,6 +2038,7 @@ final class LauncherHomeReturnHooks {
         Method mWorkspaceC8;
         Method mPagedViewGetCurrentPage;
         Method mPagedViewSetCurrentPage;
+        Method mPagedViewSetNextPage;
         Method mPagedViewSnapImmediateW9;
         Method mCellGetContainer;
 
@@ -1818,9 +2060,15 @@ final class LauncherHomeReturnHooks {
         Method mFolderGetInfo;
         Method mFolderGetPagedView;
         Method mFolderClose;
+        Method mOriginFolderR6;
         Method mOriginFolderGetTitle;
         Method mOriginFolderGetIndicator;
+        Method mOriginFolderGetLiveSwitch;
         Method mOriginFolderGetIcon;
+        Method mOriginFolderPagedViewP9;
+        Method mOriginFolderIconSetDrawableAlpha;
+        Method mOriginFolderIconS3;
+        Method mOriginFolderIconZ3;
         Method mOriginFolderAnimG1;
         Method mOriginFolderAnimH1;
         Method mClassicFolderGetTitle;
@@ -1881,6 +2129,8 @@ final class LauncherHomeReturnHooks {
                 Class<?> wsCls = Hooks.findClassOrNull(CLS_WORKSPACE, cl);
                 Class<?> pvCls = Hooks.findClassOrNull(CLS_PAGED_VIEW, cl);
                 Class<?> ofCls = Hooks.findClassOrNull(CLS_ORIGIN_FOLDER_MAIN, cl);
+                Class<?> ofPvCls = Hooks.findClassOrNull(CLS_ORIGIN_FOLDER_PAGED_VIEW, cl);
+                Class<?> ofIconCls = Hooks.findClassOrNull(CLS_ORIGIN_FOLDER_ICON, cl);
                 Class<?> cfCls = Hooks.findClassOrNull(CLS_FOLDER_MAIN, cl);
                 Class<?> fInfoCls = Hooks.findClassOrNull(CLS_FOLDER_INFO, cl);
                 Class<?> ikCls = Hooks.findClassOrNull(CLS_ICON_CONTROLLER, cl);
@@ -1892,6 +2142,7 @@ final class LauncherHomeReturnHooks {
                 Class<?> atFCls = Hooks.findClassOrNull(CLS_APP_TRANSITION_F, cl);
                 Class<?> envCls = Hooks.findClassOrNull(CLS_ENV_MAIN, cl);
                 Class<?> t2Cls = Hooks.findClassOrNull(CLS_ORIGIN_FOLDER_ANIM, cl);
+                Class<?> l0Cls = Hooks.findClassOrNull(CLS_CLASSIC_FOLDER_ANIM, cl);
                 Class<?> xcCls = Hooks.findClassOrNull(CLS_REMOTE_UTILS, cl);
                 Class<?> q4Cls = Hooks.findClassOrNull(CLS_CLONE_UTILS, cl);
                 Class<?> stateCls = Hooks.findClassOrNull(CLS_LAUNCHER_STATE, cl);
@@ -1945,12 +2196,17 @@ final class LauncherHomeReturnHooks {
                 a.mIconCtrlF = optMethodByCount(ikCls, "F", 2);
                 a.mAppTransitionBP = optMethodByCount(atBCls, "p", 9);
                 a.mOriginFolderOpenX6 = optMethod(ofCls, "X6", boolean.class);
+                a.mOriginFolderAnimOpenN1 = optMethod(t2Cls, "n1", boolean.class);
                 a.mClassicFolderOpenP7 = optMethod(cfCls, "p7", boolean.class);
+                a.mClassicFolderAnimOpenZ0 = optMethod(l0Cls, "Z0", boolean.class);
                 a.mOriginFolderClose = optMethod(ofCls, "close", boolean.class);
                 a.mOriginFolderAnimCloseP0 = optMethod(t2Cls, "P0", boolean.class, Runnable.class);
+                a.mOriginFolderAnimRemoveX1 = optMethodByCount(t2Cls, "x1", 2);
                 a.mSwipeIsGoingToLauncher = optMethod(swipeCls, "isGoingToLauncher");
+                a.mAppTransitionB3A0 = optMethod(atB3Cls, "A0");
                 a.mAppTransitionB3C0 = optMethod(atB3Cls, "C0");
                 a.mAppTransitionB3H0 = optMethod(atB3Cls, "H0", String.class);
+                a.mAppTransitionB3Z1 = optMethod(atB3Cls, "z1");
                 a.mAppTransitionIF = optMethod(atICls, "f");
                 a.mAppTransitionFF = optMethod(atFCls, "f");
                 a.mHandleNormalGestureEnd = optMethodByCount(gpCls, "handleNormalGestureEnd", 8);
@@ -1987,6 +2243,7 @@ final class LauncherHomeReturnHooks {
                 a.mWorkspaceC8 = optMethod(wsCls, "C8");
                 a.mPagedViewGetCurrentPage = optMethod(pvCls, "getCurrentPage");
                 a.mPagedViewSetCurrentPage = optMethod(pvCls, "setCurrentPage", int.class);
+                a.mPagedViewSetNextPage = optMethod(pvCls, "setNextPage", int.class);
                 a.mPagedViewSnapImmediateW9 = optMethod(pvCls, "w9", int.class, boolean.class);
                 a.mCellGetContainer = optMethod(baseCellCls, "getShortcutAndWidgetContainer");
 
@@ -2011,9 +2268,15 @@ final class LauncherHomeReturnHooks {
                 a.mFolderGetInfo = optMethod(q8jCls, "getFolderInfo");
                 a.mFolderGetPagedView = optMethod(q8jCls, "getPagedView");
                 a.mFolderClose = optMethod(q8jCls, "close", boolean.class);
+                a.mOriginFolderR6 = optMethod(ofCls, "R6");
                 a.mOriginFolderGetTitle = optMethod(ofCls, "getFolderTitleView");
                 a.mOriginFolderGetIndicator = optMethod(ofCls, "getOriginFolderIndicator");
+                a.mOriginFolderGetLiveSwitch = optMethod(ofCls, "getSwitchInLiveFolder");
                 a.mOriginFolderGetIcon = optMethod(ofCls, "getOriginFolderIcon");
+                a.mOriginFolderPagedViewP9 = optMethod(ofPvCls, "P9");
+                a.mOriginFolderIconSetDrawableAlpha = optMethod(ofIconCls, "setItemIconDrawableAlpha", int.class);
+                a.mOriginFolderIconS3 = optMethod(ofIconCls, "s3", boolean.class);
+                a.mOriginFolderIconZ3 = optMethod(ofIconCls, "z3", boolean.class);
                 a.mOriginFolderAnimG1 = optMethod(t2Cls, "G1", boolean.class);
                 a.mOriginFolderAnimH1 = optMethodByCount(t2Cls, "H1", 3);
                 a.mClassicFolderGetTitle = optMethod(cfCls, "getTitleTextView");
