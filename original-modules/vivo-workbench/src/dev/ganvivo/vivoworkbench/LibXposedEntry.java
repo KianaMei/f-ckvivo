@@ -19,10 +19,14 @@ import io.github.libxposed.api.XposedModuleInterface;
  *  4. 文件库动作栏扩展 VPortal Plus（com.vivo.vportal，仅主进程）
  *  5. vivo 输入法 Pro 增强（com.vivo.ai.ime.nex，仅主进程）
  *  6. 跨页自动回图标 + 深层文件夹自动展开定位（com.bbk.launcher2，仅主进程，双独立实时开关）
+ *  7. 全应用多窗口解锁：小窗按钮 + 已运行任务切小窗 + 分屏（MultiWindowUnlockHooks，零 system_server）
+ *
+ * 已知缺口：名单外且未运行的 App 从侧边栏拖出仍全屏（server 侧 computeLaunchParams 不算 bounds，不 hook），
+ * 先跑起来再从最近任务切小窗即可。
  */
 public final class LibXposedEntry extends XposedModule {
 
-    static final String VERSION = "0.4.5";
+    static final String VERSION = "0.4.7";
 
     private static volatile String sProcessName;
 
@@ -50,6 +54,9 @@ public final class LibXposedEntry extends XposedModule {
         if (pkg == null || cl == null) {
             return;
         }
+        if ("system_server".equals(currentProcessName())) {
+            return;
+        }
         if (!OuterScreenGuard.isOriginOs()) {
             return;
         }
@@ -69,6 +76,8 @@ public final class LibXposedEntry extends XposedModule {
                 installed += SystemUiSplitHooks.install(this, cl);
             }
             installed += FreeformResizeHooks.install(this, cl);
+            installed += MultiWindowUnlockHooks.installTaskInfo(this);
+            installed += MultiWindowUnlockHooks.installSystemUi(this, cl);
         } else if ("com.vivo.recents".equals(pkg)) {
             if (FeatureSwitches.isEnabled(FeatureSwitches.KEY_WORKBENCH)) {
                 int recentsInstalled = RecentsWorkbenchHooks.install(this, cl);
@@ -80,7 +89,9 @@ public final class LibXposedEntry extends XposedModule {
         } else if ("com.bbk.launcher2".equals(pkg)) {
             if (proc == null || "com.bbk.launcher2".equals(proc)) {
                 installed += LauncherHomeReturnHooks.install(this, cl);
+                installed += MultiWindowUnlockHooks.installLauncher(this, cl);
             }
+            installed += MultiWindowUnlockHooks.installTaskInfo(this);
             if (FeatureSwitches.isEnabled(FeatureSwitches.KEY_WORKBENCH)) {
                 installed += LauncherSplitHooks.install(this, cl);
                 installed += FanRecentsHooks.installLauncherSide(this, cl);

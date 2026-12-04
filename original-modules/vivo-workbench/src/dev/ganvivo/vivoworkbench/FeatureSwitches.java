@@ -11,6 +11,9 @@ final class FeatureSwitches {
 
     static final String KEY_WORKBENCH = "ganvivo_workbench_enabled";
     static final String KEY_FREEFORM_RESIZE = "ganvivo_freeform_resize_enabled";
+    static final String KEY_MW_UNLOCK = "ganvivo_mw_unlock_enabled";
+    /** 默认 0：系统应用不参与多窗口解锁。 */
+    static final String KEY_MW_UNLOCK_SYSTEM = "ganvivo_mw_unlock_system_apps";
     static final String KEY_SMARTSHOT_CLEAN = "ganvivo_smartshot_clean_wake";
     static final String KEY_VPORTAL = "ganvivo_vportal_enabled";
     static final String KEY_VIVO_IME = "ganvivo_ime_enabled";

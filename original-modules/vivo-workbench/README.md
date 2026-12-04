@@ -1,13 +1,53 @@
-# VivoWorkbench / OriginOS 交互工具箱（六合一增强套件）
+# VivoWorkbench / OriginOS 交互工具箱（八合一增强套件）
 
 > 仓库规则与设备红线见 [AGENTS.md](../../AGENTS.md)。
 
-面向 **vivo X Fold6（PD2545D / OriginOS 7 / Android 17）** 的纯 **libxposed API 102** 六合一交互工具箱（Vector / LSPosed 兼容）。
+面向 **vivo X Fold6（PD2545D / OriginOS 7 / Android 17）** 的纯 **libxposed API 102** 八合一交互工具箱（Vector / LSPosed 兼容）。
 
 > 仅做内存 runtime hook；不写 `/system`、`/vendor`，不向设备落盘任何日志或临时文件，**不请求、不 hook `system`（`system_server`）作用域**。
 
+## 实际构成（八个功能单元 + 一个进程内工具）
+
+| # | 功能单元 | 源码 | 作用域 | 开关（`Settings.Global`，默认全开） |
+|---|---|---|---|---|
+| 1 | 原子工作台 + 外屏四分屏 + 扇形最近任务 | `SystemUiWorkbenchHooks` / `SystemUiSplitHooks` / `LauncherSplitHooks` / `FanRecentsHooks` / `RecentsWorkbenchHooks` / `PluginBridge` | `com.android.systemui` / `com.vivo.recents` / `com.bbk.launcher2` | `ganvivo_workbench_enabled` |
+| 2 | 内屏堆叠取代平铺 + 跨折叠堆叠缓存修复 | `InnerStackToggleHooks` / `StackFoldCacheFixHooks` | `com.vivo.recents` / `com.bbk.launcher2`（插件 CL） | `ganvivo_workbench_enabled` |
+| 3 | 跨页自动回图标 + 深层文件夹同步静默展开 | `LauncherHomeReturnHooks` | `com.bbk.launcher2` | `ganvivo_home_auto_page_enabled` / `ganvivo_home_auto_open_folder_enabled` |
+| 4 | 全应用小窗 / 分屏解锁 | `MultiWindowUnlockHooks` | `com.android.systemui` / `com.vivo.recents` / `com.bbk.launcher2` | `ganvivo_mw_unlock_enabled`（系统应用另需 `ganvivo_mw_unlock_system_apps=1`） |
+| 5 | 小窗无极自由调比例 | `FreeformResizeHooks` | `com.android.systemui` | `ganvivo_freeform_resize_enabled` |
+| 6 | 纯净三指截屏 | `SmartShotCleanHooks` | `com.vivo.smartshot` | `ganvivo_smartshot_clean_wake` |
+| 7 | 文件库动作栏扩展 VPortal Plus | `VPortalHooks` | `com.vivo.vportal`（仅主进程） | `ganvivo_vportal_enabled` |
+| 8 | vivo 输入法 Pro 增强 | `VivoImeHooks` | `com.vivo.ai.ime.nex`（仅主进程） | `ganvivo_ime_enabled` |
+| — | 精确 PID Root 重启作用域（6 个） | `ScopeRestarter` | — | App 内二次确认卡片 |
+
+### 已吞并的独立模块（0.4.0 起，四个目录仍在主仓但不再单独构建）
+
+| 原独立模块 | 现状 | 说明 |
+|---|---|---|
+| `original-modules/vivo-freeform-resize/` | **已并入**（单元 5） | 目录保留作历史台账，设备侧从未安装；后续改动一律改 `vivo-workbench` 内的 `FreeformResizeHooks` |
+| `original-modules/vivo-smartshot-clean/` | **已并入**（单元 6） | 同上，workbench 内为精简重写版（`171` 行） |
+| `original-modules/vivoportal/` | **已并入**（单元 7） | 包名由 `local.codex.vivoportal` 迁至 `dev.ganvivo.vivoworkbench`（API 102） |
+| `original-modules/vivo-ime/` | **已并入**（单元 8） | 包名由 `local.codex.vivoime` 迁至 `dev.ganvivo.vivoworkbench`（API 102） |
+
+> **仍保持独立的模块**（避免相互牵连）：`vivo-power-insight`、`drag-all`、`dm-silencer`、`vivo-tws-popup`、`xhook`、`fq-fold-pad`、`origin-tweaks`、`vivo-bg-guard`、`vivo-installer-unlocker`、`vivo-imaging-unlocker`。
+
+
 ## 定位与版本演进
 
+- **`0.4.7`（2026-12-05 小窗手势语义严格化：角调大小、底边上滑关闭，`FreeformResizeHooks`）**：
+  1. **新增 Hook 7**（`DragInputListener.isImeTarget(BaseDragCallback)` + `TaskDragInputEventReceiver.calculateTouchArea(float,float)`）：用 `ThreadLocal` 记下本次 ACTION_DOWN 的命中区，按命中区覆写 `isImeTarget`：
+     - **下两角**（`SCALE_LEFT_BOTTOM` / `SCALE_RIGHT_BOTTOM`）→ 强制 `false`：原厂在键盘弹起且本任务为 IME 目标时会吞掉角落触摸（`mShouldHandleEvents=false`），放行后键盘弹起也能自由调宽高；
+     - **底边**（`SCALE_BOTTOM`）→ 强制 `true`：使 `handleMotionEvent` 置 `mCheckUpSlide=true`，`VeiledScaleGestureEventHandler.onDragMove` 首行即 return（**底边绝不缩放**），`onDragEnd` 走原厂快甩关闭（`isSlideFastAndRightDis` 速度+位移 && 角度 < `DRAG_FAST_DELETE_ANGLE=60°` && 终点高于起点 → `exitFreeformAnimation`）；不满足则按起始尺寸收尾（无反应）；
+     - 其余命中区（左右边）保持原厂判定。
+  2. **双重保险**：`changeBounds` / `calculateFinalSize` 对 `dragRegion==3`（底边）直接回退——不改尺寸、不重算 scale（`changeBounds` 返回 `false`；`calculateFinalSize` 回传起始 bounds 的防御性拷贝并保留 `fillInDragScaleStartConfig` 写入的 `dragRtScale`/`taskBounds`）。即使 Hook 7 因 ROM 改动失效，底边也只会「无反应」而不会退回缩放。
+  3. **不涉及上两角**：普通小窗顶部是标题栏拖动区，`DragInputListener.updateTouchRegion` 仅在桌面模式（`inDesktopMode`）创建顶部 5 块 Rect，普通小窗不存在。
+  4. **已知限制**：底边关闭手势要求**手势导航**（`isSlideFastAndRightDis` 首行判 `mIsGestureMode`）；三键导航下底边快甩不关窗。
+  5. **装机**：`versionCode=19` / `versionName=0.4.7`，SHA-256 `8A45B89BE26F5BD30CB493D919EAA9DBBB3E1E6504E3D91E88AA5C028F804ACE`，已 `adb install -r` 装入（屏幕解锁 + 用户在场），`system_server` / `lspd` / `zygote64` / `com.android.systemui` 四个 PID 装前装后一致。**⚠️ 截至 2026-12-05 尚未实机验证手势**：需打开一次 App 让 LSPosed 刷新 `modules.apk_path`（库内登记的旧路径已随 0.4.6 卸载失效）并重启 `com.android.systemui` 进程后才会生效。
+- **`0.4.6`（2026-12-04 全应用小窗 / 分屏解锁：`MultiWindowUnlockHooks`）**：
+  1. **门禁全在客户端，零 `system_server`**：`TaskInfo.readTaskFromParcel(Parcel)` 之后把 `isResizeable` / `supportsMultiWindow` / `supportsMultiWindowWithoutConstraints` / `supportsSplitScreenMultiWindow` 置 true、`topActivityInfo.resizeMode=2`（分屏：WMShell 7 处读字段 + Recents `isDockable`）；SystemUI `FreeFromUtils.isTaskSupportFreeform` 直接返回 true（它本是 binder 问 server 的 `isVivoFreeFormSupportsTask`，过渡 1510 服务端不复查，已运行任务可切小窗）；`com.bbk.launcher2` `WhiteListManager.C(String)` 返回 true（最近任务长按菜单「小窗」按钮，原数据源 `freeform_appinfo` 白名单）；
+  2. **安全底线**：仅放行第三方应用（系统应用需 `ganvivo_mw_unlock_system_apps=1`），并复用 `OuterScreenGuard.isPkgAllowedByConstants` 保留原厂多任务黑名单与密码 / 指纹页拦截；宿主壳进程（systemui / launcher2 / recents / upslide / card）永不放行；
+  3. **已知缺口（server 侧，不 hook）**：`VivoActivityStarterImpl.computeLaunchParamsForVivoFreeform` 对名单外 App 冷启动不算小窗 bounds，侧边栏拖**未运行**的名单外 App 仍全屏打开；先运行再从最近任务切小窗即可；
+  4. 开关 `ganvivo_mw_unlock_enabled`（默认开，改后重新打开最近任务生效，无需重启进程）；`build.sh` 先剔除 `res/` 下被同步工具塞入的 `desktop.ini` 再喂 aapt2。产物 `dist/VivoWorkbench-0.4.6.apk`（`131,989 B`，SHA-256 `D276E48D5208E84CFA9B8738BCEAAEDF24008ADBA0C90B92D6A74EAB4CD35070`；版本号写死在 `AndroidManifest.xml`，升版必须同时改清单与 `build.sh`）。**尚未实机验证**。
 - **`0.4.5`（2026-12-02 深层文件夹静默展开同步化与视觉/翻页修复：`LauncherHomeReturnHooks`）**：
   1. **同步切换 `USER_FOLDER` 状态与并发态复位**：改用 `LauncherMain#e9(..., z13=true)` 走 `g2.a#m` 同步切态，根治原先 `LauncherMain#u0` 硬编码 `z13=false` 把 `vc.h1#U1 → OriginFolderMain#X6` 推迟到下一帧导致本帧 `isOpen()==false`、目标图标查找失败且下帧在 `SILENT_OP_DEPTH` 外播放展开动画的问题；进入前主动检测残留 `USER_FOLDER` 态（同一文件夹直接复用并定位子页，异文件夹先静默关闭或复位回 `WORKSPACE`），若同步切态后仍未打开则回退动态模糊与 `WORKSPACE` 状态；
   2. **补齐动画类静音与延迟移除守卫**：补充 Hook `b3.t2#n1(boolean)` 与 `b3.l0#Z0(boolean)` 强制 `animated=false`，新增 `b3.t2#x1(DragLayer, String)` 拦截 `P0(false)` 延迟投递的 `"close"` 防止下一手势重开同一文件夹后被误剥离视图，并补齐 `apptransition.b3#A0()` 与 `apptransition.b3#z1()` 防打断回桌面动画（总 Hook 数由 `20` 增至 `25`）；
@@ -63,7 +103,7 @@
 | 字段 | 值 |
 |---|---|
 | 包名 | `dev.ganvivo.vivoworkbench` |
-| 当前版本 | `0.4.5`（`versionCode=17`） |
+| 当前版本 | `0.4.7`（`versionCode=19`） |
 | 模块格式 | 纯 modern libxposed API 102（`minApiVersion=102`、`targetApiVersion=102`、`staticScope=true`，**无 `assets/xposed_init`**） |
 | 入口 | `dev.ganvivo.vivoworkbench.LibXposedEntry`（`META-INF/xposed/java_init.list`） |
 | 作用域 | `com.android.systemui`、`com.vivo.recents`、`com.bbk.launcher2`、`com.vivo.smartshot`、`com.vivo.vportal`、`com.vivo.ai.ime.nex`（**不含 `system`**） |
@@ -159,6 +199,30 @@
 | 34 | `com.bbk.launcher2` | `VivoOtherActivityGestureProcessor#handleNormalGestureEnd`（8 参）+ `onGestureEndToHome`（7 参） | 内屏横屏快甩经 `DragLayer` `OnDrawListener` 等待重绘（160ms 硬上限）；落回桌面提交会话，旋转后重排展开文件夹并调用 `c1.e#N()` 刷新坐标 |
 | 35 | `com.bbk.launcher2` | `VivoOtherActivityGestureProcessor#recoverLauncherUI(boolean)` / `onGestureEndToRecents` / `onGestureEndToSmallWindowReal` / `onGestureEndToSplitScreen` | 非回桌面结束时静默关闭本手势展开的文件夹并恢复 `Workspace` 原页码 |
 
+### E. 全应用小窗 / 分屏解锁（`MultiWindowUnlockHooks`，`0.4.6`）
+
+| # | 进程 / 目标包 | 类与精确签名 | 作用与安全边界 |
+|---|---|---|---|
+| 36 | `com.android.systemui` / `com.bbk.launcher2` / `com.vivo.recents`（bootclasspath，每进程一次） | `android.app.TaskInfo#readTaskFromParcel(Parcel)` after | 原值为 false 且任务包在安全底线内时，置四个 supports 字段 true + `topActivityInfo.resizeMode=2` |
+| 37 | `com.android.systemui` | `com.android.wm.shell.vivomultiwindow.utils.FreeFromUtils#isTaskSupportFreeform(RunningTaskInfo)` after | 原值 false 且任务包在安全底线内时返回 true，替代对 server 的 binder 查询 |
+| 38 | `com.bbk.launcher2`（仅主进程） | `com.bbk.launcher2.environment.whitelist.WhiteListManager#C(String)` after | 原值 false 且包在安全底线内时返回 true（最近任务菜单「小窗」按钮） |
+
+> 门禁链实证（`cache/mw-unlock/`）：侧边栏 `com.vivo.card` 的 `SmallWindowMonitor` 同样读 `freeform_appinfo` 白名单，本版**未** hook（侧边栏冷启动名单外 App 会因 server 不算 bounds 而全屏，做了也白做）。
+
+### F. 小窗无极自由调比例（`FreeformResizeHooks`，原 `vivo-freeform-resize` 0.1.0 并入，0.4.7 手势严格化）
+
+| # | 进程 / 目标包 | 类与精确签名 | 作用与安全边界 |
+|---|---|---|---|
+| 39 | `com.android.systemui` | `DragInputListener.<init>`（9 参）after | 非桌面模式且开关开启时，将 `mScaleCallback` 换成 `VeiledScaleGestureEventHandler`（7 参），并重建共享同一 `DragScaleAnimationController` 的 `mMiniScaleCallback` / `mGestureDetector` |
+| 40 | `com.android.systemui` | `ScaleHelper.getBoundaryDimens(int[], Rect, int, boolean)` | 按当前屏幕尺寸（内/外屏）下发独立宽高最小/最大范围；左右边只放行宽、底边只放行高 |
+| 41 | `com.android.systemui` | `ScaleHelper.changeBounds(float, float, DragScaleStateConfig, float, float)` | 左/右边独立调宽、下两角独立自由调宽高、越界软阻尼；**`dragRegion==3`（底边）直接返回 `false`** |
+| 42 | `com.android.systemui` | `ScaleHelper.calculateFinalSize(DragScaleStateConfig, Rect, boolean)` | 取消平板 S/M/L 三档比例吸附，按实际尺寸算 `finalDisplayBounds` / `scale`（严格 `0 < scale < 1.0f`）/ `taskBounds`；**底边回传起始 bounds 的防御性拷贝** |
+| 43 | `com.android.systemui` | `VeiledScaleGestureEventHandler.resizeTask(RunningTaskInfo, Rect, Bundle, int, boolean)` | 尺寸变化时将 `startWindowLevel` 置 `-99` 强制下发 `WCT.setBounds`，确保 App 真实重新排版 |
+| 44 | `com.android.systemui` | `VeiledScaleGestureEventHandler.onDragScaleStateChanged(...)` + `FreeformDefaultSizeManage.isLessThanFreeformMiniWindowCritical(int, int, int, boolean)` | 仅四角同时缩至极小才进迷你挂起窗；单边拉扁（横屏视频）/ 拉窄（竖屏聊天）不误触 |
+| 45 | `com.android.systemui` | `DragInputListener.isImeTarget(BaseDragCallback)` + `TaskDragInputEventReceiver.calculateTouchArea(float, float)` | `0.4.7` 新增：下两角强制 `false`（键盘弹起也能调）、底边强制 `true`（武装原厂上滑关闭）；仅对本模块接管的 handler 生效，迷你窗 / 桌面模式 / 原厂 handler 不受影响 |
+
+> 区域编号（`TouchRegionUtil.TouchAreaToDragRegion`）：`1=左 2=左下 3=底 4=右下 5=右 6=迷你小窗内容 7=上 8=左上 9=右上`。
+
 ## ClassLoader 陷阱（0.1.1 之前的「装了等于没装」根因）
 
 `com.bbk.launcher2` 进程里，Vector 回调 `onPackageReady(pkg=com.vivo.recents)` 时给到的 ClassLoader 是 **`PathClassLoader[DexPathList[[], ...]]` 这种空壳**（一个 dex 都没有），`Class.forName("com.vivo.recents.views.VivoTaskMenuView", false, cl)` 必然失败，于是三个 Recents Hook 全部静默装不上——表现就是「模块明明加载了、外屏还是没有原子工作台菜单项」。
@@ -176,14 +240,18 @@
 ```sh
 cd original-modules/vivo-workbench
 sh build.sh
-# 产物: original-modules/vivo-workbench/dist/VivoWorkbench-0.4.5.apk
+# 产物: original-modules/vivo-workbench/dist/VivoWorkbench-0.4.7.apk
+# 注意：在 agent 会话里直接跑 Git Bash 可能报 "xargs: environment is too large for exec"，
+# 需用最小环境启动（仅保留 PATH / TEMP / USERPROFILE / APPDATA / SystemRoot / JAVA_HOME / ANDROID_*）。
 ```
+
+> ⚠️ **版本号双处写死**：同时写在 `AndroidManifest.xml`（`android:versionCode` / `android:versionName`）与 `build.sh`（`version_code` / `version_name`）。**`AndroidManifest.xml` 里的值会覆盖 `aapt2 link --version-code/--version-name`**，只改 `build.sh` 不改清单会导致构建产物仍是旧版本号（曾于 0.4.7 踩坑：APK 文件名变 0.4.7 但 `dumpsys package` 仍报 0.4.6，装机等于没更新）。升版后务必用 `aapt2 dump badging <apk> | grep '^package:'` 核验。
 
 ## 真机验证链（需用户解锁亮屏在场操作）
 
 > 遵循根 `AGENTS.md` §1 红线：安装 APK 必须亮屏解锁、用户在场、仅用 `adb install`；不主动触发软重启或 kill 系统进程。
 
-1. 安装 `VivoWorkbench-0.4.5.apk`；
+1. 安装 `VivoWorkbench-0.4.7.apk`（`adb install -r`，必须亮屏解锁 + 用户在场）；
 2. 在 LSPosed 中启用模块，确认勾选 `com.android.systemui`、`com.vivo.recents`、`com.bbk.launcher2`、`com.vivo.smartshot`、`com.vivo.vportal`、`com.vivo.ai.ime.nex`（**不勾 `system`**）；
 3. 打开「OriginOS 交互工具箱」App，按需开启功能卡片，并可点顶部按钮一键添加「打开工作台」磁贴（或在控制中心编辑页手动拖出）；
 4. 待目标进程重启生效后，通过只读 logcat 核验（注意普通 `adb logcat` 看不到 launcher 进程，需 `su -c logcat`）：
@@ -191,7 +259,8 @@ sh build.sh
    adb exec-out su -c 'logcat -d -v time | grep -a VivoWorkbench'
    ```
    期望看到：
-   - `VivoWorkbench 0.4.5 loaded process=com.android.systemui ...`
+   - `OriginToolbox 0.4.7 loaded process=com.android.systemui ...`
+   - `FreeformResize: hooks=9`（6 个原有 + mini 临界 2 个 + 0.4.7 新增 StrictEdge 2 个）
    - `HomeReturn hooks installed count=25`
    - `SystemUI workbench hooks installed count=13`
    - `SystemUI split-4 hooks installed count=9`

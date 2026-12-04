@@ -38,6 +38,21 @@ final class FreeformResizeHooks {
             "com.vivo.smartmultiwindow.utils.FreeformDefaultSizeManage";
     private static final String CLS_FREEFORM_UTIL =
             "android.util.VivoFreeformUtil";
+    private static final String CLS_TOUCH_RECEIVER =
+            "com.android.wm.shell.vivofreeform.caption.drag.DragInputListener$TaskDragInputEventReceiver";
+    private static final String CLS_BASE_DRAG_CALLBACK =
+            "com.android.wm.shell.vivofreeform.caption.drag.BaseDragCallback";
+    private static final String CLS_TOUCH_AREA =
+            "com.android.wm.shell.vivofreeform.caption.view.CaptionTouchRegionHelper$TouchArea";
+
+    /** DragScaleStateConfig.getDragRegion() 编号，见 TouchRegionUtil.TouchAreaToDragRegion：1左 2左下 3底 4右下 5右 7上。 */
+    private static final int REGION_BOTTOM = 3;
+
+    /**
+     * TaskDragInputEventReceiver.calculateTouchArea 的最近一次结果。
+     * ACTION_DOWN 时它在 DragInputListener.isImeTarget 之前被同步调用（同一事件、同一线程），因此读到的一定是本次按下的命中区。
+     */
+    private static final ThreadLocal<Object> LAST_TOUCH_AREA = new ThreadLocal<Object>();
 
     private static final Set<Object> MANAGED_HELPERS =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<Object, Boolean>()));
@@ -90,6 +105,9 @@ final class FreeformResizeHooks {
         if (sizeMgrCls != null) {
             installed += installMiniCriticalHook(module, veiledHandlerCls, sizeMgrCls, stateConfigCls);
         }
+        // 7. Hook DragInputListener.isImeTarget(+ 记录 calculateTouchArea 命中区)：
+        //    严格手势语义 —— 下两角始终可调比例（键盘弹起亦可），底边始终交给原厂上滑关闭手势
+        installed += installStrictEdgeHook(module, dragListenerCls, cl);
         Logx.i("FreeformResize: hooks=" + installed);
         return installed;
     }
@@ -243,6 +261,10 @@ final class FreeformResizeHooks {
 
                 Rect rt = (Rect) Hooks.callNoArg(cfg, "getDragRtDisplayBounds");
                 int dragRegion = ((Integer) Hooks.callNoArg(cfg, "getDragRegion")).intValue();
+                if (dragRegion == REGION_BOTTOM) {
+                    // 底边不参与缩放（由 installStrictEdgeHook 交给原厂上滑关闭手势）；此处兜底，任何情况下都不改尺寸
+                    return Boolean.FALSE;
+                }
                 int[] b = new int[4];
                 Hooks.call(cfg, "getBoundaryDimens", new Class<?>[]{int[].class}, (Object) b);
                 int minW = b[0] > 0 ? b[0] : 420;
@@ -406,6 +428,20 @@ final class FreeformResizeHooks {
     private static int applyFreeFinalSize(Object helper, Object cfg, Rect outDisplay, boolean isEnd) {
         Rect rt = (Rect) Hooks.callNoArg(cfg, "getDragRtDisplayBounds");
         int dragRegion = ((Integer) Hooks.callNoArg(cfg, "getDragRegion")).intValue();
+        if (dragRegion == REGION_BOTTOM) {
+            // 底边手势不改尺寸：displayBounds 维持拖拽起始值，并保留 fillInDragScaleStartConfig 写入的
+            // dragRtScale / taskBounds，避免收尾时以“同尺寸不同密度”重新下发 setBounds 造成无意义重排。
+            // 这里一律回传防御性拷贝，避免与 cfg 内部 Rect 共用同一个对象。
+            Rect kept = new Rect(rt);
+            if (outDisplay != null) {
+                outDisplay.set(kept);
+            }
+            Hooks.call(cfg, "setResizedDisplayBounds", new Class<?>[]{Rect.class}, new Rect(kept));
+            if (isEnd) {
+                Logx.iLimited("freeform_bottom", 10, "FreeformResize: bottom edge bounds kept " + kept);
+            }
+            return windowLevel(kept.width(), kept.height());
+        }
         int[] limits = computeLimits(helper);
         int minW = limits[0];
         int minH = limits[1];
@@ -491,7 +527,75 @@ final class FreeformResizeHooks {
                     "FreeformResize: finalDisplay=" + finalDisplay + " taskBounds=" + taskBounds
                             + " scale=" + String.format("%.3f", Float.valueOf(scale)));
         }
+        return windowLevel(w, h);
+    }
+
+    private static int windowLevel(int w, int h) {
+        float aspect = (float) w / (float) Math.max(1, h);
         return aspect < 0.72f ? 1 : (aspect < 1.15f ? 2 : 3);
+    }
+
+    /**
+     * 严格手势语义（仅对本模块接管的普通小窗 handler 生效，迷你窗 / 桌面模式 / 原厂 handler 不受影响）：
+     * <ul>
+     *   <li>下两角 SCALE_LEFT_BOTTOM / SCALE_RIGHT_BOTTOM：isImeTarget 强制 false。
+     *       原厂在键盘弹起且本任务为 IME 目标时会吞掉角落触摸，这里放行，使键盘弹起时也能自由调宽高。</li>
+     *   <li>底边 SCALE_BOTTOM：isImeTarget 强制 true。TaskDragInputEventReceiver.handleMotionEvent 在 ACTION_DOWN 时
+     *       因 !mShouldHandleEvents && isImeTarget && area==SCALE_BOTTOM 置 mCheckUpSlide=true，
+     *       VeiledScaleGestureEventHandler.onDragMove 首行即 return（底边绝不缩放），
+     *       onDragEnd 走原厂快甩关闭：isSlideFastAndRightDis(速度+位移) && 角度<60° && 终点高于起点 → exitFreeformAnimation；
+     *       不满足则按起始尺寸收尾（无反应）。</li>
+     *   <li>其余命中区（左右边等）保持原厂判定。</li>
+     * </ul>
+     */
+    private static int installStrictEdgeHook(XposedModule module, Class<?> dragListenerCls, ClassLoader cl) {
+        Class<?> receiverCls = Hooks.findClassOrNull(CLS_TOUCH_RECEIVER, cl);
+        Class<?> callbackCls = Hooks.findClassOrNull(CLS_BASE_DRAG_CALLBACK, cl);
+        Class<?> touchAreaCls = Hooks.findClassOrNull(CLS_TOUCH_AREA, cl);
+        if (receiverCls == null || callbackCls == null || touchAreaCls == null) {
+            Logx.d("FreeformResize: StrictEdge skipped, receiver=" + receiverCls
+                    + " callback=" + callbackCls + " touchArea=" + touchAreaCls);
+            return 0;
+        }
+        try {
+            final Object areaBottom = touchAreaCls.getField("SCALE_BOTTOM").get(null);
+            final Object areaLeftBottom = touchAreaCls.getField("SCALE_LEFT_BOTTOM").get(null);
+            final Object areaRightBottom = touchAreaCls.getField("SCALE_RIGHT_BOTTOM").get(null);
+
+            Method calculateTouchArea = Hooks.findMethod(receiverCls, "calculateTouchArea", float.class, float.class);
+            Hooks.hook(module, calculateTouchArea, chain -> {
+                Object area = chain.proceed();
+                LAST_TOUCH_AREA.set(area);
+                return area;
+            });
+
+            Method isImeTarget = Hooks.findMethod(dragListenerCls, "isImeTarget", callbackCls);
+            Hooks.hook(module, isImeTarget, chain -> {
+                Object callback = chain.getArgs().get(0);
+                if (!MANAGED_HANDLERS.contains(callback)) {
+                    return chain.proceed();
+                }
+                Object area = LAST_TOUCH_AREA.get();
+                if (area == null) {
+                    return chain.proceed();
+                }
+                if (area.equals(areaLeftBottom) || area.equals(areaRightBottom)) {
+                    // 角：强制放行。不再调用原实现，避免其内部 DisplayController / IME 查询的副作用与异常。
+                    Logx.iLimited("freeform_corner", 10, "FreeformResize: corner resize allowed area=" + area);
+                    return Boolean.FALSE;
+                }
+                if (area.equals(areaBottom)) {
+                    // 底边：强制武装原厂上滑关闭手势
+                    Logx.iLimited("freeform_bottom_ime", 10, "FreeformResize: bottom up-slide close armed");
+                    return Boolean.TRUE;
+                }
+                return chain.proceed();
+            });
+            return 2;
+        } catch (Throwable t) {
+            Logx.w("FreeformResize: hook strict edge (isImeTarget/calculateTouchArea) failed", t);
+            return 0;
+        }
     }
 
     private static float dampAxisDelta(float currentSize, float deltaSize, int minSize, int maxSize) {

@@ -67,7 +67,7 @@ public final class MainActivity extends Activity {
                 == PackageManager.PERMISSION_GRANTED;
 
         TextView sub = new TextView(this);
-        sub.setText("六合一轻量 OriginOS 系统微调 · 零 system_server 作用域 · "
+        sub.setText("七合一轻量 OriginOS 系统微调 · 零 system_server 作用域 · "
                 + (canWrite ? "应用内开关已就绪" : "只读状态（授权 WRITE_SECURE_SETTINGS 可直切）"));
         sub.setTextColor(Color.parseColor(canWrite ? "#34D399" : "#93C5FD"));
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
@@ -111,6 +111,13 @@ public final class MainActivity extends Activity {
                 "作用域：com.android.systemui（新开小窗免重启立即生效）",
                 "左右边单独调宽、底边单独调高、左下/右下角独立自由调任意宽高比，松手通过系统原生 TRANSIT 1510 真实重排，保留迷你挂起窗与下拉全屏。",
                 FeatureSwitches.KEY_FREEFORM_RESIZE);
+
+        addFeatureCard(root,
+                "7. 全应用小窗 / 分屏解锁",
+                "作用域：systemui / recents / launcher2（改开关免重启，重新打开最近任务生效）",
+                "最近任务长按菜单为所有应用补出「小窗」，已运行的任务可切小窗，分屏不再看应用是否声明可缩放。"
+                        + "名单外的应用需先运行再切小窗（侧边栏拖未运行的仍全屏）；保留原厂密码/指纹页等安全黑名单。",
+                FeatureSwitches.KEY_MW_UNLOCK);
 
         addFeatureCard(root,
                 "3. 纯净三指截屏",

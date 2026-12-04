@@ -12,8 +12,8 @@ detect_toolchain 1
 
 build_dir="$project_dir/build"
 outputs_dir=${OUTPUT_DIR:-"$project_dir/dist"}
-version_code=${VERSION_CODE:-17}
-version_name=${VERSION_NAME:-0.4.5}
+version_code=${VERSION_CODE:-19}
+version_name=${VERSION_NAME:-0.4.7}
 
 keystore=${SIGNING_KEYSTORE:-"$SIGNING_DIR/vivoworkbench.keystore"}
 ks_pass=${SIGNING_STORE_PASSWORD:-vivoworkbench}
@@ -31,8 +31,10 @@ unzip -q -o "$api_jar" -d "$build_dir/stubs"
 compile_java_dir "$project_dir/src" "$android_jar_w;$(w "$build_dir/stubs")" "$build_dir/classes"
 dex_classes "$build_dir/classes" "$(w "$build_dir/stubs")" "$build_dir/dex" 30
 
-# 2. 编译资源与清单
-"$build_tools/aapt2.exe" compile --dir "$(w "$project_dir/res")" -o "$(w "$build_dir/resources.zip")"
+# 2. 编译资源与清单（res/ 可能被 Windows 资源管理器/网盘同步塞入已忽略的 desktop.ini，aapt2 --dir 会直接报错，先剔除到暂存目录）
+mkdir -p "$build_dir/res"
+(cd "$project_dir/res" && tar cf - --exclude=desktop.ini .) | (cd "$build_dir/res" && tar xf -)
+"$build_tools/aapt2.exe" compile --dir "$(w "$build_dir/res")" -o "$(w "$build_dir/resources.zip")"
 "$build_tools/aapt2.exe" link \
   -I "$android_jar_w" \
   --manifest "$(w "$project_dir/AndroidManifest.xml")" \
