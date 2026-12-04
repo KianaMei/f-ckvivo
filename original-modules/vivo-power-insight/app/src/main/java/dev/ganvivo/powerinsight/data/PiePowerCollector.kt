@@ -26,6 +26,11 @@ data class CollectionBundle(
 // 3. /sys/class/power_supply/battery、/sys/class/fuelsummary、/sys/class/cms_class
 class PiePowerCollector(private val context: Context) : PowerCollector {
 
+    // vfcs 充电引擎 dmesg 证据正则：主状态机 / 适配器 PPS APDO 能力 / 手机侧合同功率
+    private val MAIN_SM_RE = Regex("""MAIN_SM:([A-Z_]+)""")
+    private val ADAPTER_PDO_RE = Regex("""adapter_pdo\((\d+),(\d+),(\d+)\)""")
+    private val CHG_ADPT_POWER_RE = Regex("""chg_adapter_power=(\d+)""")
+
     private data class FgSpan(val pkg: String, val startMs: Long, val endMs: Long)
 
     private data class StateRow(
@@ -527,6 +532,13 @@ class PiePowerCollector(private val context: Context) : PowerCollector {
             ufcsMaxW = ufcsMaxW,
             ppsMaxW = ppsMaxW
         )
+        val protocolHandshake = buildProtocolHandshake(
+            fuelItems = fuelItems,
+            dmesgLines = sections["DMESG_CHG"].orEmpty().lineSequence().toList(),
+            sysfs = sysfs,
+            effectiveProtoCode = effectiveProtoCode,
+            protocolName = protoName
+        )
         val fastChargeActive: Boolean? = if (isPluggedOrCharging) {
             (fchgBit == 1) || (fchgEn == 1) || (effectiveProtoCode in setOf("1", "2", "3", "4", "5", "8")) || ((adapterPower ?: 0.0) >= 18.0)
         } else if (rawProtoCode != null) {
@@ -561,6 +573,7 @@ class PiePowerCollector(private val context: Context) : PowerCollector {
             supportedProtocolsSummary = supportedProtocolsSummary,
             chargeVoterNote = voterNote,
             socDecimalPct = socDecimalPct,
+            handshake = protocolHandshake,
             sessions = sessions
         )
 
@@ -727,6 +740,7 @@ class PiePowerCollector(private val context: Context) : PowerCollector {
         read_node cms_holster /sys/class/cms_class/phone_holster_state
         read_node vfcs_cable_mohm /sys/class/vfcs_class/cable_mohm
         read_node vfcs_cable_matched /sys/class/vfcs_class/cable_matched
+        read_node typec_pd_rev /sys/class/typec/port0/usb_power_delivery_revision
 
         echo "<<<SECTION:CMS_TABLE_TITLE>>>"
         cat /sys/class/cms_class/table_title 2>/dev/null
@@ -777,6 +791,10 @@ class PiePowerCollector(private val context: Context) : PowerCollector {
         echo ""
         echo "<<<SECTION:FUEL_DATA_EX>>>"
         cat /sys/class/fuelsummary/data_ex 2>/dev/null
+        echo ""
+
+        echo "<<<SECTION:DMESG_CHG>>>"
+        dmesg 2>/dev/null | grep -E 'adapter_pdo\(|MAIN_SM:|chg_adapter_power=' | tail -n 8
         echo ""
 
         if [ -n "${'$'}DB" ] && [ -r "${'$'}DB" ]; then
@@ -1053,6 +1071,141 @@ class PiePowerCollector(private val context: Context) : PowerCollector {
         return trimmed
     }
 
+    private fun protocolKeyFromCode(code: String?): String? = when (code?.trim()) {
+        "1" -> "VFCP"
+        "2" -> "UFCS"
+        "3" -> "PPS"
+        "4" -> "PD"
+        "5" -> "QC"
+        "6" -> "CHG"
+        "7" -> "WLS"
+        "8" -> "WLS_FCHG"
+        else -> null
+    }
+
+    private fun protocolNameFromKey(key: String): String = when (key) {
+        "VFCP" -> "vivo FlashCharge 私有超快闪充 (VFCP)"
+        "UFCS" -> "UFCS 融合快充协议"
+        "PPS" -> "USB PD 3.0 PPS 可编程快充"
+        "PD" -> "USB Power Delivery (PD)"
+        "QC" -> "Qualcomm Quick Charge (QC)"
+        "CHG" -> "常规有线充电 (BC1.2)"
+        "WLS" -> "Qi 标准无线充电"
+        "WLS_FCHG" -> "vivo 私有无线闪充"
+        else -> key
+    }
+
+    /** 协商退出码解读（诚实标注，不臆造完整枚举）：bit5(0x20)=头未提供/未达成，bit1(0x2)=协商失败。 */
+    private fun protocolExNote(r: Int?): String? {
+        if (r == null || r == 0) return null
+        val hex = "0x" + r.toString(16)
+        return when {
+            (r and 32) != 0 -> "未握手（$hex 头未提供/协商未达成）"
+            (r and 2) != 0 -> "协商失败（$hex）"
+            else -> "退出码 $hex"
+        }
+    }
+
+    /**
+     * 协议握手全景：fuelsummary(实时合同/能力/退出码) + vfcs dmesg(权威 MAIN_SM 与 adapter_pdo APDO 上限) + typec(PD 版本)。
+     * 仅在能识别出协议码或 dmesg 证据时返回非空，非 vivo 机型安全返回 null。
+     */
+    private fun buildProtocolHandshake(
+        fuelItems: Map<String, String>,
+        dmesgLines: List<String>,
+        sysfs: Map<String, String>,
+        effectiveProtoCode: String?,
+        protocolName: String?
+    ): ProtocolHandshakeInfo? {
+        fun fuelInt(k: String): Int? = fuelItems[k]?.trim()?.toIntOrNull()
+
+        val mainSm = dmesgLines.mapNotNull { MAIN_SM_RE.find(it)?.groupValues?.getOrNull(1) }.lastOrNull()
+        val apdoMatch = dmesgLines.mapNotNull { ADAPTER_PDO_RE.findAll(it).lastOrNull() }.lastOrNull()
+        val apdoMaxMv = apdoMatch?.groupValues?.getOrNull(2)?.toIntOrNull()?.takeIf { it in 3000..24000 }
+        val apdoMaxMa = apdoMatch?.groupValues?.getOrNull(3)?.toIntOrNull()?.takeIf { it in 0..10000 }
+        val budgetCw = dmesgLines.mapNotNull { CHG_ADPT_POWER_RE.find(it)?.groupValues?.getOrNull(1)?.toIntOrNull() }.lastOrNull()
+
+        val mainSmKey = when (mainSm) {
+            "VFCP", "UFCS", "PPS", "PD", "QC", "WLS", "WLS_FCHG" -> mainSm
+            else -> null
+        }
+        val activeKey = protocolKeyFromCode(effectiveProtoCode) ?: mainSmKey
+        if (activeKey == null && apdoMaxMv == null && mainSm == null) {
+            // 完全无法识别协议（非 vivo / fuelsummary 缺失）时不产生伪数据
+            if (fuelItems["ID_BYTE__VFCS_PROTOCOL"] == null) return null
+        }
+
+        val fchgEn = fuelInt("ID_BYTE__FCHG_EN")
+        val pumpCount = fuelInt("ID_BYTE__FCHG_IC_NUM")?.takeIf { it in 1..4 }
+        val pumpActive = fchgEn?.let { (it and 0x03) != 0 }
+        val reqVbus = fuelInt("ID_COMB__FC_REQ_VBUS")?.takeIf { it in 3000..20000 }
+        val reqIbus = fuelInt("ID_COMB__FC_REQ_IBUS")?.takeIf { it in 0..10000 }
+        val ctVbus = fuelInt("ID_INT__ADPT_VBUS")?.takeIf { it in 3000..20000 }
+        val ctIbus = fuelInt("ID_INT__ADPT_IBUS")?.takeIf { it in 0..10000 }
+        val cableMohm = fuelInt("ID_COMB__FC_CAB_MOHM")?.takeIf { it in 0..2000 }
+        val pdRatedW = fuelInt("ID_BYTE__ADPT_POWER")?.takeIf { it > 0 }?.toDouble()
+        val pdRev = sysfs["typec_pd_rev"]?.trim()?.takeIf { it.isNotBlank() }
+        val pd9v = fuelItems["ID_BIT__PD_9V"]?.trim() == "1"
+
+        val vfcpMaxW = fuelInt("ID_INT__VFCP_POWER_MAX")?.takeIf { it > 0 }?.let { mapVfcpToActualPower(it) }
+        val ufcsMaxW = fuelInt("ID_INT__UFCS_POWER_MAX")?.takeIf { it > 0 }
+        val ppsMaxW = fuelInt("ID_INT__PPS_POWER_MAX")?.takeIf { it > 0 }
+
+        val caps = mutableListOf<AdapterProtocolCapability>()
+        fun addCap(key: String, name: String, powerW: Int?, ex: Int?, note: String? = null) {
+            val isActive = key == activeKey || (key == "PPS" && mainSmKey == "PPS")
+            caps += AdapterProtocolCapability(
+                key = key,
+                displayName = name,
+                powerMaxW = powerW,
+                exReason = ex,
+                active = isActive,
+                note = note ?: protocolExNote(ex)
+            )
+        }
+        addCap("VFCP", "vivo FlashCharge 私有闪充", vfcpMaxW, fuelInt("ID_INT__VFCP_CP_EX_REASON_L"))
+        addCap("UFCS", "UFCS 融合快充", ufcsMaxW, fuelInt("ID_INT__UFCS_CP_EX_REASON_L"))
+        addCap(
+            "PPS", "USB PD 3.0 PPS 可编程快充", ppsMaxW, fuelInt("ID_INT__PPS_CP_EX_REASON_L"),
+            note = if (apdoMaxMv != null && apdoMaxMa != null) "APDO ${apdoMaxMv / 1000}V/${apdoMaxMa / 1000}A" else null
+        )
+        addCap(
+            "PD", "USB PD 固定档", pdRatedW?.toInt(), fuelInt("ID_INT__PD_CP_EX_REASON_L"),
+            note = listOfNotNull(pdRev?.let { "PD $it" }, if (pd9v) "已用 9V 档" else null)
+                .joinToString(" · ").takeIf { it.isNotBlank() }
+        )
+        addCap("QC", "高通 Quick Charge", null, fuelInt("ID_INT__QC_CP_EX_REASON_L"))
+        val exWls = fuelInt("ID_INT__WLS_CP_EX_REASON_L")
+        val exWlsFchg = fuelInt("ID_INT__WLS_FCHG_CP_EX_REASON_L")
+        if (exWls != null || exWlsFchg != null || activeKey == "WLS" || activeKey == "WLS_FCHG") {
+            addCap("WLS_FCHG", "vivo 无线闪充", null, exWlsFchg)
+            addCap("WLS", "Qi 标准无线充电", null, exWls)
+        }
+
+        return ProtocolHandshakeInfo(
+            activeProtocolKey = activeKey,
+            activeProtocolName = activeKey?.let { protocolNameFromKey(it) } ?: protocolName,
+            mainSmState = mainSm,
+            smStatusCode = fuelInt("ID_BYTE__VFCS_SM_STATUS"),
+            chargePumpCount = pumpCount,
+            chargePumpActive = pumpActive,
+            requestedVbusMv = reqVbus,
+            requestedIbusMa = reqIbus,
+            contractVbusMv = ctVbus,
+            contractIbusMa = ctIbus,
+            ppsApdoMaxMv = apdoMaxMv,
+            ppsApdoMaxMa = apdoMaxMa,
+            ppsBudgetW = budgetCw?.takeIf { it > 0 }?.let { it / 100.0 },
+            pdRatedPowerW = pdRatedW,
+            pdRevision = pdRev,
+            cableMohm = cableMohm,
+            cableId = fuelInt("ID_BYTE__CAB_ID"),
+            cableType = fuelInt("ID_BYTE__CAB_TYPE"),
+            bc12Type = fuelInt("ID_BYTE__BC1P2_TYPE"),
+            capabilities = caps
+        )
+    }
+
     private fun buildDetailedProtocolName(
         effectiveCode: String?,
         rawCode: String?,
@@ -1074,8 +1227,8 @@ class PiePowerCollector(private val context: Context) : PowerCollector {
         }
 
         val powerTag = when {
-            adapterPowerW != null && adapterPowerW > 0.0 -> " · 握手 ${adapterPowerW.toInt()}W"
             inputPowerW != null && inputPowerW >= 0.5 -> String.format(java.util.Locale.US, " · 输入 %.1fW", inputPowerW)
+            adapterPowerW != null && adapterPowerW > 0.0 -> " · 握手 ${adapterPowerW.toInt()}W"
             else -> ""
         }
         val stateSuffix = when {

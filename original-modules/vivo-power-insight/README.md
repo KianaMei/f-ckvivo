@@ -1,6 +1,8 @@
 # 设备洞察（原耗电洞察 / Vivo Power Insight）
 
 > 原创 Android Root 应用（Jetpack Compose + Material You Dynamic Color），**双机型自适应架构**，支持 **OriginOS 7 / vivo**（直连底层 PIE 功耗数据库与内核 `fuelsummary`）及 **HyperOS / MIUI / 小米**（流式直读 `dumpsys batterystats`、`dumpsys netstats` 与内核 `xm_power` / `qcom-battery` 节点），同时兼容通用 Root Android 机型，全程只读零设备临时文件。
+>
+> **v2.5.2（2026-12-04）充电协议透明化**：①当前握手协议 + 实时申请/回签合同；②充电头能力清单。
 
 ## 1. 基本信息
 
@@ -24,7 +26,7 @@
 | **③ 近 7 天 / 近 30 天耗电趋势** | `/data/user/0/com.vivo.pie/cache_databases/YYYY-MM-DD/overviewBatteryLife.bin` + 本应用持久化 `daily_archive` 表 | 开箱自动内存解码系统最近 8~9 天 `.bin` 缓存，同时每日沉淀进本应用私有数据库，突破系统仅保留 9 天的限制 |
 | **④ 网络流量消耗（v2.5.1 双向代理穿透 + 系统拆包 + 7890 诊断）** | `dumpsys netstats detail full`（单遍 POSIX `awk` 同时解析 `UID stats` 与 OriginOS `Pack stats`，保留 RX/TX 分向字节与最高 366 天历史，失败自动回退 `detail`）+ `detailed_applications_wifi_data` / `detailed_applications_modem`（vivo 兜底） | 支持 **全部流量 / WiFi 流量 / 移动数据** 三通道切换与 **日 / 周 / 月 / 年** 全周期视图；自动识别 VPN/代理应用并**按日独立 + RX/TX 分向**补齐未迁移 `tun0` 字节还给真实应用；利用 `Pack stats` 自动把 `uid=1000`（Android 系统）实名拆分为 `com.vivo.vdfs`（跨端互联）、`system_server`、蓝心小V、联发科定位、智能引擎等子组件（总量严格守恒）；同步检测 VPN 是否挂载了本地系统 HTTP 代理（如 `127.0.0.1:7890`）并点明回环 `lo` 吞流量黑洞原因 |
 | **⑤ 电池健康度 & 循环次数** | `/sys/class/fuelsummary/{soh,soh_from_battery_health,cycle,capacity_mah_from_battery_health}` + `daily_battery_info` | 实时内核节点与 PIE 每日健康表双保险 |
-| **⑥ 详细充电数据 & 协议电压** | `/sys/class/power_supply/battery/*` + `/sys/class/fuelsummary/{item,data,item_ex,data_ex}` + `/sys/class/cms_class/{chg_voltage,ibus,usable_soh}` + `raw_battery_state` + `thermal_charge_info` | 完整解析具体充电协议名（vivo FlashCharge VFCP / UFCS 融合快充 / USB PD 3.0 PPS / PD 9V / QC / USB BC1.2 SDP·CDP·DCP·Float / Qi·vivo 无线闪充）、VBUS/IBUS 总线功率、支持协议上限、电池保护限流 voter 提示与今日逐段充电明细 |
+| **⑥ 详细充电数据 & 协议全景（v2.5.2 协议透明化）** | `/sys/class/power_supply/battery/*` + `/sys/class/fuelsummary/{item,data,item_ex,data_ex}`（+ dmesg `vfcs` 充电引擎证据）+ `/sys/class/cms_class/{chg_voltage,ibus,usable_soh}` + `/sys/class/typec/port0/usb_power_delivery_revision` + `raw_battery_state` + `thermal_charge_info` | **① 当前握手协议**：协议名 + 电荷泵直充状态（泪数/激活）+ 主状态机（dmesg `MAIN_SM` 权威源，修复旧版误把 `debug_main_sm=INIT` 当无闪充的缺陷）+ 向充电头申请的电压电流（`FC_REQ`）+ 充电头实际回签合同（`ADPT_VBUS/IBUS`，含合同功率）；**② 充电头能力清单**：逐协议列出 VFCP/UFCS/PPS/PD/QC/无线各自申报功率上限、APDO 电压电流、协商退出码（诚实标注头未提供/未握手，不臆造）与线缆阻抗；PDX 额定不再当作握手功率误导主显（输入实测功率优先）；另新增充电页 **4 秒轻量实时轮询**（`LiveChargePoller`，仅前台活跃，单次 su 管道 <200ms，修复旧版实时功率实为冻结快照的问题） |
 | **⑦ 全天 30 秒级温度采样** | `thermal_temperature_info` + `raw_battery_state` + `raw_foreground` | 直接输出电池温度 / 机身壳温 / 主板温度具体数值（℃），自动区分充电阶段与放电阶段温度区间，精确关联每一时刻的前台应用 |
 | **⑧ 硬件黑匣子：双电芯均衡、防清零折叠接力与指纹生涯计数（v2.4.0）** | `/sys/class/power_supply/{fg_sh366101_main,fg_sh366101_sub,bq_bms}` + `/sys/class/power_supply/{bat_encryptor,bat_encryptor_sub}/battery_info` + `/sys/class/power_supply/fg_common/qmax` + `/sys/class/cms_class/{mbat_*,sbat_*,cell1_voltage,cell2_voltage,battery0_r_25,battery1_r_25,bat_btb_r,si_battery_info,magnetic_hall_mode}` + `/sys/class/vfcs_class/{cable_mohm,cable_matched}` + `/sys/class/fuelsummary/{ID_BIT__BALANCE_CHG,ID_INT__FG_BALANCE_CNT,ID_INT__CHG_TERM_VCELL1_MV,ID_INT__CHG_TERM_VCELL2_MV}` + `/data/system/vivo_sensor_sdc.db`（`sdc_fold_info`）+ `/data/vendor/fingerprint/fp_count.txt` + `/sys/module/hall_sensor/parameters/hall_status` + `Sensor.TYPE_HINGE_ANGLE` | 双电芯均衡留在「充电」页，**折叠屏铰链与指纹生涯黑匣子迁回「总览」页**；`v2.4.0` 全面精简五大页面信息密度：24 小时逐条明细、30 秒逐时刻温度采样、电芯出厂档案、次要充电协议参数、双电芯底层参数及 Top10 之外的应用列表统一改为默认折叠按需展开 |
 | **⑨ 充电协议三轴曲线录制仪（v2.2.0）** | 单条纯只读 `su` 流式管道（1s / 2s / 5s 采样）+ PIE `thermal_charge_info` 开箱回放 | 同步绘制「功率 (W) · 电压 (V) · 温度 (℃)」三轴交互式曲线（支持电芯功率/输入功率、VBUS/VBAT 切换与滑动十字准星），支持按充电头命名永久存档、任意双曲线叠加横评对比与 CSV 导出 |
@@ -53,6 +55,7 @@
   - `温和提速`（推荐）：基于 X Fold6 `VDE_INTELL_CHARGING_PARAM` 实测（主板仅 `34.3℃` 即对亮屏限流至 `4000 mA`），按真实主板温度与电池温度分级向 `/sys/class/cms_class/primary_board_temp` 写入低温偏置（`28.0℃` / `31.0℃` / `33.5℃`，仅在真实主板温度高于目标时生效），真正解除亮屏主板限流，同时 100% 保留原厂电芯阶梯（`NORMAL_CHG_EVENT`）、USB 温控、CV 末端降流与 95% 充电上限。
   - `精准提速 + 9V 解锁`：改用 `/sys/class/vfcs_class/debug_main_sm`（`VFCP/UFCS/PPS/PD/QC/WLS_FCHG`）精确识别电荷泵闪充状态（修复旧版用 `DCHG_DISABLE==0` 误判导致 9V 分支不可达的缺陷）；电荷泵闪充在 `fchg_fcc_ma`（内核 `force_active_votable` 覆写 `DCHG_FCC`）基础上**同步联动主板低温偏置**，防止 VDE 压低 `INTELL_CHG_EVENT` 触发 `EXIT_FCHG_CURR_MIN_EVENT` 掉出快充，并严格钳位 `≤ min(目标阶梯, USER_IBAT 全部非亮屏安全投票, DCHG_FCC 全部非用户/非类投票, 7500 mA)`；普通有线 9V 降压头（非闪充、非无线、`7.5–11.5V`）通过 `/sys/class/power_supply/primary_chg/lock_icc_and_aicr_en` 解锁 `1.3A` 硬顶（`1.5A → 1.7A → 目标` 软爬坡 + `<8.2V` 压降降档 + `<7.8V` 立即锁定原厂，解锁瞬间强制回写原厂 `FCC`/`USB_ICL` 硬件寄存器）。
 - **功率口径统一（v2.1.2）**：悬浮按钮、通知栏、悬浮菜单与「充电」Tab 统一主显**电芯实充功率 `VBAT × IBAT`**（与 Scene 读取 `/sys/class/power_supply/battery` 同口径，保留充放电正负号，不再拿 `VBUS × IBUS` 总线输入功率替代），同时并列展示总线输入功率与电芯阶梯上限；守护运行时「充电」Tab 自动同步实时遥测，今日充电时段明确标注「峰值输入」。
+- **实测口径鉴戒（v2.5.2）**：PD 固定档额定（如 60W）不等于实际合同功率——实测 60W PD 头在 11V/5A APDO 档上手机合同功率仅 ≈26W（`chg_adapter_power=2600`）。App 不再以 PD 额定充当「握手功率」主显，改以输入实测功率优先。
 - **6 重独立本地熔断（无需连接电脑/ADB）**：4 秒失能即归零心跳管道（App 崩溃/卡死/被 SIGKILL 立刻全节点写 0 并恢复 MT6379 寄存器）+ 四路真实传感器硬红线与 `2℃` 冷却迟滞 + 息屏/拔线/关机广播毫秒级撤回 + 拔线 5 秒自动复位原厂并退出后台 + `≥88%` 高电量 / `KEEP_CHG_SOC_EVENT` 强制退出 + 单次超时自动归零。
 
 ## 4. 单位规范
@@ -71,7 +74,7 @@ cd original-modules\vivo-power-insight
 .\gradlew.bat :app:exportReleaseApk --no-daemon
 ```
 
-产物输出至 `original-modules/vivo-power-insight/dist/vivo-power-insight-2.5.1.apk`（`.gitignore` 屏蔽，不入库）。
+产物输出至 `original-modules/vivo-power-insight/dist/vivo-power-insight-2.5.2.apk`（`.gitignore` 屏蔽，不入库）。
 
 ## 6. 跨机型支持（v1.2.0+）
 

@@ -509,6 +509,115 @@ data class ChargingSession(
     }
 }
 
+/**
+ * 充电头单个协议能力条目（手机侧视角）。
+ * powerMaxW: 手机侧记录的该协议功率上限（W，null=未知）。
+ * exReason: 该协议协商退出码（null=未尝试，0=正常在用/未退出）。
+ */
+data class AdapterProtocolCapability(
+    val key: String,               // VFCP / UFCS / PPS / PD / QC / WLS / WLS_FCHG / BC12
+    val displayName: String,       // 中文协议名
+    val powerMaxW: Int? = null,
+    val exReason: Int? = null,
+    val active: Boolean = false,
+    val note: String? = null      // 附加说明（如 APDO 电压电流）
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("key", key)
+        put("displayName", displayName)
+        putOpt("powerMaxW", powerMaxW)
+        putOpt("exReason", exReason)
+        put("active", active)
+        putOpt("note", note)
+    }
+
+    companion object {
+        fun fromJson(o: JSONObject): AdapterProtocolCapability = AdapterProtocolCapability(
+            key = o.optString("key"),
+            displayName = o.optString("displayName"),
+            powerMaxW = o.optNullableInt("powerMaxW"),
+            exReason = o.optNullableInt("exReason"),
+            active = o.optBoolean("active", false),
+            note = o.optString("note").takeIf { it.isNotBlank() && it != "null" }
+        )
+    }
+}
+
+/**
+ * 协议握手全景：①当前握手协议 + 实时合同；②充电头各协议能力清单。
+ * 数据源：fuelsummary(item/data) + vfcs dmesg(adapter_pdo / MAIN_SM / chg_adapter_power) + typec 节点。
+ */
+data class ProtocolHandshakeInfo(
+    val activeProtocolKey: String?,       // PPS / VFCP / UFCS / PD / QC / CHG / WLS / WLS_FCHG
+    val activeProtocolName: String?,      // 完整中文名
+    val mainSmState: String?,             // dmesg MAIN_SM（权威主状态机）
+    val smStatusCode: Int?,               // fuelsummary VFCS_SM_STATUS
+    val chargePumpCount: Int?,            // 电荷泵 IC 颗数
+    val chargePumpActive: Boolean?,       // 电荷泵直充是否激活（FCHG_EN 位）
+    val requestedVbusMv: Int?,            // 手机向头申请的电压
+    val requestedIbusMa: Int?,            // 手机向头申请的电流
+    val contractVbusMv: Int?,             // 头实际回签电压（ADPT_VBUS）
+    val contractIbusMa: Int?,             // 头实际回签电流（ADPT_IBUS）
+    val ppsApdoMaxMv: Int?,               // PPS APDO 最大电压（dmesg adapter_pdo）
+    val ppsApdoMaxMa: Int?,               // PPS APDO 最大电流
+    val ppsBudgetW: Double?,              // 手机视角当前 PPS 合同功率预算
+    val pdRatedPowerW: Double?,           // PD 固定档额定功率（ADPT_POWER）
+    val pdRevision: String?,              // typec PD 版本（如 3.1）
+    val cableMohm: Int?,                  // 线缆阻抗
+    val cableId: Int?,
+    val cableType: Int?,
+    val bc12Type: Int?,
+    val capabilities: List<AdapterProtocolCapability> = emptyList()
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        putOpt("activeProtocolKey", activeProtocolKey)
+        putOpt("activeProtocolName", activeProtocolName)
+        putOpt("mainSmState", mainSmState)
+        putOpt("smStatusCode", smStatusCode)
+        putOpt("chargePumpCount", chargePumpCount)
+        putOpt("chargePumpActive", chargePumpActive)
+        putOpt("requestedVbusMv", requestedVbusMv)
+        putOpt("requestedIbusMa", requestedIbusMa)
+        putOpt("contractVbusMv", contractVbusMv)
+        putOpt("contractIbusMa", contractIbusMa)
+        putOpt("ppsApdoMaxMv", ppsApdoMaxMv)
+        putOpt("ppsApdoMaxMa", ppsApdoMaxMa)
+        putOpt("ppsBudgetW", ppsBudgetW)
+        putOpt("pdRatedPowerW", pdRatedPowerW)
+        putOpt("pdRevision", pdRevision)
+        putOpt("cableMohm", cableMohm)
+        putOpt("cableId", cableId)
+        putOpt("cableType", cableType)
+        putOpt("bc12Type", bc12Type)
+        put("capabilities", JSONArray().apply { capabilities.forEach { put(it.toJson()) } })
+    }
+
+    companion object {
+        fun fromJson(o: JSONObject): ProtocolHandshakeInfo = ProtocolHandshakeInfo(
+            activeProtocolKey = o.optString("activeProtocolKey").takeIf { it.isNotBlank() && it != "null" },
+            activeProtocolName = o.optString("activeProtocolName").takeIf { it.isNotBlank() && it != "null" },
+            mainSmState = o.optString("mainSmState").takeIf { it.isNotBlank() && it != "null" },
+            smStatusCode = o.optNullableInt("smStatusCode"),
+            chargePumpCount = o.optNullableInt("chargePumpCount"),
+            chargePumpActive = if (o.has("chargePumpActive") && !o.isNull("chargePumpActive")) o.optBoolean("chargePumpActive") else null,
+            requestedVbusMv = o.optNullableInt("requestedVbusMv"),
+            requestedIbusMa = o.optNullableInt("requestedIbusMa"),
+            contractVbusMv = o.optNullableInt("contractVbusMv"),
+            contractIbusMa = o.optNullableInt("contractIbusMa"),
+            ppsApdoMaxMv = o.optNullableInt("ppsApdoMaxMv"),
+            ppsApdoMaxMa = o.optNullableInt("ppsApdoMaxMa"),
+            ppsBudgetW = o.optNullableDouble("ppsBudgetW"),
+            pdRatedPowerW = o.optNullableDouble("pdRatedPowerW"),
+            pdRevision = o.optString("pdRevision").takeIf { it.isNotBlank() && it != "null" },
+            cableMohm = o.optNullableInt("cableMohm"),
+            cableId = o.optNullableInt("cableId"),
+            cableType = o.optNullableInt("cableType"),
+            bc12Type = o.optNullableInt("bc12Type"),
+            capabilities = o.optJSONArray("capabilities")?.toList { AdapterProtocolCapability.fromJson(it) } ?: emptyList()
+        )
+    }
+}
+
 data class ChargingDetail(
     val todayTotalChargePct: Int,
     val currentSoc: Int?,
@@ -531,6 +640,7 @@ data class ChargingDetail(
     val supportedProtocolsSummary: String? = null,
     val chargeVoterNote: String? = null,
     val socDecimalPct: Double? = null,
+    val handshake: ProtocolHandshakeInfo? = null,
     val sessions: List<ChargingSession>
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
@@ -555,6 +665,7 @@ data class ChargingDetail(
         putOpt("supportedProtocolsSummary", supportedProtocolsSummary)
         putOpt("chargeVoterNote", chargeVoterNote)
         putOpt("socDecimalPct", socDecimalPct)
+        putOpt("handshake", handshake?.toJson())
         put("sessions", JSONArray().apply { sessions.forEach { put(it.toJson()) } })
     }
 
@@ -581,6 +692,7 @@ data class ChargingDetail(
             supportedProtocolsSummary = o.optString("supportedProtocolsSummary").takeIf { it.isNotBlank() && it != "null" },
             chargeVoterNote = o.optString("chargeVoterNote").takeIf { it.isNotBlank() && it != "null" },
             socDecimalPct = o.optNullableDouble("socDecimalPct"),
+            handshake = if (o.has("handshake") && !o.isNull("handshake")) ProtocolHandshakeInfo.fromJson(o.optJSONObject("handshake")) else null,
             sessions = o.optJSONArray("sessions").toList { ChargingSession.fromJson(it) }
         )
     }

@@ -1,7 +1,9 @@
 package dev.ganvivo.powerinsight.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CompareArrows
@@ -47,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,16 +58,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import dev.ganvivo.powerinsight.boost.ChargeBoostController
+import dev.ganvivo.powerinsight.data.AdapterProtocolCapability
 import dev.ganvivo.powerinsight.data.ChargeCurveMeta
 import dev.ganvivo.powerinsight.data.ChargeCurveRecord
 import dev.ganvivo.powerinsight.data.ChargeCurveRecorder
 import dev.ganvivo.powerinsight.data.DailyTrendRecord
 import dev.ganvivo.powerinsight.data.FoldHardwareInfo
 import dev.ganvivo.powerinsight.data.HardwareBlackboxInfo
+import dev.ganvivo.powerinsight.data.LiveChargePoller
 import dev.ganvivo.powerinsight.data.PowerSnapshot
 import dev.ganvivo.powerinsight.data.SnapshotMeta
 import dev.ganvivo.powerinsight.ui.components.ChargeCurveRecorderCard
@@ -114,54 +123,82 @@ fun ChargeAndHealthScreen(
     val recorderState by ChargeCurveRecorder.state.collectAsState()
     val useLiveBoost = isLiveMode && boostState.serviceRunning && boostState.lastUpdatedMs > 0L
 
-    val liveVoltageV = if (useLiveBoost) {
-        boostState.vbatMv?.takeIf { it > 0 }?.let { it / 1000.0 } ?: chg.currentVoltageV
-    } else {
-        chg.currentVoltageV
+    // 轻量实时轮询（4 秒一拍，仅前台活跃；优先级：轮询 > 提速守护 > 全量快照）
+    val liveTel by LiveChargePoller.state.collectAsState()
+    val tel = if (isLiveMode) {
+        liveTel?.takeIf { System.currentTimeMillis() - it.timestampMs < 12_000L }
+    } else null
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, isLiveMode) {
+        if (isLiveMode) {
+            val obs = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_RESUME -> LiveChargePoller.start()
+                    Lifecycle.Event.ON_PAUSE -> LiveChargePoller.stop()
+                    else -> {}
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(obs)
+            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                LiveChargePoller.start()
+            }
+            onDispose {
+                LiveChargePoller.stop()
+                lifecycleOwner.lifecycle.removeObserver(obs)
+            }
+        } else {
+            onDispose { }
+        }
     }
-    val liveCurrentMa = if (useLiveBoost) {
-        boostState.ibatMa?.let { -it.toDouble() } ?: chg.currentMa
-    } else {
-        chg.currentMa
+
+    val liveVoltageV = when {
+        tel?.vbatMv != null -> tel.vbatMv!! / 1000.0
+        useLiveBoost -> boostState.vbatMv?.takeIf { it > 0 }?.let { it / 1000.0 } ?: chg.currentVoltageV
+        else -> chg.currentVoltageV
     }
-    val liveBatteryPowerW = if (useLiveBoost) {
-        boostState.batteryPowerW
-    } else if (chg.currentVoltageV != null && chg.currentMa != null && chg.currentVoltageV > 0.0) {
-        chg.currentVoltageV * (-chg.currentMa) / 1000.0
-    } else {
-        null
+    val liveCurrentMa = when {
+        tel?.ibatNetMa != null -> -(tel.ibatNetMa!!.toDouble())
+        useLiveBoost -> boostState.ibatMa?.let { -it.toDouble() } ?: chg.currentMa
+        else -> chg.currentMa
     }
-    val liveVbusV = if (useLiveBoost) {
-        boostState.vbusMv?.takeIf { it > 500 }?.let { it / 1000.0 } ?: chg.vbusV
-    } else {
-        chg.vbusV
+    val liveBatteryPowerW = when {
+        tel?.batteryPowerW != null -> tel.batteryPowerW
+        useLiveBoost -> boostState.batteryPowerW
+        chg.currentVoltageV != null && chg.currentMa != null && chg.currentVoltageV > 0.0 ->
+            chg.currentVoltageV * (-chg.currentMa) / 1000.0
+        else -> null
     }
-    val liveIbusMa = if (useLiveBoost) {
-        boostState.ibusMa?.takeIf { it >= 0 }?.toDouble() ?: chg.ibusMa
-    } else {
-        chg.ibusMa
+    val liveVbusV = when {
+        tel?.vbusMv != null -> tel.vbusMv!! / 1000.0
+        useLiveBoost -> boostState.vbusMv?.takeIf { it > 500 }?.let { it / 1000.0 } ?: chg.vbusV
+        else -> chg.vbusV
     }
-    val liveInputPowerW = if (useLiveBoost) {
-        boostState.inputPowerW ?: chg.inputPowerW
-    } else {
-        chg.inputPowerW
+    val liveIbusMa = when {
+        tel?.ibusMa != null -> tel.ibusMa!!.toDouble()
+        useLiveBoost -> boostState.ibusMa?.takeIf { it >= 0 }?.toDouble() ?: chg.ibusMa
+        else -> chg.ibusMa
     }
-    val liveBatTempC = if (useLiveBoost) {
-        boostState.tbatC ?: chg.currentBatteryTempC
-    } else {
-        chg.currentBatteryTempC
+    val liveInputPowerW = when {
+        tel?.inputPowerW != null -> tel.inputPowerW
+        useLiveBoost -> boostState.inputPowerW ?: chg.inputPowerW
+        else -> chg.inputPowerW
     }
-    val liveBoardTempC = if (useLiveBoost) {
-        boostState.realBoardTempC ?: chg.currentBoardTempC
-    } else {
-        chg.currentBoardTempC
+    val liveBatTempC = when {
+        tel?.batTempC != null -> tel.batTempC
+        useLiveBoost -> boostState.tbatC ?: chg.currentBatteryTempC
+        else -> chg.currentBatteryTempC
     }
-    val liveStatus = if (useLiveBoost) {
-        if (boostState.isCharging) "充电中（实时）" else "未在充电（实时）"
-    } else {
-        chg.currentStatus
+    val liveBoardTempC = when {
+        tel?.boardTempC != null -> tel.boardTempC
+        useLiveBoost -> boostState.realBoardTempC ?: chg.currentBoardTempC
+        else -> chg.currentBoardTempC
     }
-    val liveSuffix = if (useLiveBoost) "（实时）" else ""
+    val liveStatus = when {
+        tel?.status != null -> if (tel.isCharging) "充电中（实时）" else "${tel.status}（实时）"
+        useLiveBoost -> if (boostState.isCharging) "充电中（实时）" else "未在充电（实时）"
+        else -> chg.currentStatus
+    }
+    val liveSuffix = if (tel != null || useLiveBoost) "（实时）" else ""
 
     val mergedRecords = remember(snapshot, trends) { PeriodAggregator.mergedDailyRecords(snapshot, trends) }
     val periodChargeRows = remember(mergedRecords, period, snapshot.dateStr) {
@@ -297,8 +334,8 @@ fun ChargeAndHealthScreen(
             // 详细充电数据
             item {
                 SectionTitle(
-                    title = "实时充电协议与总线功率",
-                    subtitle = "内核电源 / 协议节点实时读数与今日充电时段"
+                    title = "充电协议与充电头能力",
+                    subtitle = "① 当前握手协议 · ② 充电头能力清单（实时轮询 + fuelsummary/dmesg 双源）"
                 )
             }
             item {
@@ -312,10 +349,10 @@ fun ChargeAndHealthScreen(
                         supporting = "共 ${chg.sessions.size} 个充电时段",
                         modifier = Modifier.weight(1f)
                     )
-                    val socText = if (useLiveBoost && boostState.socPct != null) {
-                        "${boostState.socPct}%"
-                    } else {
-                        chg.socDecimalPct?.let { String.format(Locale.US, "%.2f%%", it) }
+                    val socText = when {
+                        tel?.socPct != null -> "${tel.socPct}%"
+                        useLiveBoost && boostState.socPct != null -> "${boostState.socPct}%"
+                        else -> chg.socDecimalPct?.let { String.format(Locale.US, "%.2f%%", it) }
                             ?: chg.currentSoc?.let { "$it%" }
                             ?: UnitFormatter.NO_RECORD
                     }
@@ -328,6 +365,7 @@ fun ChargeAndHealthScreen(
                 }
             }
             item {
+                val hs = chg.handshake
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(22.dp),
@@ -335,19 +373,51 @@ fun ChargeAndHealthScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "当前充电协议",
+                            text = "① 当前握手协议",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = chg.protocolName ?: UnitFormatter.NO_RECORD,
+                            text = hs?.activeProtocolName ?: chg.protocolName ?: UnitFormatter.NO_RECORD,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            val pumpCount = hs?.chargePumpCount ?: tel?.chargePumpCount
+                            val pumpActive = when {
+                                hs?.chargePumpActive != null -> hs.chargePumpActive
+                                tel?.chargePumpActive != null -> tel.chargePumpActive
+                                else -> null
+                            }
+                            if (pumpActive == true) {
+                                StatusPill(
+                                    text = "电荷泵直充中${pumpCount?.let { "（${it} 泪）" } ?: ""}",
+                                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                            } else if (tel?.isCharging == true || (useLiveBoost && boostState.isCharging)) {
+                                StatusPill(
+                                    text = "充电中",
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                            hs?.mainSmState?.takeIf { it.isNotBlank() }?.let {
+                                StatusPill(
+                                    text = "状态机 $it",
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    contentColor = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
                         if (!chg.chargeVoterNote.isNullOrBlank()) {
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(6.dp))
                             StatusPill(
                                 text = chg.chargeVoterNote,
                                 containerColor = MaterialTheme.colorScheme.tertiaryContainer,
@@ -357,6 +427,25 @@ fun ChargeAndHealthScreen(
                         Spacer(Modifier.height(10.dp))
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                         Spacer(Modifier.height(6.dp))
+                        // 手机向充电头申请的电压电流（fuelsummary FC_REQ）
+                        val reqV = hs?.requestedVbusMv ?: tel?.requestedVbusMv
+                        val reqI = hs?.requestedIbusMa ?: tel?.requestedIbusMa
+                        KeyValueLine(
+                            "向充电头申请",
+                            if (reqV != null && reqI != null) {
+                                String.format(Locale.US, "%.1fV × %.2fA", reqV / 1000.0, reqI / 1000.0)
+                            } else UnitFormatter.NO_RECORD
+                        )
+                        // 充电头实际回签合同（ADPT_VBUS / ADPT_IBUS）
+                        val ctV = hs?.contractVbusMv ?: tel?.contractVbusMv
+                        val ctI = hs?.contractIbusMa ?: tel?.contractIbusMa
+                        KeyValueLine(
+                            "实际回签合同",
+                            if (ctV != null && ctI != null) {
+                                val cw = ctV.toDouble() * ctI.toDouble() / 1_000_000.0
+                                String.format(Locale.US, "%.1fV × %.2fA ≈ %.1fW", ctV / 1000.0, ctI / 1000.0, cw)
+                            } else UnitFormatter.NO_RECORD
+                        )
                         val batteryPowerText = when {
                             liveBatteryPowerW == null || liveBatteryPowerW.isNaN() -> UnitFormatter.NO_RECORD
                             liveBatteryPowerW >= 0.05 -> String.format(Locale.US, "%.1f W%s", liveBatteryPowerW, liveSuffix)
@@ -376,6 +465,33 @@ fun ChargeAndHealthScreen(
                             "电池 / 主板温度",
                             "${UnitFormatter.formatTemp(liveBatTempC)} / ${UnitFormatter.formatTemp(liveBoardTempC)}$liveSuffix"
                         )
+
+                        // ═══ ② 充电头能力清单 ═══
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = "② 充电头能力清单（手机侧识别）",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        if (hs != null && hs.capabilities.isNotEmpty()) {
+                            hs.capabilities.forEach { cap ->
+                                ProtocolCapabilityRow(capability = cap)
+                            }
+                        } else {
+                            Text(
+                                text = UnitFormatter.NO_RECORD,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        hs?.cableMohm?.let { mohm ->
+                            KeyValueLine(
+                                "线缆阻抗",
+                                "${mohm} mΩ${if (mohm > 90) "（偏电阻）" else ""}"
+                            )
+                        }
+
                         TextButton(
                             onClick = { expandProtocolMore = !expandProtocolMore },
                             modifier = Modifier.align(Alignment.End)
@@ -396,15 +512,30 @@ fun ChargeAndHealthScreen(
                                     "快充状态",
                                     chg.fastChargeActive?.let { if (it) "已握手快充" else "未处于快充" } ?: UnitFormatter.NO_RECORD
                                 )
+                                KeyValueLine(
+                                    "协议原始码",
+                                    listOfNotNull(
+                                        hs?.activeProtocolKey?.let { "fuel=$it" },
+                                        hs?.smStatusCode?.let { "SM=$it" },
+                                        chg.protocolRawCode?.let { "码=$it" }
+                                    ).joinToString(" · ").ifBlank { UnitFormatter.NO_RECORD }
+                                )
+                                KeyValueLine(
+                                    "PD 固定档 / PPS 预算",
+                                    listOfNotNull(
+                                        hs?.pdRatedPowerW?.let { String.format(Locale.US, "固定档 %.0fW", it) },
+                                        hs?.ppsApdoMaxMv?.takeIf { it > 0 }?.let { mv ->
+                                            hs.ppsApdoMaxMa?.let { ma ->
+                                                String.format(Locale.US, "APDO %dV/%dA", mv / 1000, ma / 1000)
+                                            }
+                                        },
+                                        hs?.ppsBudgetW?.let { String.format(Locale.US, "合同预算≈%.0fW", it) }
+                                    ).joinToString(" · ").ifBlank { UnitFormatter.NO_RECORD }
+                                )
                                 KeyValueLine("USB / 接口识别类型", chg.usbType ?: UnitFormatter.NO_RECORD)
                                 KeyValueLine(
                                     "电芯实时电流",
                                     liveCurrentMa?.let { "${UnitFormatter.formatCurrentMa(it)}$liveSuffix" } ?: UnitFormatter.NO_RECORD
-                                )
-                                KeyValueLine("适配器握手功率 / 额定上限", formatPowerPair(chg.adapterPowerW, chg.adapterPowerMaxW))
-                                KeyValueLine(
-                                    "本机支持协议上限",
-                                    chg.supportedProtocolsSummary ?: UnitFormatter.formatPowerW(chg.deviceMaxPowerW)
                                 )
                                 KeyValueLine(
                                     "CV 恒压涓流阶段",
@@ -1358,9 +1489,57 @@ fun HistorySnapshotsBottomSheet(
     }
 }
 
-private fun formatPowerPair(curW: Double?, maxW: Double?): String {
-    if (curW == null && maxW == null) return UnitFormatter.NO_RECORD
-    return "${UnitFormatter.formatPowerW(curW)} / ${UnitFormatter.formatPowerW(maxW)}"
-}
-
 private fun signedInt(v: Int): String = if (v > 0) "+$v" else "$v"
+
+/**
+ * ② 充电头能力清单单行：能力指示点 + 协议名/上限 + 当前状态（当前使用 / 未握手 / 未尝试）。
+ */
+@Composable
+private fun ProtocolCapabilityRow(capability: AdapterProtocolCapability) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .background(
+                    color = if (capability.active) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.outlineVariant,
+                    shape = CircleShape
+                )
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            val titleText = capability.displayName +
+                (capability.powerMaxW?.let { "  ${it}W" } ?: "")
+            Text(
+                text = titleText,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (capability.active) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (capability.active) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurface
+            )
+            if (!capability.note.isNullOrBlank()) {
+                Text(
+                    text = capability.note,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        val statusText = when {
+            capability.active -> "当前使用"
+            capability.exReason != null && capability.exReason != 0 -> "未握手"
+            else -> "未尝试"
+        }
+        Text(
+            text = statusText,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (capability.active) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
