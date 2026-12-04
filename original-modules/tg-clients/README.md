@@ -291,3 +291,22 @@ ExteraLess 是一个在 Telegram / Neko / exteraGram 基础上重构的客户端
 3. **落盘日志验尸 & ADB 零临时文件推送**
    - **体感「生效」后仍要扫 `plugins.log`**：本次 `v3.56.1` 用户体验已正常，但回看 `plugins.log` 立刻抓出了左栏替换时 `discardDialog` 的隐藏泄漏报错；所有 `except` 分支都应落日志，绝不静默 `pass`。
    - **Windows `adb shell -T` 传 CRLF 脚本会吞 `\r`**：直灌 `cat > target` 会导致字节数与 SHA-256 偏移；改用 `base64 -d > target` 管道（不落设备临时文件）再立即做设备端 `sha256sum` + `ls -la` 对账，可保证字节、权限与属主 100% 精确一致。
+
+## 9. 2026-12-03 原生崩溃：LSPlant 装 hook × ART 类链接竞态（`13.3.1-996db78`）
+
+**现象**：18:54:09 `com.exteraless.app`（pid 30336，已跑 859 s）SIGSEGV，fault addr `0x0`，`pc=0`，崩溃线程 `DefaultDispatch`（coroutines `LimitedDispatcher`）。
+
+**崩溃链**：`DataStoreImpl$writeActor` 读 `files/datastore/FirebaseHeartBeat[…]preferences_pb` → protobuf-lite `Protobuf.schemaFor` → `ManifestSchemaFactory.createSchema` → `SchemaUtil.<clinit>` 首次 `new` → `ClassLinker::FindClass → DefineClass → LinkClass` → `AllocObjectWithAllocator<…CopyClassVisitor>` → `CopyClassVisitor::operator()+388` → `bl` `.got.plt` 桩 → `art::mirror::Class::SetStatus(Handle<Class>, ClassStatus=kVerifying(6), Thread*)`。触发路径是 **Firebase heartbeat 的 DataStore 写 + 首次类链接**，与插件业务代码无关。
+
+**三条互证（排除常见误判）**：
+1. **GOT 没坏**：`0xC30688` 槽在 libart 的 **BIND_NOW + RELRO 只读**页内；墓碑 `memory near x16` dump 显示该槽内容正确（`0x77c12c7160` = `SetStatus`），活进程（pid 20205）读同一槽同值。所以不是 GOT 破坏、不是 oat/vdex 损坏、不是 R8/proguard 问题。
+2. **hook 在飞行中**：墓碑内另一线程栈为 `lsplant::v2::Hook()+8756 → ThreadList::SuspendAll → WaitForSupendAllInternal → WaitForSuspendBarrier`，即崩溃瞬间有一次 **LSPlant 装 hook 的全线程挂起**未完成。`liblsplant.so` 就在宿主 APK `lib/arm64/`（插件引擎的原生 hook 实现载体）。
+3. **不是框架注入**：LSPosed `modules_config.db` 的 79 条 scope 中**没有** `com.exteraless.app`。
+
+**判读**：应用内原生 hook 引擎（LSPlant）在停世界阶段安装 hook，与另一线程的 ART 类链接/`new` 撞车，最后落成一条跳到 0 的间接分支（`br` 型跳板不留帧，所以 `#00 pc=0` 之上直接就是 libart 帧）。属低频高危竞态，与 0.1.7 时代 ExteraLess 直接注入的 `ClassLinker::SetupClass / MarkClassInitialized` 崩溃**同族**——同一套 ART 链接路径被 hook 干扰，只是这次干扰源是宿主自带的插件引擎而非外部模块。
+
+**复发判据**：ExteraLess 出现 `pc=0` / `ClassLinker` 家族原生崩溃时，先查 ① 墓碑里有无 `liblsplant.so` 帧与 `ThreadList::SuspendAll`；② 崩溃线程是否正处在**首次类链接**（`new` 此前未加载的类）。两者同现即判 hook 安装竞态。
+
+**同批次要问题**：`:widgets:…WidgetEngineService$Forked` 进程 Java 崩溃 `IllegalStateException: SharedPreferences cannot be accessed if UserManager is not available`（隔离/fork 进程里用 prefs），与本崩溃无关，可单独修。
+
+**取证物**（仅 `cache/`，不入库）：`cache/crash/2026-12-03-exteraless/` 下 `tombstone_01.txt`、`plugins.log`、`exteraless_plugins.xml`、`modules_config.db`、`art/libart.so`、`artdis.py`、`setstatus.py`。
