@@ -51,15 +51,15 @@ fuckmyphone/
 | [`original-modules/origin-tweaks/`](original-modules/origin-tweaks/README.md) | OriginOS 7 运行时 tweaks（`build.sh`，API 102） | 稳定维护 |
 | [`original-modules/tg-clients/`](original-modules/tg-clients/README.md) | Telegram 第三方客户端研究（ExteraLess 插件矩阵、3.56.2 折叠双栏与原创插件） | 活跃 |
 | [`original-modules/vivo-bg-guard/`](original-modules/vivo-bg-guard/README.md) | OriginOS性能救星（`0.4.1`，原 vivo 后台保护计划）：后台保活 + 安装免检 `0.1.1`（4 作用域零 `system_server`）+ 可选 Root 温控/系统配置直改/精确 PID 重启作用域（Gradle + Compose，内外屏自适应导航，API 102） | 活跃 |
-| [`original-modules/vivo-freeform-resize/`](original-modules/vivo-freeform-resize/README.md) | 小窗无极自由调比例（纯 `systemui` WMShell，零 `system_server`，`build.sh`，API 102） | 活跃 |
-| [`original-modules/vivo-imaging-unlocker/`](original-modules/vivo-imaging-unlocker/README.md) | OriginOS 影像全解封（`0.1.2`）：PD2545 相机/相册纯用户态解封（`camera`/`gallery`，7 组开关，`build.sh`，API 102） | 活跃 |
-| [`original-modules/vivo-ime/`](original-modules/vivo-ime/README.md) | vivo 输入法 Pro 增强（`0.2.3`，适配 `3.9.5.2611252`/`3.9.5.2611202`/`3.9.3`，`build.sh`） | 活跃 |
+| [`original-modules/vivo-freeform-resize/`](original-modules/vivo-freeform-resize/README.md) | 小窗无极自由调比例（**已并入 `vivo-workbench` 单元 5**，设备未装，目录仅作历史台账） | 已并入 |
+| [`original-modules/vivo-imaging-unlocker/`](original-modules/vivo-imaging-unlocker/README.md) | OriginOS 影像全解封（`0.1.5`）：PD2545 相机/相册纯用户态解封（`camera`/`gallery`，8 组开关，`0.1.5` 新增动态照片锁定常开 `LivePhotoLock`，`build.sh`，API 102） | 活跃 |
+| [`original-modules/vivo-ime/`](original-modules/vivo-ime/README.md) | vivo 输入法 Pro 增强（**已并入 `vivo-workbench` 单元 8**，原 `0.2.3`） | 已并入 |
 | [`original-modules/vivo-installer-unlocker/`](original-modules/vivo-installer-unlocker/README.md) | 安装免检自由装（`0.1.1`，已同步合入 OriginOS性能救星 `0.4.0+`）：跳过扫描等待、阻断风控/病毒/密码/隔离箱与 i管家事后弹框（3 作用域零 `system_server`，`build.sh`，API 102） | 稳定维护 |
-| [`original-modules/vivo-power-insight/`](original-modules/vivo-power-insight/README.md) | 设备洞察（`2.5.1`）：Root 只读 PIE 功耗/双电芯/双向代理穿透流量与充电三轴录制仪（Gradle + Compose） | 活跃 |
-| [`original-modules/vivo-smartshot-clean/`](original-modules/vivo-smartshot-clean/README.md) | 纯净三指截屏：跳过 3dp 引导条直接区域截屏（纯 `com.vivo.smartshot`，`build.sh`，API 102） | 活跃 |
+| [`original-modules/vivo-power-insight/`](original-modules/vivo-power-insight/README.md) | 设备洞察（`2.5.2`）：Root 只读 PIE 功耗/双电芯/双向代理穿透流量与充电三轴录制仪（Gradle + Compose） | 活跃 |
+| [`original-modules/vivo-smartshot-clean/`](original-modules/vivo-smartshot-clean/README.md) | 纯净三指截屏（**已并入 `vivo-workbench` 单元 6**，设备未装） | 已并入 |
 | [`original-modules/vivo-tws-popup/`](original-modules/vivo-tws-popup/README.md) | 原生蓝牙全系弹窗（`0.2.0`）：纯 `vivotws` 进程内四层分体电量栈与 14 款预览（`build.sh`，API 102） | 活跃 |
-| [`original-modules/vivoportal/`](original-modules/vivoportal/README.md) | vivo 文件库动作栏扩展 VPortal Plus（`build.sh`） | 活跃 |
-| [`original-modules/vivo-workbench/`](original-modules/vivo-workbench/README.md) | OriginOS 交互工具箱六合一套件（`0.4.5`）：外屏工作台/四分屏/扇形与内屏堆叠 + 跨页自动回图标/深层文件夹同步展开 + 小窗/截屏/文件库/输入法 + 精确 PID Root 重启（6 作用域零 `system_server`，`build.sh`，API 102） | 活跃 |
+| [`original-modules/vivoportal/`](original-modules/vivoportal/README.md) | 文件库动作栏扩展 VPortal Plus（**已并入 `vivo-workbench` 单元 7**，设备未装） | 已并入 |
+| [`original-modules/vivo-workbench/`](original-modules/vivo-workbench/README.md) | OriginOS 交互工具箱八合一套件（`0.4.7`）：外屏工作台/四分屏/扇形与内屏堆叠 + 跨页自动回图标/深层文件夹同步展开 + 全应用小窗/分屏解锁（`MultiWindowUnlockHooks`，仍为客户端门禁放行） + 小窗调比例（`0.4.7` 角调大小、底边上滑关闭）/截屏/文件库/输入法 + 精确 PID Root 重启（6 作用域零 `system_server`，`build.sh`，API 102） | 活跃 |
 | [`original-modules/xhook/`](original-modules/xhook/README.md) | X/Twitter 增强（`0.5.3`，适配 12.46.1）：去广告、抓视频、大屏/玻璃与永久浏览历史（Gradle，API 102） | 活跃 |
 | [`upstream-derived/xhs-quietbox/`](upstream-derived/xhs-quietbox/README.md) | 静盒×小红书源码补丁（`0.9.36`，基于上游 `v0.9.16`/`3a148a44` 适配国服 9.56.0） | 活跃 |
 | [`upstream-derived/bili-innocent/`](upstream-derived/bili-innocent/README.md) | Bilibili-Innocent `v1.2.3` (`55a98d2b`) r11 源码底座与双入口合包 | 活跃 |

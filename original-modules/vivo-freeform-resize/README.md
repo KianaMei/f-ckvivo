@@ -1,5 +1,9 @@
 # VivoFreeformResize（小窗无极调比例）
 
+> ⚠️ **已并入 `vivo-workbench`（单元 5 `FreeformResizeHooks`）——本目录仅作历史台账，不要在此改代码。**
+> 现行实现在 [`original-modules/vivo-workbench/`](../vivo-workbench/README.md)（`0.4.7` 起已做手势语义严格化：下两角调大小、底边上滑关闭）；设备侧从未安装本独立包。
+> 下方内容为并入前（`0.1.0`）的原始记录。
+
 > 仓库规则与设备红线见 [AGENTS.md](../../AGENTS.md)。
 
 面向 **vivo X Fold6（PD2545D / OriginOS 7）** 的纯 **libxposed API 102** 原创小窗增强模块。

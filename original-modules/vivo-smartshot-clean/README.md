@@ -1,5 +1,9 @@
 # VivoSmartShotClean — OriginOS 7 纯净三指截屏
 
+> ⚠️ **已并入 `vivo-workbench`（单元 6 `SmartShotCleanHooks`）——本目录仅作历史台账，不要在此改代码。**
+> 现行实现在 [`original-modules/vivo-workbench/`](../vivo-workbench/README.md)（workbench 内为精简重写版，`171` 行）；设备侧从未安装本独立包。
+> 下方内容为并入前的原始记录。
+
 针对 OriginOS 7 超级截屏（`com.vivo.smartshot`）三指长按唤醒区域截屏频繁误产出“一条线”的轻量级运行时修复模块（**libxposed API 102**，仅作用域 `com.vivo.smartshot`，零混淆依赖，免重启生效）。
 
 ## 问题根因（已基于本机 V7.1.6.5 / V7.1.9.0 与 `com.vivo.upslide` 实证）

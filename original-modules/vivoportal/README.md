@@ -1,5 +1,9 @@
 # VPortal Plus
 
+> ⚠️ **已并入 `vivo-workbench`（单元 7 `VPortalHooks`）——本目录仅作历史台账，不要在此改代码。**
+> 现行实现在 [`original-modules/vivo-workbench/`](../vivo-workbench/README.md)（包名已由 `local.codex.vivoportal` 迁至 `dev.ganvivo.vivoworkbench`，API 102）；设备侧从未安装本独立包。
+> 下方内容为并入前的原始记录。
+
 > 仓库规则与设备红线见 [AGENTS.md](../../AGENTS.md)。
 
 在 vivo 文件库的选中动作栏保留原生「分享」，加入「在图库中打开」「在文件管理器中打开」和「删除…」。模块包名为 `local.codex.vivoportal`，Vector 建议作用域为 `com.vivo.vportal`。
