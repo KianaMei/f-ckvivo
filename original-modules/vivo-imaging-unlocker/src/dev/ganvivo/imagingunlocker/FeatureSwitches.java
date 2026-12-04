@@ -17,6 +17,7 @@ final class FeatureSwitches {
     static final String KEY_CAM_PRO_VIDEO = "ganvivo_img_cam_pro_video";
     static final String KEY_CAM_PHOTO_AI = "ganvivo_img_cam_photo_ai";
     static final String KEY_CAM_EXPERIMENTAL = "ganvivo_img_cam_experimental";
+    static final String KEY_CAM_LIVE_LOCK = "ganvivo_img_cam_live_lock";
     static final String KEY_GAL_SWITCHES = "ganvivo_img_gal_switches";
     static final String KEY_GAL_WATERMARKS = "ganvivo_img_gal_watermarks";
 

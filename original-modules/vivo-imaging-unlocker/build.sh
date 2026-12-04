@@ -12,8 +12,8 @@ detect_toolchain 1
 
 build_dir="$project_dir/build"
 outputs_dir=${OUTPUT_DIR:-"$project_dir/dist"}
-version_code=${VERSION_CODE:-3}
-version_name=${VERSION_NAME:-0.1.2}
+version_code=${VERSION_CODE:-6}
+version_name=${VERSION_NAME:-0.1.5}
 
 keystore=${SIGNING_KEYSTORE:-"$SIGNING_DIR/vivoimagingunlocker.keystore"}
 ks_pass=${SIGNING_STORE_PASSWORD:-vivoimagingunlocker}
@@ -30,7 +30,15 @@ unzip -q -o "$api_jar" -d "$build_dir/stubs"
 compile_java_dir "$project_dir/src" "$android_jar_w;$(w "$build_dir/stubs")" "$build_dir/classes"
 dex_classes "$build_dir/classes" "$(w "$build_dir/stubs")" "$build_dir/dex" 30
 
-"$build_tools/aapt2.exe" compile --dir "$(w "$project_dir/res")" -o "$(w "$build_dir/resources.zip")"
+# Windows 资源管理器会在目录里落 desktop.ini，aapt2 遇到即报 invalid file path；先干净暂存到 build/ 再编译
+res_stage="$build_dir/res"
+mkdir -p "$res_stage"
+(
+  cd "$project_dir/res"
+  find . -type d -exec mkdir -p "$res_stage/{}" \;
+  find . -type f ! -name 'desktop.ini' -exec cp {} "$res_stage/{}" \;
+)
+"$build_tools/aapt2.exe" compile --dir "$(w "$res_stage")" -o "$(w "$build_dir/resources.zip")"
 "$build_tools/aapt2.exe" link \
   -I "$android_jar_w" \
   --manifest "$(w "$project_dir/AndroidManifest.xml")" \

@@ -314,10 +314,16 @@ final class CameraUnlockerHooks {
                 });
 
         // ============================================================
-        // 4. 星空人像 / 艺术月亮 / AI LivePhoto / 抓拍变焦（风光保留原厂 V5：已开启 SceneryPro + AdvancedRaw + 三脚架）
+        // 4. 星空人像 / 艺术月亮 / 抓拍变焦（风光保留原厂 V5：已开启 SceneryPro + AdvancedRaw + 三脚架）
         //    严格排除本机 APK 已裁剪类的门禁：isSupportUsbHandle（UsbHandleDeviceAddition）、
         //    isSupportBirdFlowerDetect（BirdFlowerEnableAddition/BirdFlowerBlurUI）、
         //    getExternalTeleVersion=2（ExternalTeleSelectGuideAdditionUI）
+        //    动态照片（LivePhoto）的 FeatureConfig 门禁一律保持原厂、绝不 Hook：isSupportLiveSpecs / isSupportAiLivephoto /
+        //    isLivePhotoVideoUseP3 / getLivePhotoCaptureCount / isSupportLivePhotoXdr（规格与画质走原厂）。
+        //    Fold APK 未编入 LivePhotoAdditionUI 的底部布局宿主：isSupportLiveSpecs 非空即让
+        //    LivePhotoSideButton.isNeedAdditionUI() 弹规格面板，必现 IBottomListCommonLayout.show NPE 闪退
+        //    （0.1.2 / 0.1.3 两次实测；改 DTO 布局语义、在 showAdditionUI 前补字段两种修法均未验证通过，
+        //    0.1.3 补丁存 cache/imaging-unlocker/patch-0.1.3-live-specs-attempt.diff）。
         // ============================================================
         count += hookBoolTrue(module, cfgClass, "isSupportArtMoon",
                 FeatureSwitches.KEY_CAM_PHOTO_AI);
@@ -325,17 +331,11 @@ final class CameraUnlockerHooks {
                 FeatureSwitches.KEY_CAM_PHOTO_AI);
         count += hookBoolTrue(module, cfgClass, "isSupportFireworksPortraitRecommend",
                 FeatureSwitches.KEY_CAM_PHOTO_AI);
-        count += hookBoolTrue(module, cfgClass, "isSupportAiLivephoto",
-                FeatureSwitches.KEY_CAM_PHOTO_AI);
-        count += hookBoolTrue(module, cfgClass, "isLivePhotoVideoUseP3",
-                FeatureSwitches.KEY_CAM_PHOTO_AI);
         count += hookBoolTrue(module, cfgClass, "isSupportFullModeFocalZoom",
                 FeatureSwitches.KEY_CAM_PHOTO_AI);
         count += hookBoolTrue(module, cfgClass, "isSupportSelectZoomRatioAppearance",
                 FeatureSwitches.KEY_CAM_PHOTO_AI);
         count += hookBoolTrue(module, cfgClass, "isSupportZoomCircleFront",
-                FeatureSwitches.KEY_CAM_PHOTO_AI);
-        count += hookIntConst(module, cfgClass, "getLivePhotoCaptureCount", 5,
                 FeatureSwitches.KEY_CAM_PHOTO_AI);
         count += hookIntConst(module, cfgClass, "getDistanceValueVersion", 1,
                 FeatureSwitches.KEY_CAM_PHOTO_AI);
@@ -365,35 +365,7 @@ final class CameraUnlockerHooks {
                     }
                 });
 
-        count += hookMethod(module, cfgClass, "isSupportLivePhotoXdr",
-                new Class<?>[] { String.class, boolean.class },
-                new XposedInterface.Hooker() {
-                    @Override
-                    public Object intercept(XposedInterface.Chain chain) throws Throwable {
-                        if (FeatureSwitches.isEnabled(FeatureSwitches.KEY_CAM_PHOTO_AI)) {
-                            String mod = (String) chain.getArg(0);
-                            boolean isFront = ((Boolean) chain.getArg(1)).booleanValue();
-                            if (!isFront && "photo".equals(mod)) {
-                                return Boolean.TRUE;
-                            }
-                        }
-                        return chain.proceed();
-                    }
-                });
-
-        count += hookMethod(module, cfgClass, "isSupportLiveSpecs",
-                new Class<?>[] { String.class, boolean.class },
-                new XposedInterface.Hooker() {
-                    @Override
-                    public Object intercept(XposedInterface.Chain chain) throws Throwable {
-                        if (FeatureSwitches.isEnabled(FeatureSwitches.KEY_CAM_PHOTO_AI)
-                                && "photo".equals(chain.getArg(0))) {
-                            return Arrays.asList("1", "2");
-                        }
-                        return chain.proceed();
-                    }
-                });
-
+        // 动态照片（LivePhoto）相关门禁一律保持原厂、绝不 Hook（见本节头注释）。
         count += hookMethod(module, cfgClass, "isSupportCloudyMagic",
                 new Class<?>[] { String.class, boolean.class },
                 new XposedInterface.Hooker() {

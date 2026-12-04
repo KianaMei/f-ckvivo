@@ -109,17 +109,17 @@ final class ImagingCatalog {
             new FeatureGroup(
                     SCOPE_CAMERA,
                     FeatureSwitches.KEY_CAM_PHOTO_AI,
-                    "星空人像、艺术月亮与 AI 动态照片",
-                    "解锁艺术月亮、星空人像、P3+XDR 动态照片与抓拍 V9（保留原厂风光 V5）",
+                    "星空人像与艺术月亮",
+                    "解锁艺术月亮、星空人像与抓拍 V9（保留原厂风光 V5）",
                     null,
                     UiKit.ICON_MOUNTAIN,
                     UiKit.ACCENT_EMERALD,
                     UiKit.ACCENT_EMERALD_BG,
-                    new String[] { "星空人像", "艺术月亮", "AI 动态照片", "32MP 前置", "抓拍 V9" },
+                    new String[] { "星空人像", "艺术月亮", "烟花人像", "32MP 前置", "抓拍 V9" },
                     "风光 / 夜景 / 拍照 › 顶部功能栏与焦段环",
                     new String[] {
                             "开启艺术月亮、星空人像与烟花人像智能识别（风光保留原厂 V5 Pro/RAW/三脚架）",
-                            "AI 动态照片支持 P3 广色域、XDR 与 5 帧抓拍，开放动态对焦标尺与全模式等效焦距",
+                            "开放动态对焦标尺与全模式等效焦距；动态照片保持原厂行为，模块不做任何改动",
                             "前置人像开放 32MP 高像素、圆环变焦与夜景推荐，支持长焦画中画与抓拍 V9"
                     }
             ),
@@ -135,9 +135,26 @@ final class ImagingCatalog {
                     new String[] { "25MP 融合", "高解析拍照" },
                     "拍照 / 风光 › 顶部分辨率切换",
                     new String[] {
-                            "拍照与风光模式新增 2500 万像素高解析融合输出档位",
+                            "拍照与风光模式新增 2500 万像素高解析融合档位",
                             "Fold 版原厂相机 APK 未编入空间相机组件，已严格排除以免异常",
                             "作为独立扩展开关，如遇场景不需要可随时单独关闭"
+                    }
+            ),
+            new FeatureGroup(
+                    SCOPE_CAMERA,
+                    FeatureSwitches.KEY_CAM_LIVE_LOCK,
+                    "动态照片锁定常开",
+                    "互斥功能退出后自动恢复动态照片，不再被持久化关闭",
+                    "增强项",
+                    UiKit.ICON_CAMERA_MINI,
+                    UiKit.ACCENT_ROSE,
+                    UiKit.ACCENT_ROSE_BG,
+                    new String[] { "能开就开", "自动恢复" },
+                    "原厂相机 › 动态照片按钮（保持原厂行为，不改规格）",
+                    new String[] {
+                            "风格/滤镜、HDR、微距、高像素、运动抓拍、顶栏 AI 视觉等互斥功能退出后，动态照片自动恢复为开",
+                            "系统与互斥规则触发的关闭只当次生效、不再写入持久化；你手动点关仍当次有效，重开相机后恢复常开",
+                            "仅在原厂动态照片按钮可见可点的状态下恢复；不需要时可在此单独关闭"
                     }
             )
     };
@@ -290,9 +307,9 @@ final class ImagingCatalog {
             ),
             new EntryItem(
                     SCOPE_CAMERA,
-                    "艺术月亮、星空人像与 AI 动态照片",
+                    "艺术月亮、星空人像与烟花人像",
                     "风光 / 夜景 / 拍照 › 顶部功能栏",
-                    "包含星空人像、艺术月亮、烟花人像、P3+XDR 动态照片、前置 32MP 人像及抓拍 V9（保留风光 V5 原厂 Pro/RAW）",
+                    "包含星空人像、艺术月亮、烟花人像、前置 32MP 人像及抓拍 V9（保留风光 V5 原厂 Pro/RAW）；动态照片保持原厂行为",
                     null
             ),
             new EntryItem(
@@ -301,6 +318,13 @@ final class ImagingCatalog {
                     "拍照 / 风光 › 顶部分辨率",
                     "由独立扩展开关控制，随时可单独关闭而不影响其他功能",
                     null
+            ),
+            new EntryItem(
+                    SCOPE_CAMERA,
+                    "动态照片锁定常开",
+                    "原厂相机 › 动态照片按钮",
+                    "互斥功能退出后自动恢复为开；系统与互斥规则的关闭只当次生效，手动点关仍当次有效",
+                    "风格/滤镜、HDR、微距、高像素、运动抓拍、顶栏 AI 视觉等互斥期间保持关闭，属原厂规则"
             )
     };
 

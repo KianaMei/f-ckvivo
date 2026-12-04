@@ -18,7 +18,7 @@ import io.github.libxposed.api.XposedModuleInterface;
  */
 public final class LibXposedEntry extends XposedModule {
 
-    static final String VERSION = "0.1.2";
+    static final String VERSION = "0.1.5";
 
     private static volatile String sProcessName;
 
@@ -56,6 +56,7 @@ public final class LibXposedEntry extends XposedModule {
         int installed = 0;
         if ("com.android.camera".equals(pkg)) {
             installed += CameraUnlockerHooks.install(this, cl);
+            installed += LivePhotoLock.install(this, cl);
         } else if ("com.vivo.gallery".equals(pkg)) {
             installed += GalleryUnlockerHooks.install(this, cl);
         }
